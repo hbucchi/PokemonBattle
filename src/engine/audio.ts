@@ -41,7 +41,7 @@ export class AudioManager {
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
         arr = bytes.buffer;
       } else {
-        const res = await fetch(`/audio/${sfxId}.mp3`);
+        const res = await fetch(`./audio/${sfxId}.mp3`);
         if (!res.ok) {
           this.fileBuffers.set(sfxId, 'missing');
           return;

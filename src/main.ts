@@ -14,13 +14,14 @@ const input = new InputManager(canvas);
 const audio = new AudioManager();
 const scene = new BattleScene(input, audio);
 
-// Wire up Lower-Left Finger-Sensor Analog Thumbstick
+// Wire up Lower-Left Continuous Analog Joystick (tracks on window so holding never drops!)
 const stick = document.getElementById('thumbstick') as HTMLDivElement | null;
 const knob = document.getElementById('thumbstick-knob') as HTMLDivElement | null;
 
 if (stick && knob) {
   let activePointerId: number | null = null;
-  const maxRadius = 34;
+  const maxRadius = 25;
+  const deadzone = 4;
 
   const updateStick = (clientX: number, clientY: number) => {
     const rect = stick.getBoundingClientRect();
@@ -29,17 +30,22 @@ if (stick && knob) {
     const dx = clientX - cx;
     const dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(maxRadius, dist);
+
+    if (dist <= deadzone) {
+      knob.style.transform = 'translate(0px, 0px)';
+      input.setThumbstick(0, 0);
+      return;
+    }
+
     const angle = Math.atan2(dy, dx);
+    const clamped = Math.min(maxRadius, dist);
     const ox = Math.cos(angle) * clamped;
     const oy = Math.sin(angle) * clamped;
 
     knob.style.transform = `translate(${ox}px, ${oy}px)`;
-    if (dist > 6) {
-      input.setThumbstick(ox / maxRadius, oy / maxRadius);
-    } else {
-      input.setThumbstick(0, 0);
-    }
+    // Continuous full-speed directional steering as long as held!
+    const strength = Math.min(1, Math.max(0.45, dist / maxRadius));
+    input.setThumbstick(Math.cos(angle) * strength, Math.sin(angle) * strength);
   };
 
   const resetStick = () => {
@@ -51,46 +57,69 @@ if (stick && knob) {
 
   stick.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    e.stopPropagation();
     activePointerId = e.pointerId;
-    stick.setPointerCapture(e.pointerId);
     stick.classList.add('active');
+    try {
+      stick.setPointerCapture(e.pointerId);
+    } catch {
+      // Fallback: window listeners below still track the drag continuously
+    }
     updateStick(e.clientX, e.clientY);
   });
 
-  stick.addEventListener('pointermove', (e) => {
-    if (activePointerId !== e.pointerId) return;
+  window.addEventListener('pointermove', (e) => {
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
     e.preventDefault();
     updateStick(e.clientX, e.clientY);
   });
 
-  stick.addEventListener('pointerup', (e) => {
-    if (activePointerId === e.pointerId) resetStick();
+  window.addEventListener('pointerup', (e) => {
+    if (activePointerId !== null && e.pointerId === activePointerId) {
+      resetStick();
+    }
   });
-  stick.addEventListener('pointercancel', resetStick);
+
+  window.addEventListener('pointercancel', (e) => {
+    if (activePointerId !== null && e.pointerId === activePointerId) {
+      resetStick();
+    }
+  });
 }
 
-// Wire up Lower-Right 4 Opaque Game Boy Action Buttons
+// Wire up Lower-Right 4 Game Boy Action Buttons
 document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach((btn) => {
   const action = btn.dataset.hold as ActionName;
-  const down = (e: PointerEvent) => {
+  let holdPointerId: number | null = null;
+
+  btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    e.stopPropagation();
+    holdPointerId = e.pointerId;
     btn.classList.add('pressed');
-    btn.setPointerCapture(e.pointerId);
+    try {
+      btn.setPointerCapture(e.pointerId);
+    } catch {
+      // window pointerup handles release
+    }
     input.setVirtualHeld(action, true);
-  };
-  const up = () => {
+  });
+
+  const release = (e: PointerEvent) => {
+    if (holdPointerId === null || e.pointerId !== holdPointerId) return;
+    holdPointerId = null;
     btn.classList.remove('pressed');
     input.setVirtualHeld(action, false);
   };
-  btn.addEventListener('pointerdown', down);
-  btn.addEventListener('pointerup', up);
-  btn.addEventListener('pointercancel', up);
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
 });
 
 document.querySelectorAll<HTMLButtonElement>('[data-press]').forEach((btn) => {
   const action = btn.dataset.press as ActionName;
   btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    e.stopPropagation();
     btn.classList.add('pressed');
     input.triggerVirtualPress(action);
   });
@@ -107,6 +136,7 @@ const itemSub = document.getElementById('item-sub') as HTMLSpanElement | null;
 if (itemTogglePill) {
   itemTogglePill.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    e.stopPropagation();
     input.triggerVirtualPress('toggleItem');
   });
 }
@@ -122,7 +152,6 @@ function loop(now: number): void {
   scene.update(dt);
   scene.render(ctx!, canvas.width, canvas.height);
 
-  // Keep Game Boy action labels synced with selected move & item counts
   const ui = scene.getUiSnapshot();
   if (atkSub) atkSub.textContent = ui.canAdvance ? 'Next ▶' : ui.selectedMoveName;
   if (itemSub) itemSub.textContent = ui.selectedItem === 'potion' ? `Pot ×${ui.potions}` : `Ball ×${ui.pokeballs}`;

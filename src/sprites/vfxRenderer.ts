@@ -15,7 +15,7 @@ function getVfxSheet(id: string): HTMLImageElement | null {
 
   const embedded = (window as unknown as { __EMBEDDED_SPRITES__?: Record<string, string> })
     .__EMBEDDED_SPRITES__?.[id];
-  img.src = embedded ? `data:image/png;base64,${embedded}` : `/sprites/${id}.png`;
+  img.src = embedded ? `data:image/png;base64,${embedded}` : `./sprites/${id}.png`;
   return null;
 }
 

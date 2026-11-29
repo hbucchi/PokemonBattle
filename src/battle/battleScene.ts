@@ -43,10 +43,10 @@ const ENCOUNTERS: EncounterDef[] = [
 ];
 
 const ARENA = {
-  left: 32,
-  top: 76,
-  right: 688,
-  bottom: 392,
+  left: 24,
+  top: 72,
+  right: 696,
+  bottom: 408,
 };
 
 const JUMP_VELOCITY = 325;
@@ -248,7 +248,7 @@ export class BattleScene {
     const f = this.player;
 
     // Tapping bottom HUD selects a move slot or switches party
-    if (this.input.canvasTap.pending && this.input.canvasTap.y >= 400) {
+    if (this.input.canvasTap.pending && this.input.canvasTap.y >= 414) {
       const px = this.input.canvasTap.x;
       for (let i = 0; i < 4; i++) {
         const sx = 16 + i * 142;
@@ -1045,17 +1045,17 @@ export class BattleScene {
       ctx.fillText(`CAUGHT: ${this.caughtNames.length}`, width / 2, 42);
     }
 
-    // Bottom Move Selector Tray (tap any move to arm it for ATK button)
+    // Bottom Move Selector Tray (compact 66px height for extra arena room)
     ctx.fillStyle = '#111827';
-    ctx.fillRect(0, height - 80, width, 80);
+    ctx.fillRect(0, height - 66, width, 66);
     ctx.fillStyle = '#1f2937';
-    ctx.fillRect(0, height - 80, width, 2);
+    ctx.fillRect(0, height - 66, width, 2);
 
     const moves = this.player.member.species.moves;
     const slotW = 132;
-    const slotH = 56;
+    const slotH = 48;
     const startX = 16;
-    const slotY = height - 68;
+    const slotY = height - 56;
 
     for (let i = 0; i < 4; i++) {
       const move = MOVES[moves[i]];
@@ -1079,21 +1079,21 @@ export class BattleScene {
 
       ctx.textAlign = 'left';
       ctx.fillStyle = isSelected ? '#fde047' : '#94a3b8';
-      ctx.font = 'bold 10px ui-monospace, monospace';
-      ctx.fillText(isSelected ? `[${i + 1}] SELECTED` : `[${i + 1}] ${move.archetype.toUpperCase()}`, sx + 7, slotY + 15);
+      ctx.font = 'bold 9.5px ui-monospace, monospace';
+      ctx.fillText(isSelected ? `[${i + 1}] ARMED` : `[${i + 1}] ${move.archetype.toUpperCase()}`, sx + 7, slotY + 13);
 
       ctx.fillStyle = hasMp ? '#f8fafc' : '#64748b';
       ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(move.name, sx + 7, slotY + 33);
+      ctx.fillText(move.name, sx + 7, slotY + 29);
 
       ctx.fillStyle = hasMp ? '#38bdf8' : '#ef4444';
-      ctx.font = 'bold 11px ui-monospace, monospace';
-      ctx.fillText(`${move.mpCost} MP`, sx + 7, slotY + 49);
+      ctx.font = 'bold 10.5px ui-monospace, monospace';
+      ctx.fillText(`${move.mpCost} MP`, sx + 7, slotY + 43);
 
       if (cd > 0) {
         ctx.textAlign = 'right';
         ctx.fillStyle = '#fde047';
-        ctx.fillText(`${cd.toFixed(1)}s`, sx + slotW - 7, slotY + 49);
+        ctx.fillText(`${cd.toFixed(1)}s`, sx + slotW - 7, slotY + 43);
       }
     }
 
@@ -1101,19 +1101,19 @@ export class BattleScene {
     const partyX = width - 132;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 10px ui-monospace, monospace';
-    ctx.fillText('PARTY [TAP/E]', partyX, slotY + 11);
+    ctx.font = 'bold 9.5px ui-monospace, monospace';
+    ctx.fillText('PARTY [TAP/E]', partyX, slotY + 10);
 
     for (let i = 0; i < this.party.length; i++) {
       const m = this.party[i];
       const px = partyX + i * 30;
-      const py = slotY + 34;
+      const py = slotY + 30;
       const active = i === this.activePartyIndex;
       ctx.fillStyle = m.hp > 0 ? m.species.palette.body : '#334155';
       ctx.strokeStyle = active ? '#fde047' : '#0f172a';
       ctx.lineWidth = active ? 2.5 : 1.5;
       ctx.beginPath();
-      ctx.arc(px + 10, py, 10, 0, Math.PI * 2);
+      ctx.arc(px + 10, py, 9.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }

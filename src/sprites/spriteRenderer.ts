@@ -33,7 +33,7 @@ function getSpriteSheet(speciesId: string): HTMLImageElement | null {
   const embedded = (window as unknown as { __EMBEDDED_SPRITES__?: Record<string, string> })
     .__EMBEDDED_SPRITES__?.[speciesId];
 
-  img.src = embedded ? `data:image/png;base64,${embedded}` : `/sprites/${speciesId}.png`;
+  img.src = embedded ? `data:image/png;base64,${embedded}` : `./sprites/${speciesId}.png`;
   return null;
 }
 
