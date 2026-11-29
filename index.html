@@ -14,18 +14,38 @@
           <span class="badge">Action RPG Prototype</span>
         </div>
         <div class="controls-bar">
-          <span><kbd>WASD</kbd>/<kbd>Arrows</kbd> Move</span>
+          <span><kbd>WASD</kbd>/<kbd>Arrows</kbd> or <b>Click Arena</b> to Move</span>
           <span><kbd>Space</kbd> Dash</span>
           <span><kbd>J</kbd> Melee (+MP)</span>
-          <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> Moves (MP)</span>
-          <span><kbd>Q</kbd>/<kbd>E</kbd> Switch</span>
-          <span><kbd>C</kbd> Catch</span>
+          <span><kbd>1</kbd>–<kbd>4</kbd> Moves</span>
         </div>
       </header>
 
       <main class="stage">
-        <canvas id="game-canvas" width="720" height="480"></canvas>
+        <canvas id="game-canvas" width="720" height="480" tabindex="0"></canvas>
       </main>
+
+      <section class="action-pad" aria-label="Interactive Controls">
+        <div class="dpad">
+          <button type="button" data-hold="up" aria-label="Move Up">▲</button>
+          <div class="dpad-mid">
+            <button type="button" data-hold="left" aria-label="Move Left">◀</button>
+            <button type="button" data-hold="down" aria-label="Move Down">▼</button>
+            <button type="button" data-hold="right" aria-label="Move Right">▶</button>
+          </div>
+        </div>
+        <div class="quick-actions">
+          <button type="button" data-press="melee" class="btn-melee">Melee <kbd>J</kbd></button>
+          <button type="button" data-press="dash" class="btn-dash">Dash <kbd>Space</kbd></button>
+          <button type="button" data-press="move1">Move 1 <kbd>1</kbd></button>
+          <button type="button" data-press="move2">Move 2 <kbd>2</kbd></button>
+          <button type="button" data-press="move3">Move 3 <kbd>3</kbd></button>
+          <button type="button" data-press="move4">Move 4 <kbd>4</kbd></button>
+          <button type="button" data-press="switchNext" class="btn-util">Switch <kbd>E</kbd></button>
+          <button type="button" data-press="catch" class="btn-catch">Catch <kbd>C</kbd></button>
+          <button type="button" data-press="confirm" class="btn-next">Next <kbd>Enter</kbd></button>
+        </div>
+      </section>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

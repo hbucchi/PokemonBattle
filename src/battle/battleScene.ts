@@ -172,7 +172,7 @@ export class BattleScene {
       this.updateParticles(dt);
       this.updateFloatingTexts(dt);
 
-      if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
+      if (this.input.wasPressed('confirm') || this.input.wasPressed('dash')) {
         if (this.state === 'victory') {
           if (this.encounterIndex + 1 < ENCOUNTERS.length) {
             // Heal party 35% between fights
@@ -209,20 +209,38 @@ export class BattleScene {
   private handlePlayerInput(): void {
     const f = this.player;
 
+    // Handle clicking directly on bottom HUD move slots or party icons
+    if (this.input.pointerTarget.active && this.input.pointerTarget.y >= 400) {
+      const px = this.input.pointerTarget.x;
+      this.input.pointerTarget.active = false;
+      for (let i = 0; i < 4; i++) {
+        const sx = 16 + i * 142;
+        if (px >= sx && px <= sx + 132) {
+          const moveDef = MOVES[f.member.species.moves[i]];
+          if (moveDef) this.tryUseMove(f, moveDef, this.enemy);
+          return;
+        }
+      }
+      if (px >= 580) {
+        this.switchParty(1);
+        return;
+      }
+    }
+
     // Party switching (Q / E)
-    if (this.input.wasPressed('KeyQ')) {
+    if (this.input.wasPressed('switchPrev')) {
       this.switchParty(-1);
-    } else if (this.input.wasPressed('KeyE')) {
+    } else if (this.input.wasPressed('switchNext')) {
       this.switchParty(1);
     }
 
     // Throw Pokeball (C)
-    if (this.input.wasPressed('KeyC')) {
+    if (this.input.wasPressed('catch')) {
       this.throwPokeball();
     }
 
     // Dash / Dodge (Space or Shift)
-    if ((this.input.wasPressed('Space') || this.input.wasPressed('ShiftLeft')) && f.dashCooldown <= 0 && !f.castingMove) {
+    if (this.input.wasPressed('dash') && f.dashCooldown <= 0 && !f.castingMove) {
       const mv = this.input.getMoveVector();
       const dx = mv.x !== 0 || mv.y !== 0 ? mv.x : f.facingX;
       const dy = mv.x !== 0 || mv.y !== 0 ? mv.y : f.facingY;
@@ -235,8 +253,21 @@ export class BattleScene {
       this.spawnBurst(f.x, f.y + 8, '#e2e8f0', 6);
     }
 
-    // Movement
-    const move = this.input.getMoveVector();
+    // Movement (keyboard WASD/Arrows OR click-to-move pointer target)
+    let move = this.input.getMoveVector();
+    if (move.x === 0 && move.y === 0 && this.input.pointerTarget.active) {
+      const tx = Math.max(ARENA.left + 16, Math.min(ARENA.right - 16, this.input.pointerTarget.x));
+      const ty = Math.max(ARENA.top + 16, Math.min(ARENA.bottom - 16, this.input.pointerTarget.y));
+      const dx = tx - f.x;
+      const dy = ty - f.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 8) {
+        move = { x: dx / dist, y: dy / dist };
+      } else {
+        this.input.pointerTarget.active = false;
+      }
+    }
+
     if (f.dashTimer <= 0 && !f.castingMove) {
       const speed = f.member.species.moveSpeed;
       f.vx = move.x * speed;
@@ -247,8 +278,8 @@ export class BattleScene {
       }
     }
 
-    // Basic melee attack (J or Z) — 0 MP, regenerates MP on hit!
-    if ((this.input.wasPressed('KeyJ') || this.input.wasPressed('KeyZ')) && f.basicCooldown <= 0 && !f.castingMove) {
+    // Basic melee attack (J or Z or right-click) — 0 MP, regenerates MP on hit!
+    if (this.input.wasPressed('melee') && f.basicCooldown <= 0 && !f.castingMove) {
       const dir = this.getAimDirection(f, this.enemy);
       f.facingX = dir.x;
       f.facingY = dir.y;
@@ -257,9 +288,9 @@ export class BattleScene {
     }
 
     // 4 Equipped MP Moves (1, 2, 3, 4)
-    const slotKeys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
+    const slotActions = ['move1', 'move2', 'move3', 'move4'] as const;
     for (let i = 0; i < 4; i++) {
-      if (this.input.wasPressed(slotKeys[i])) {
+      if (this.input.wasPressed(slotActions[i])) {
         const moveId = f.member.species.moves[i];
         const moveDef = MOVES[moveId];
         if (moveDef) {
@@ -868,6 +899,23 @@ export class BattleScene {
     ctx.strokeStyle = theme === 'gym' ? '#a8a29e' : '#14532d';
     ctx.lineWidth = 4;
     ctx.strokeRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
+
+    // Click-to-move waypoint indicator
+    if (this.input.pointerTarget.active && this.state === 'fighting') {
+      const tx = Math.max(ARENA.left + 16, Math.min(ARENA.right - 16, this.input.pointerTarget.x));
+      const ty = Math.max(ARENA.top + 16, Math.min(ARENA.bottom - 16, this.input.pointerTarget.y));
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   private drawAttacks(ctx: CanvasRenderingContext2D): void {
