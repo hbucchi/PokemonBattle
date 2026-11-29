@@ -2,31 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>PokemonBattle — FireRed Action RPG</title>
   </head>
   <body>
     <div id="app">
-      <header class="top-bar">
-        <div class="brand">
-          <span class="pokeball-dot"></span>
-          <h1>PokemonBattle</h1>
-          <span class="badge">Action RPG</span>
-        </div>
-        <div class="controls-bar">
-          <span><b>Drag Stick</b> / <kbd>WASD</kbd> Move</span>
-          <span><b>Tap Move Bar</b> / <kbd>1</kbd>–<kbd>4</kbd> Select</span>
-          <span><kbd>J</kbd> Attack</span>
-          <span><kbd>K</kbd> Charge</span>
-          <span><kbd>Space</kbd> Jump</span>
-          <span><kbd>C</kbd>/<kbd>I</kbd> Item</span>
-        </div>
-      </header>
-
-      <main class="stage">
+      <main class="stage" id="game-stage">
         <canvas id="game-canvas" width="720" height="480" tabindex="0"></canvas>
 
-        <!-- Left Finger-Sensor Analog Thumbstick -->
+        <!-- Tiny Fullscreen Toggle (top center-right, unobtrusive) -->
+        <button type="button" id="btn-fullscreen" class="fs-btn" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
+          ⛶
+        </button>
+
+        <!-- Left Finger-Sensor Analog Joystick -->
         <div id="thumbstick" class="thumbstick" aria-label="Directional Finger Sensor">
           <span class="stick-arrow up">▲</span>
           <span class="stick-arrow down">▼</span>
@@ -35,7 +29,7 @@
           <div id="thumbstick-knob" class="thumbstick-knob"></div>
         </div>
 
-        <!-- Lower-Right 4 Opaque Game Boy Action Buttons -->
+        <!-- Lower-Right 4 Game Boy Action Buttons -->
         <div class="gb-actions" aria-label="Game Boy Action Buttons">
           <button type="button" id="item-toggle-pill" class="item-pill" title="Switch Item (I)">
             Potion (3) ⇄
