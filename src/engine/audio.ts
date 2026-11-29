@@ -31,14 +31,26 @@ export class AudioManager {
   private async tryLoadAudioFile(sfxId: string): Promise<void> {
     if (this.fileBuffers.has(sfxId)) return;
     try {
-      const res = await fetch(`/audio/${sfxId}.mp3`);
-      if (!res.ok) {
-        this.fileBuffers.set(sfxId, 'missing');
-        return;
+      const embedded = (window as unknown as { __EMBEDDED_SFX__?: Record<string, string> })
+        .__EMBEDDED_SFX__?.[sfxId];
+
+      let arr: ArrayBuffer;
+      if (embedded) {
+        const binary = atob(embedded);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        arr = bytes.buffer;
+      } else {
+        const res = await fetch(`/audio/${sfxId}.mp3`);
+        if (!res.ok) {
+          this.fileBuffers.set(sfxId, 'missing');
+          return;
+        }
+        arr = await res.arrayBuffer();
       }
+
       const ctx = this.ensureContext();
       if (!ctx) return;
-      const arr = await res.arrayBuffer();
       const decoded = await ctx.decodeAudioData(arr);
       this.fileBuffers.set(sfxId, decoded);
     } catch {
