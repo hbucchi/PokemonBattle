@@ -79,6 +79,7 @@ export class BattleScene {
   private bannerText = '';
   private bannerTimer = 0;
   private state: 'fighting' | 'victory' | 'defeat' | 'campaign_clear' = 'fighting';
+  private isPaused = false;
 
   constructor(
     private readonly input: InputManager,
@@ -124,6 +125,8 @@ export class BattleScene {
       createPartyMember(POKEMON_SPECIES.squirtle, 12),
       createPartyMember(POKEMON_SPECIES.bulbasaur, 12),
       createPartyMember(POKEMON_SPECIES.pikachu, 12),
+      createPartyMember(POKEMON_SPECIES.charizard, 16),
+      createPartyMember(POKEMON_SPECIES.venusaur, 16),
     ];
     this.activePartyIndex = 0;
     this.selectedMoveIndex = 1;
@@ -132,6 +135,7 @@ export class BattleScene {
     this.potions = 3;
     this.pokeballCount = 5;
     this.selectedItem = 'potion';
+    this.isPaused = false;
     this.loadEncounter(0);
   }
 
@@ -197,6 +201,12 @@ export class BattleScene {
   }
 
   public update(dt: number): void {
+    if (this.input.wasPressed('start') && this.state === 'fighting') {
+      this.isPaused = !this.isPaused;
+      return;
+    }
+    if (this.isPaused) return;
+
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
@@ -263,10 +273,10 @@ export class BattleScene {
       }
     }
 
-    // Party switching (Q / E)
+    // Party switching (Q / E / SELECT)
     if (this.input.wasPressed('switchPrev')) {
       this.switchParty(-1);
-    } else if (this.input.wasPressed('switchNext')) {
+    } else if (this.input.wasPressed('switchNext') || this.input.wasPressed('select')) {
       this.switchParty(1);
     }
 
@@ -1097,28 +1107,28 @@ export class BattleScene {
       }
     }
 
-    // Party switcher mini-roster (bottom right)
-    const partyX = width - 132;
+    // Party switcher mini-roster (bottom right — 6 slots)
+    const partyX = width - 130;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 9.5px ui-monospace, monospace';
-    ctx.fillText('PARTY [TAP/E]', partyX, slotY + 10);
+    ctx.fillText('PARTY [SELECT]', partyX, slotY + 10);
 
     for (let i = 0; i < this.party.length; i++) {
       const m = this.party[i];
-      const px = partyX + i * 30;
+      const px = partyX + i * 20;
       const py = slotY + 30;
       const active = i === this.activePartyIndex;
       ctx.fillStyle = m.hp > 0 ? m.species.palette.body : '#334155';
       ctx.strokeStyle = active ? '#fde047' : '#0f172a';
       ctx.lineWidth = active ? 2.5 : 1.5;
       ctx.beginPath();
-      ctx.arc(px + 10, py, 9.5, 0, Math.PI * 2);
+      ctx.arc(px + 8, py, 7.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
-    if (this.bannerTimer > 0 && this.bannerText) {
+    if (this.bannerTimer > 0 && this.bannerText && !this.isPaused) {
       ctx.save();
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.strokeStyle = '#38bdf8';
@@ -1135,9 +1145,30 @@ export class BattleScene {
       ctx.restore();
     }
 
+    if (this.isPaused) {
+      const pSp = this.player.member.species;
+      const eSp = this.enemy.member.species;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.fillRect(0, 68, width, height - 134);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 26px ui-monospace, monospace';
+      ctx.fillText('PAUSED', width / 2, 185);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(
+        `#${String(pSp.dexNumber).padStart(3, '0')} ${pSp.name} (${pSp.heightM.toFixed(1)}m • ${pSp.weightKg}kg)  vs  #${String(eSp.dexNumber).padStart(3, '0')} ${eSp.name} (${eSp.heightM.toFixed(1)}m • ${eSp.weightKg}kg)`,
+        width / 2,
+        226,
+      );
+      ctx.fillStyle = '#93c5fd';
+      ctx.font = '13px sans-serif';
+      ctx.fillText('Press START to resume  •  Press SELECT to switch Pokémon', width / 2, 260);
+    }
+
     if (this.state === 'campaign_clear') {
       ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-      ctx.fillRect(0, 68, width, height - 148);
+      ctx.fillRect(0, 68, width, height - 134);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fde047';
       ctx.font = 'bold 26px sans-serif';
@@ -1168,8 +1199,12 @@ export class BattleScene {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 13px sans-serif';
-    ctx.fillText(`${member.species.name}  Lv.${member.level}`, x, y + 13);
+    ctx.font = 'bold 12.5px sans-serif';
+    ctx.fillText(
+      `#${String(member.species.dexNumber).padStart(3, '0')} ${member.species.name} (${member.species.heightM.toFixed(1)}m)`,
+      x,
+      y + 13,
+    );
 
     const primaryType = member.species.types[0];
     ctx.fillStyle = TYPE_COLORS[primaryType];

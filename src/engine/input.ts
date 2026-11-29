@@ -14,7 +14,9 @@ export type ActionName =
   | 'move4'
   | 'switchPrev'
   | 'switchNext'
-  | 'confirm';
+  | 'confirm'
+  | 'start'
+  | 'select';
 
 const CODE_TO_ACTION: Record<string, ActionName> = {
   KeyW: 'up',
@@ -44,6 +46,9 @@ const CODE_TO_ACTION: Record<string, ActionName> = {
   KeyQ: 'switchPrev',
   KeyE: 'switchNext',
   Enter: 'confirm',
+  Escape: 'start',
+  KeyP: 'start',
+  Tab: 'select',
 };
 
 const KEY_TO_ACTION: Record<string, ActionName> = {
@@ -69,6 +74,9 @@ const KEY_TO_ACTION: Record<string, ActionName> = {
   q: 'switchPrev',
   e: 'switchNext',
   enter: 'confirm',
+  escape: 'start',
+  p: 'start',
+  tab: 'select',
 };
 
 export interface CanvasTap {
