@@ -3,7 +3,7 @@ import { POKEMON_SPECIES } from '../data/pokemon';
 import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
 import { AudioManager } from '../engine/audio';
 import { InputManager } from '../engine/input';
-import { drawPokemonSprite } from '../sprites/spriteRenderer';
+import { drawPokemonSprite, preloadPokemonSprites } from '../sprites/spriteRenderer';
 import {
   ActiveAttack,
   createPartyMember,
@@ -80,6 +80,7 @@ export class BattleScene {
       'catch_success',
       'switch_pokemon',
     ]);
+    preloadPokemonSprites(Object.keys(POKEMON_SPECIES));
     this.startNewRun();
   }
 
