@@ -275,6 +275,246 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     moves: ['scratch', 'poison_sting', 'hyper_fang', 'sludge_bomb'],
     palette: { body: '#60a5fa', accent: '#1d4ed8', belly: '#dbeafe', eye: '#dc2626', outline: '#1e3a8a', shape: 'quadruped' },
   }),
+  // #031 Nidoqueen (1.3m, 60.0kg)
+  nidoqueen: defineSpecies({
+    id: 'nidoqueen', dexNumber: 31, name: 'Nidoqueen', types: ['poison', 'ground'],
+    heightM: 1.3, weightKg: 60.0, widthRatio: 1.15, maxHp: 224, maxMp: 122, mpRegen: 9.5,
+    attack: 88, defense: 90, moveSpeed: 174,
+    moves: ['sand_slash', 'poison_sting', 'sludge_bomb', 'earthquake'],
+    palette: { body: '#3b82f6', accent: '#1d4ed8', belly: '#fef3c7', eye: '#0f172a', outline: '#172554', shape: 'biped' },
+  }),
+  // #032 Nidoran♂ (0.5m, 9.0kg)
+  'nidoran-m': defineSpecies({
+    id: 'nidoran-m', dexNumber: 32, name: 'Nidoran♂', types: ['poison'],
+    heightM: 0.5, weightKg: 9.0, widthRatio: 1.06, maxHp: 140, maxMp: 95, mpRegen: 8.5,
+    attack: 58, defense: 48, moveSpeed: 178,
+    moves: ['tackle', 'poison_sting', 'quick_attack', 'sludge_bomb'],
+    palette: { body: '#a855f7', accent: '#7e22ce', belly: '#f3e8ff', eye: '#dc2626', outline: '#3b0764', shape: 'quadruped' },
+  }),
+  // #033 Nidorino (0.9m, 19.5kg)
+  nidorino: defineSpecies({
+    id: 'nidorino', dexNumber: 33, name: 'Nidorino', types: ['poison'],
+    heightM: 0.9, weightKg: 19.5, widthRatio: 1.12, maxHp: 178, maxMp: 108, mpRegen: 9,
+    attack: 74, defense: 62, moveSpeed: 184,
+    moves: ['tackle', 'poison_sting', 'hyper_fang', 'sludge_bomb'],
+    palette: { body: '#9333ea', accent: '#6b21a8', belly: '#f3e8ff', eye: '#dc2626', outline: '#3b0764', shape: 'quadruped' },
+  }),
+  // #034 Nidoking (1.4m, 62.0kg)
+  nidoking: defineSpecies({
+    id: 'nidoking', dexNumber: 34, name: 'Nidoking', types: ['poison', 'ground'],
+    heightM: 1.4, weightKg: 62.0, widthRatio: 1.16, maxHp: 218, maxMp: 124, mpRegen: 9.5,
+    attack: 96, defense: 80, moveSpeed: 184,
+    moves: ['sand_slash', 'poison_sting', 'sludge_bomb', 'earthquake'],
+    palette: { body: '#7e22ce', accent: '#581c87', belly: '#e9d5ff', eye: '#0f172a', outline: '#3b0764', shape: 'biped' },
+  }),
+  // #035 Clefairy (0.6m, 7.5kg)
+  clefairy: defineSpecies({
+    id: 'clefairy', dexNumber: 35, name: 'Clefairy', types: ['fairy'],
+    heightM: 0.6, weightKg: 7.5, widthRatio: 1.04, maxHp: 168, maxMp: 115, mpRegen: 9.5,
+    attack: 56, defense: 58, moveSpeed: 164,
+    moves: ['tackle', 'moonblast', 'dazzling_gleam', 'confusion'],
+    palette: { body: '#f9a8d4', accent: '#ec4899', belly: '#fdf2f8', eye: '#0f172a', outline: '#831843', shape: 'biped' },
+  }),
+  // #036 Clefable (1.3m, 40.0kg)
+  clefable: defineSpecies({
+    id: 'clefable', dexNumber: 36, name: 'Clefable', types: ['fairy'],
+    heightM: 1.3, weightKg: 40.0, widthRatio: 1.1, maxHp: 218, maxMp: 132, mpRegen: 10,
+    attack: 78, defense: 80, moveSpeed: 170,
+    moves: ['moonblast', 'dazzling_gleam', 'psybeam', 'flamethrower'],
+    palette: { body: '#f472b6', accent: '#db2777', belly: '#fdf2f8', eye: '#0f172a', outline: '#831843', shape: 'biped' },
+  }),
+  // #037 Vulpix (0.6m, 9.9kg)
+  vulpix: defineSpecies({
+    id: 'vulpix', dexNumber: 37, name: 'Vulpix', types: ['fire'],
+    heightM: 0.6, weightKg: 9.9, widthRatio: 1.12, maxHp: 142, maxMp: 108, mpRegen: 9,
+    attack: 56, defense: 50, moveSpeed: 192,
+    moves: ['quick_attack', 'ember', 'fire_spin', 'flamethrower'],
+    palette: { body: '#ea580c', accent: '#f97316', belly: '#fde68a', eye: '#0f172a', outline: '#7c2d12', shape: 'quadruped' },
+  }),
+  // #038 Ninetales (1.1m, 19.9kg)
+  ninetales: defineSpecies({
+    id: 'ninetales', dexNumber: 38, name: 'Ninetales', types: ['fire'],
+    heightM: 1.1, weightKg: 19.9, widthRatio: 1.2, maxHp: 192, maxMp: 130, mpRegen: 10.5,
+    attack: 82, defense: 78, moveSpeed: 212,
+    moves: ['quick_attack', 'ember', 'fire_spin', 'flamethrower'],
+    palette: { body: '#fde68a', accent: '#f97316', belly: '#fef9c3', eye: '#dc2626', outline: '#92400e', shape: 'quadruped' },
+  }),
+  // #039 Jigglypuff (0.5m, 5.5kg)
+  jigglypuff: defineSpecies({
+    id: 'jigglypuff', dexNumber: 39, name: 'Jigglypuff', types: ['normal', 'fairy'],
+    heightM: 0.5, weightKg: 5.5, widthRatio: 1.0, maxHp: 195, maxMp: 105, mpRegen: 9,
+    attack: 50, defense: 40, moveSpeed: 156,
+    moves: ['tackle', 'moonblast', 'dazzling_gleam', 'quick_attack'],
+    palette: { body: '#fbcfe8', accent: '#f472b6', belly: '#fdf2f8', eye: '#14b8a6', outline: '#831843', shape: 'biped' },
+  }),
+  // #040 Wigglytuff (1.0m, 12.0kg)
+  wigglytuff: defineSpecies({
+    id: 'wigglytuff', dexNumber: 40, name: 'Wigglytuff', types: ['normal', 'fairy'],
+    heightM: 1.0, weightKg: 12.0, widthRatio: 1.04, maxHp: 245, maxMp: 122, mpRegen: 9.5,
+    attack: 74, defense: 58, moveSpeed: 164,
+    moves: ['tackle', 'moonblast', 'dazzling_gleam', 'hyper_fang'],
+    palette: { body: '#f9a8d4', accent: '#ec4899', belly: '#ffffff', eye: '#14b8a6', outline: '#831843', shape: 'biped' },
+  }),
+  // #041 Zubat (0.8m, 7.5kg)
+  zubat: defineSpecies({
+    id: 'zubat', dexNumber: 41, name: 'Zubat', types: ['poison', 'flying'],
+    heightM: 0.8, weightKg: 7.5, widthRatio: 1.24, maxHp: 132, maxMp: 95, mpRegen: 9,
+    attack: 52, defense: 44, moveSpeed: 198,
+    moves: ['wing_attack', 'poison_sting', 'gust', 'sludge_bomb'],
+    palette: { body: '#6366f1', accent: '#a855f7', belly: '#c7d2fe', eye: '#0f172a', outline: '#312e81', shape: 'bird' },
+  }),
+  // #042 Golbat (1.6m, 55.0kg)
+  golbat: defineSpecies({
+    id: 'golbat', dexNumber: 42, name: 'Golbat', types: ['poison', 'flying'],
+    heightM: 1.6, weightKg: 55.0, widthRatio: 1.26, maxHp: 192, maxMp: 118, mpRegen: 9.5,
+    attack: 82, defense: 72, moveSpeed: 210,
+    moves: ['wing_attack', 'poison_sting', 'hyper_fang', 'sludge_bomb'],
+    palette: { body: '#4f46e5', accent: '#9333ea', belly: '#c7d2fe', eye: '#0f172a', outline: '#1e1b4b', shape: 'bird' },
+  }),
+  // #043 Oddish (0.5m, 5.4kg)
+  oddish: defineSpecies({
+    id: 'oddish', dexNumber: 43, name: 'Oddish', types: ['grass', 'poison'],
+    heightM: 0.5, weightKg: 5.4, widthRatio: 0.96, maxHp: 142, maxMp: 102, mpRegen: 9,
+    attack: 58, defense: 56, moveSpeed: 158,
+    moves: ['razor_leaf', 'poison_sting', 'vine_whip', 'sludge_bomb'],
+    palette: { body: '#3b82f6', accent: '#22c55e', belly: '#93c5fd', eye: '#dc2626', outline: '#1e3a8a', shape: 'biped' },
+  }),
+  // #044 Gloom (0.8m, 8.6kg)
+  gloom: defineSpecies({
+    id: 'gloom', dexNumber: 44, name: 'Gloom', types: ['grass', 'poison'],
+    heightM: 0.8, weightKg: 8.6, widthRatio: 1.05, maxHp: 172, maxMp: 115, mpRegen: 9.5,
+    attack: 72, defense: 70, moveSpeed: 156,
+    moves: ['razor_leaf', 'sludge_bomb', 'vine_whip', 'solar_beam'],
+    palette: { body: '#2563eb', accent: '#b91c1c', belly: '#93c5fd', eye: '#0f172a', outline: '#1e3a8a', shape: 'biped' },
+  }),
+  // #045 Vileplume (1.2m, 18.6kg)
+  vileplume: defineSpecies({
+    id: 'vileplume', dexNumber: 45, name: 'Vileplume', types: ['grass', 'poison'],
+    heightM: 1.2, weightKg: 18.6, widthRatio: 1.18, maxHp: 205, maxMp: 130, mpRegen: 10,
+    attack: 88, defense: 86, moveSpeed: 158,
+    moves: ['razor_leaf', 'sludge_bomb', 'vine_whip', 'solar_beam'],
+    palette: { body: '#dc2626', accent: '#2563eb', belly: '#fecaca', eye: '#dc2626', outline: '#7f1d1d', shape: 'biped' },
+  }),
+  // #046 Paras (0.3m, 5.4kg)
+  paras: defineSpecies({
+    id: 'paras', dexNumber: 46, name: 'Paras', types: ['bug', 'grass'],
+    heightM: 0.3, weightKg: 5.4, widthRatio: 1.14, maxHp: 128, maxMp: 90, mpRegen: 8.5,
+    attack: 62, defense: 56, moveSpeed: 154,
+    moves: ['scratch', 'bug_bite', 'razor_leaf', 'vine_whip'],
+    palette: { body: '#f97316', accent: '#ef4444', belly: '#fde68a', eye: '#0f172a', outline: '#7c2d12', shape: 'quadruped' },
+  }),
+  // #047 Parasect (1.0m, 29.5kg)
+  parasect: defineSpecies({
+    id: 'parasect', dexNumber: 47, name: 'Parasect', types: ['bug', 'grass'],
+    heightM: 1.0, weightKg: 29.5, widthRatio: 1.2, maxHp: 178, maxMp: 108, mpRegen: 9,
+    attack: 86, defense: 80, moveSpeed: 156,
+    moves: ['sand_slash', 'bug_bite', 'razor_leaf', 'solar_beam'],
+    palette: { body: '#ef4444', accent: '#f59e0b', belly: '#fde68a', eye: '#ffffff', outline: '#7f1d1d', shape: 'quadruped' },
+  }),
+  // #048 Venonat (1.0m, 30.0kg)
+  venonat: defineSpecies({
+    id: 'venonat', dexNumber: 48, name: 'Venonat', types: ['bug', 'poison'],
+    heightM: 1.0, weightKg: 30.0, widthRatio: 1.0, maxHp: 162, maxMp: 104, mpRegen: 9,
+    attack: 58, defense: 54, moveSpeed: 168,
+    moves: ['bug_bite', 'poison_sting', 'confusion', 'sludge_bomb'],
+    palette: { body: '#7e22ce', accent: '#dc2626', belly: '#d8b4fe', eye: '#dc2626', outline: '#3b0764', shape: 'biped' },
+  }),
+  // #049 Venomoth (1.5m, 12.5kg)
+  venomoth: defineSpecies({
+    id: 'venomoth', dexNumber: 49, name: 'Venomoth', types: ['bug', 'poison'],
+    heightM: 1.5, weightKg: 12.5, widthRatio: 1.24, maxHp: 185, maxMp: 126, mpRegen: 10,
+    attack: 82, defense: 68, moveSpeed: 204,
+    moves: ['gust', 'poison_sting', 'sludge_bomb', 'psybeam'],
+    palette: { body: '#c084fc', accent: '#7e22ce', belly: '#f3e8ff', eye: '#0f172a', outline: '#3b0764', shape: 'bird' },
+  }),
+  // #050 Diglett (0.2m, 0.8kg)
+  diglett: defineSpecies({
+    id: 'diglett', dexNumber: 50, name: 'Diglett', types: ['ground'],
+    heightM: 0.2, weightKg: 0.8, widthRatio: 1.0, maxHp: 105, maxMp: 90, mpRegen: 9,
+    attack: 58, defense: 36, moveSpeed: 214,
+    moves: ['scratch', 'sand_slash', 'rock_throw', 'earthquake'],
+    palette: { body: '#92400e', accent: '#ec4899', belly: '#d6b287', eye: '#0f172a', outline: '#451a03', shape: 'rock' },
+  }),
+  // #051 Dugtrio (0.7m, 33.3kg)
+  dugtrio: defineSpecies({
+    id: 'dugtrio', dexNumber: 51, name: 'Dugtrio', types: ['ground'],
+    heightM: 0.7, weightKg: 33.3, widthRatio: 1.24, maxHp: 152, maxMp: 112, mpRegen: 9.5,
+    attack: 88, defense: 58, moveSpeed: 226,
+    moves: ['sand_slash', 'quick_attack', 'rock_throw', 'earthquake'],
+    palette: { body: '#78350f', accent: '#ec4899', belly: '#d6b287', eye: '#0f172a', outline: '#451a03', shape: 'rock' },
+  }),
+  // #052 Meowth (0.4m, 4.2kg)
+  meowth: defineSpecies({
+    id: 'meowth', dexNumber: 52, name: 'Meowth', types: ['normal'],
+    heightM: 0.4, weightKg: 4.2, widthRatio: 1.0, maxHp: 134, maxMp: 95, mpRegen: 9,
+    attack: 54, defense: 44, moveSpeed: 208,
+    moves: ['scratch', 'quick_attack', 'hyper_fang', 'tackle'],
+    palette: { body: '#fef3c7', accent: '#d97706', belly: '#ffffff', eye: '#0f172a', outline: '#78350f', shape: 'biped' },
+  }),
+  // #053 Persian (1.0m, 32.0kg)
+  persian: defineSpecies({
+    id: 'persian', dexNumber: 53, name: 'Persian', types: ['normal'],
+    heightM: 1.0, weightKg: 32.0, widthRatio: 1.2, maxHp: 178, maxMp: 112, mpRegen: 9.5,
+    attack: 78, defense: 64, moveSpeed: 224,
+    moves: ['scratch', 'quick_attack', 'hyper_fang', 'tackle'],
+    palette: { body: '#fde68a', accent: '#dc2626', belly: '#fef9c3', eye: '#0f172a', outline: '#78350f', shape: 'quadruped' },
+  }),
+  // #054 Psyduck (0.8m, 19.6kg)
+  psyduck: defineSpecies({
+    id: 'psyduck', dexNumber: 54, name: 'Psyduck', types: ['water'],
+    heightM: 0.8, weightKg: 19.6, widthRatio: 1.0, maxHp: 158, maxMp: 112, mpRegen: 9.5,
+    attack: 62, defense: 54, moveSpeed: 168,
+    moves: ['scratch', 'water_gun', 'confusion', 'water_pulse'],
+    palette: { body: '#facc15', accent: '#fef3c7', belly: '#fef08a', eye: '#0f172a', outline: '#854d0e', shape: 'biped' },
+  }),
+  // #055 Golduck (1.7m, 76.6kg)
+  golduck: defineSpecies({
+    id: 'golduck', dexNumber: 55, name: 'Golduck', types: ['water'],
+    heightM: 1.7, weightKg: 76.6, widthRatio: 1.08, maxHp: 204, maxMp: 130, mpRegen: 10,
+    attack: 88, defense: 78, moveSpeed: 196,
+    moves: ['water_gun', 'psybeam', 'water_pulse', 'bubble_beam'],
+    palette: { body: '#2563eb', accent: '#ef4444', belly: '#93c5fd', eye: '#0f172a', outline: '#172554', shape: 'biped' },
+  }),
+  // #056 Mankey (0.5m, 28.0kg)
+  mankey: defineSpecies({
+    id: 'mankey', dexNumber: 56, name: 'Mankey', types: ['fighting'],
+    heightM: 0.5, weightKg: 28.0, widthRatio: 1.08, maxHp: 140, maxMp: 95, mpRegen: 9,
+    attack: 74, defense: 44, moveSpeed: 196,
+    moves: ['karate_chop', 'cross_chop', 'quick_attack', 'scratch'],
+    palette: { body: '#e7e5e4', accent: '#92400e', belly: '#f5f5f4', eye: '#0f172a', outline: '#451a03', shape: 'biped' },
+  }),
+  // #057 Primeape (1.0m, 32.0kg)
+  primeape: defineSpecies({
+    id: 'primeape', dexNumber: 57, name: 'Primeape', types: ['fighting'],
+    heightM: 1.0, weightKg: 32.0, widthRatio: 1.12, maxHp: 184, maxMp: 112, mpRegen: 9.5,
+    attack: 96, defense: 66, moveSpeed: 212,
+    moves: ['karate_chop', 'cross_chop', 'quick_attack', 'earthquake'],
+    palette: { body: '#e7e5e4', accent: '#78350f', belly: '#f5f5f4', eye: '#0f172a', outline: '#451a03', shape: 'biped' },
+  }),
+  // #058 Growlithe (0.7m, 19.0kg)
+  growlithe: defineSpecies({
+    id: 'growlithe', dexNumber: 58, name: 'Growlithe', types: ['fire'],
+    heightM: 0.7, weightKg: 19.0, widthRatio: 1.12, maxHp: 158, maxMp: 105, mpRegen: 9,
+    attack: 68, defense: 52, moveSpeed: 190,
+    moves: ['tackle', 'ember', 'fire_spin', 'flamethrower'],
+    palette: { body: '#f97316', accent: '#1e293b', belly: '#fef3c7', eye: '#0f172a', outline: '#7c2d12', shape: 'quadruped' },
+  }),
+  // #059 Arcanine (1.9m, 155.0kg)
+  arcanine: defineSpecies({
+    id: 'arcanine', dexNumber: 59, name: 'Arcanine', types: ['fire'],
+    heightM: 1.9, weightKg: 155.0, widthRatio: 1.24, maxHp: 228, maxMp: 132, mpRegen: 10,
+    attack: 100, defense: 82, moveSpeed: 218,
+    moves: ['quick_attack', 'ember', 'fire_spin', 'flamethrower'],
+    palette: { body: '#ea580c', accent: '#1e293b', belly: '#fef3c7', eye: '#0f172a', outline: '#7c2d12', shape: 'quadruped' },
+  }),
+  // #060 Poliwag (0.6m, 12.4kg)
+  poliwag: defineSpecies({
+    id: 'poliwag', dexNumber: 60, name: 'Poliwag', types: ['water'],
+    heightM: 0.6, weightKg: 12.4, widthRatio: 1.04, maxHp: 138, maxMp: 100, mpRegen: 9,
+    attack: 52, defense: 48, moveSpeed: 198,
+    moves: ['tackle', 'water_gun', 'water_pulse', 'bubble_beam'],
+    palette: { body: '#3b82f6', accent: '#1e3a8a', belly: '#ffffff', eye: '#0f172a', outline: '#172554', shape: 'biped' },
+  }),
   // #074 Geodude (0.4m, 20.0kg)
   geodude: defineSpecies({
     id: 'geodude', dexNumber: 74, name: 'Geodude', types: ['rock', 'ground'],
