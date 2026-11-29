@@ -3,15 +3,17 @@ export type ActionName =
   | 'down'
   | 'left'
   | 'right'
-  | 'dash'
-  | 'melee'
+  | 'attack'
+  | 'charge'
+  | 'jump'
+  | 'item'
+  | 'toggleItem'
   | 'move1'
   | 'move2'
   | 'move3'
   | 'move4'
   | 'switchPrev'
   | 'switchNext'
-  | 'catch'
   | 'confirm';
 
 const CODE_TO_ACTION: Record<string, ActionName> = {
@@ -23,11 +25,14 @@ const CODE_TO_ACTION: Record<string, ActionName> = {
   ArrowLeft: 'left',
   KeyD: 'right',
   ArrowRight: 'right',
-  Space: 'dash',
-  ShiftLeft: 'dash',
-  ShiftRight: 'dash',
-  KeyJ: 'melee',
-  KeyZ: 'melee',
+  KeyJ: 'attack',
+  KeyZ: 'attack',
+  KeyK: 'charge',
+  ShiftLeft: 'charge',
+  ShiftRight: 'charge',
+  Space: 'jump',
+  KeyC: 'item',
+  KeyI: 'toggleItem',
   Digit1: 'move1',
   Numpad1: 'move1',
   Digit2: 'move2',
@@ -38,7 +43,6 @@ const CODE_TO_ACTION: Record<string, ActionName> = {
   Numpad4: 'move4',
   KeyQ: 'switchPrev',
   KeyE: 'switchNext',
-  KeyC: 'catch',
   Enter: 'confirm',
 };
 
@@ -51,24 +55,26 @@ const KEY_TO_ACTION: Record<string, ActionName> = {
   arrowleft: 'left',
   d: 'right',
   arrowright: 'right',
-  ' ': 'dash',
-  shift: 'dash',
-  j: 'melee',
-  z: 'melee',
+  j: 'attack',
+  z: 'attack',
+  k: 'charge',
+  shift: 'charge',
+  ' ': 'jump',
+  c: 'item',
+  i: 'toggleItem',
   '1': 'move1',
   '2': 'move2',
   '3': 'move3',
   '4': 'move4',
   q: 'switchPrev',
   e: 'switchNext',
-  c: 'catch',
   enter: 'confirm',
 };
 
-export interface PointerTarget {
+export interface CanvasTap {
   x: number;
   y: number;
-  active: boolean;
+  pending: boolean;
 }
 
 export class InputManager {
@@ -76,8 +82,11 @@ export class InputManager {
   private justPressed = new Set<ActionName>();
   private virtualHeld = new Set<ActionName>();
 
-  public pointerTarget: PointerTarget = { x: 0, y: 0, active: false };
-  public lastKeyboardEventAt = 0;
+  // Analog thumbstick vector (-1..1 on each axis)
+  private stickX = 0;
+  private stickY = 0;
+
+  public canvasTap: CanvasTap = { x: 0, y: 0, pending: false };
 
   constructor(canvas: HTMLCanvasElement) {
     const resolveAction = (e: KeyboardEvent): ActionName | undefined => {
@@ -89,11 +98,6 @@ export class InputManager {
       if (!action) return;
       e.preventDefault();
       e.stopPropagation();
-      this.lastKeyboardEventAt = performance.now();
-      // Cancel click-to-move when user starts steering with keyboard
-      if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
-        this.pointerTarget.active = false;
-      }
       if (!this.held.has(action)) {
         this.justPressed.add(action);
       }
@@ -107,7 +111,6 @@ export class InputManager {
       this.held.delete(action);
     };
 
-    // Attach to both window and canvas (capture phase) so embedded frames never miss keys
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp, true);
     canvas.addEventListener('keydown', onKeyDown);
@@ -117,42 +120,23 @@ export class InputManager {
       this.held.clear();
       this.virtualHeld.clear();
       this.justPressed.clear();
-      this.pointerTarget.active = false;
+      this.stickX = 0;
+      this.stickY = 0;
     });
-
-    // Pointer / click-to-move on the canvas
-    let pointerDown = false;
-    const updatePointer = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      const scaleX = canvas.width / rect.width;
-      const scaleY = canvas.height / rect.height;
-      this.pointerTarget.x = (e.clientX - rect.left) * scaleX;
-      this.pointerTarget.y = (e.clientY - rect.top) * scaleY;
-      this.pointerTarget.active = true;
-    };
 
     canvas.addEventListener('pointerdown', (e) => {
       window.focus();
       canvas.focus();
-      if (e.button === 2) {
-        this.triggerVirtualPress('melee');
-        return;
-      }
-      pointerDown = true;
-      updatePointer(e);
+      const rect = canvas.getBoundingClientRect();
+      this.canvasTap.x = ((e.clientX - rect.left) * canvas.width) / rect.width;
+      this.canvasTap.y = ((e.clientY - rect.top) * canvas.height) / rect.height;
+      this.canvasTap.pending = true;
     });
+  }
 
-    canvas.addEventListener('pointermove', (e) => {
-      if (pointerDown) {
-        updatePointer(e);
-      }
-    });
-
-    window.addEventListener('pointerup', () => {
-      pointerDown = false;
-    });
-
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  public setThumbstick(x: number, y: number): void {
+    this.stickX = x;
+    this.stickY = y;
   }
 
   public setVirtualHeld(action: ActionName, isDown: boolean): void {
@@ -161,9 +145,6 @@ export class InputManager {
         this.justPressed.add(action);
       }
       this.virtualHeld.add(action);
-      if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
-        this.pointerTarget.active = false;
-      }
     } else {
       this.virtualHeld.delete(action);
     }
@@ -182,6 +163,9 @@ export class InputManager {
   }
 
   public getMoveVector(): { x: number; y: number } {
+    if (Math.hypot(this.stickX, this.stickY) > 0.08) {
+      return { x: this.stickX, y: this.stickY };
+    }
     let x = 0;
     let y = 0;
     if (this.isHeld('left')) x -= 1;
@@ -199,5 +183,6 @@ export class InputManager {
 
   public endFrame(): void {
     this.justPressed.clear();
+    this.canvasTap.pending = false;
   }
 }

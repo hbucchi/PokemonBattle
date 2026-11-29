@@ -14,6 +14,8 @@ export interface Fighter {
   isEnemy: boolean;
   x: number;
   y: number;
+  z: number; // vertical jump height above ground
+  vz: number; // vertical velocity
   vx: number;
   vy: number;
   facingX: number;
@@ -25,6 +27,7 @@ export interface Fighter {
   dashCooldown: number;
   dashDirX: number;
   dashDirY: number;
+  isCharging: boolean;
   // Active cast windup before a move fires
   castingMove: MoveDef | null;
   castTimer: number;

@@ -11,41 +11,55 @@
         <div class="brand">
           <span class="pokeball-dot"></span>
           <h1>PokemonBattle</h1>
-          <span class="badge">Action RPG Prototype</span>
+          <span class="badge">Action RPG</span>
         </div>
         <div class="controls-bar">
-          <span><kbd>WASD</kbd>/<kbd>Arrows</kbd> or <b>Click Arena</b> to Move</span>
-          <span><kbd>Space</kbd> Dash</span>
-          <span><kbd>J</kbd> Melee (+MP)</span>
-          <span><kbd>1</kbd>–<kbd>4</kbd> Moves</span>
+          <span><b>Drag Stick</b> / <kbd>WASD</kbd> Move</span>
+          <span><b>Tap Move Bar</b> / <kbd>1</kbd>–<kbd>4</kbd> Select</span>
+          <span><kbd>J</kbd> Attack</span>
+          <span><kbd>K</kbd> Charge</span>
+          <span><kbd>Space</kbd> Jump</span>
+          <span><kbd>C</kbd>/<kbd>I</kbd> Item</span>
         </div>
       </header>
 
       <main class="stage">
         <canvas id="game-canvas" width="720" height="480" tabindex="0"></canvas>
-      </main>
 
-      <section class="action-pad" aria-label="Interactive Controls">
-        <div class="dpad">
-          <button type="button" data-hold="up" aria-label="Move Up">▲</button>
-          <div class="dpad-mid">
-            <button type="button" data-hold="left" aria-label="Move Left">◀</button>
-            <button type="button" data-hold="down" aria-label="Move Down">▼</button>
-            <button type="button" data-hold="right" aria-label="Move Right">▶</button>
+        <!-- Left Finger-Sensor Analog Thumbstick -->
+        <div id="thumbstick" class="thumbstick" aria-label="Directional Finger Sensor">
+          <span class="stick-arrow up">▲</span>
+          <span class="stick-arrow down">▼</span>
+          <span class="stick-arrow left">◀</span>
+          <span class="stick-arrow right">▶</span>
+          <div id="thumbstick-knob" class="thumbstick-knob"></div>
+        </div>
+
+        <!-- Lower-Right 4 Opaque Game Boy Action Buttons -->
+        <div class="gb-actions" aria-label="Game Boy Action Buttons">
+          <button type="button" id="item-toggle-pill" class="item-pill" title="Switch Item (I)">
+            Potion (3) ⇄
+          </button>
+          <div class="gb-diamond">
+            <button type="button" id="btn-charge" class="gb-btn gb-top" data-hold="charge">
+              <span class="gb-label">CHG</span>
+              <span class="gb-sub">Hold MP</span>
+            </button>
+            <button type="button" id="btn-jump" class="gb-btn gb-left" data-press="jump">
+              <span class="gb-label">JMP</span>
+              <span class="gb-sub">Dodge</span>
+            </button>
+            <button type="button" id="btn-attack" class="gb-btn gb-right" data-press="attack">
+              <span class="gb-label">ATK</span>
+              <span id="atk-sub" class="gb-sub">Ember</span>
+            </button>
+            <button type="button" id="btn-item" class="gb-btn gb-bottom" data-press="item">
+              <span class="gb-label">ITM</span>
+              <span id="item-sub" class="gb-sub">Potion</span>
+            </button>
           </div>
         </div>
-        <div class="quick-actions">
-          <button type="button" data-press="melee" class="btn-melee">Melee <kbd>J</kbd></button>
-          <button type="button" data-press="dash" class="btn-dash">Dash <kbd>Space</kbd></button>
-          <button type="button" data-press="move1">Move 1 <kbd>1</kbd></button>
-          <button type="button" data-press="move2">Move 2 <kbd>2</kbd></button>
-          <button type="button" data-press="move3">Move 3 <kbd>3</kbd></button>
-          <button type="button" data-press="move4">Move 4 <kbd>4</kbd></button>
-          <button type="button" data-press="switchNext" class="btn-util">Switch <kbd>E</kbd></button>
-          <button type="button" data-press="catch" class="btn-catch">Catch <kbd>C</kbd></button>
-          <button type="button" data-press="confirm" class="btn-next">Next <kbd>Enter</kbd></button>
-        </div>
-      </section>
+      </main>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

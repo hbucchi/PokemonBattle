@@ -27,7 +27,7 @@ body {
 
 .top-bar {
   width: 100%;
-  max-width: 720px;
+  max-width: 732px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -93,18 +93,19 @@ kbd {
   border: 3px solid #303d5c;
   border-radius: 12px;
   box-shadow: 0 18px 45px rgba(0, 0, 0, 0.55);
+  user-select: none;
+  touch-action: none;
 }
 
 #game-canvas {
   display: block;
   width: 720px;
-  max-width: calc(100vw - 40px);
+  max-width: calc(100vw - 36px);
   height: auto;
   aspect-ratio: 3 / 2;
   image-rendering: pixelated;
   background: #1c2b22;
   border-radius: 6px;
-  cursor: crosshair;
   outline: none;
 }
 
@@ -112,85 +113,162 @@ kbd {
   box-shadow: 0 0 0 2px #38bdf8;
 }
 
-.action-pad {
-  width: 100%;
-  max-width: 720px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
-  background: #1a2133;
-  border: 2px solid #2d3854;
-  border-radius: 10px;
-  user-select: none;
+/* Lower-Left Finger-Sensor Analog Thumbstick */
+.thumbstick {
+  position: absolute;
+  left: 22px;
+  bottom: 92px;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0.8) 100%);
+  border: 2.5px solid rgba(148, 163, 184, 0.72);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+  cursor: grab;
+  z-index: 5;
 }
 
-.dpad {
+.thumbstick.active {
+  border-color: #38bdf8;
+  cursor: grabbing;
+}
+
+.stick-arrow {
+  position: absolute;
+  font-size: 10px;
+  color: rgba(203, 213, 225, 0.55);
+  pointer-events: none;
+}
+.stick-arrow.up { top: 6px; left: 50%; transform: translateX(-50%); }
+.stick-arrow.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.stick-arrow.left { left: 7px; top: 50%; transform: translateY(-50%); }
+.stick-arrow.right { right: 7px; top: 50%; transform: translateY(-50%); }
+
+.thumbstick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #64748b, #1e293b 70%);
+  border: 2.5px solid #e2e8f0;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  transition: transform 0.04s linear;
+}
+
+.thumbstick.active .thumbstick-knob {
+  border-color: #38bdf8;
+  background: radial-gradient(circle at 35% 35%, #38bdf8, #0369a1 75%);
+}
+
+/* Lower-Right 4 Opaque Game Boy Action Buttons */
+.gb-actions {
+  position: absolute;
+  right: 20px;
+  bottom: 90px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  z-index: 5;
+}
+
+.item-pill {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 2px solid #475569;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+  opacity: 0.96;
+}
+
+.item-pill:hover {
+  border-color: #4ade80;
+}
+
+.gb-diamond {
+  position: relative;
+  width: 146px;
+  height: 136px;
+}
+
+.gb-btn {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 3px solid #0f172a;
+  color: #ffffff;
+  font-family: inherit;
+  cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 1px;
+  opacity: 0.97;
+  box-shadow:
+    inset 0 3px 4px rgba(255, 255, 255, 0.35),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.35),
+    0 5px 10px rgba(0, 0, 0, 0.6);
+  transition: transform 0.06s ease, filter 0.08s ease;
+  touch-action: none;
 }
 
-.dpad-mid {
-  display: flex;
-  gap: 4px;
+.gb-btn:active,
+.gb-btn.pressed {
+  transform: scale(0.92);
+  filter: brightness(1.15);
 }
 
-.dpad button,
-.quick-actions button {
-  background: #24304a;
-  color: #f8fafc;
-  border: 1px solid #3f5075;
-  border-radius: 6px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.1s ease, transform 0.05s ease;
+.gb-label {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
-.dpad button {
-  width: 34px;
-  height: 28px;
-  font-size: 12px;
+.gb-sub {
+  font-size: 8.5px;
+  font-weight: 700;
+  opacity: 0.92;
+  max-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.quick-actions {
-  flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
+/* Classic Game Boy 4-button diamond positions */
+.gb-top {
+  top: 0;
+  left: 45px;
+  background: linear-gradient(145deg, #0ea5e9, #0369a1);
 }
 
-.quick-actions button {
-  padding: 6px 9px;
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.gb-left {
+  top: 40px;
+  left: 0;
+  background: linear-gradient(145deg, #f59e0b, #b45309);
 }
 
-.dpad button:hover,
-.quick-actions button:hover {
-  background: #314266;
+.gb-right {
+  top: 40px;
+  right: 0;
+  background: linear-gradient(145deg, #ef4444, #991b1b);
 }
 
-.dpad button:active,
-.quick-actions button:active {
-  transform: scale(0.96);
-  background: #3b517d;
-}
-
-.btn-melee {
-  border-color: #38bdf8 !important;
-}
-
-.btn-catch {
-  border-color: #ef4444 !important;
-}
-
-.btn-next {
-  border-color: #22c55e !important;
+.gb-bottom {
+  bottom: 0;
+  left: 45px;
+  background: linear-gradient(145deg, #22c55e, #15803d);
 }

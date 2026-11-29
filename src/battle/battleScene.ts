@@ -4,6 +4,7 @@ import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
 import { AudioManager } from '../engine/audio';
 import { InputManager } from '../engine/input';
 import { drawPokemonSprite, preloadPokemonSprites } from '../sprites/spriteRenderer';
+import { drawAttackEffect, preloadVfxSprites } from '../sprites/vfxRenderer';
 import {
   ActiveAttack,
   createPartyMember,
@@ -22,6 +23,17 @@ interface EncounterDef {
   isWild: boolean;
 }
 
+export type ItemKind = 'potion' | 'pokeball';
+
+export interface BattleUiSnapshot {
+  selectedMoveName: string;
+  selectedMoveMp: number;
+  selectedItem: ItemKind;
+  potions: number;
+  pokeballs: number;
+  canAdvance: boolean;
+}
+
 const ENCOUNTERS: EncounterDef[] = [
   { title: 'Route 1 — Wild Pidgey', speciesId: 'pidgey', level: 10, arenaTheme: 'grass', isWild: true },
   { title: 'Route 1 — Wild Rattata', speciesId: 'rattata', level: 11, arenaTheme: 'grass', isWild: true },
@@ -37,11 +49,20 @@ const ARENA = {
   bottom: 392,
 };
 
+const JUMP_VELOCITY = 325;
+const GRAVITY = 940;
+const CHARGE_MP_PER_SEC = 38;
+
 export class BattleScene {
   private party: PartyMember[] = [];
   private activePartyIndex = 0;
+  private selectedMoveIndex = 1; // Default to iconic elemental move (e.g. Ember / Water Gun)
   private encounterIndex = 0;
   private caughtNames: string[] = [];
+
+  private selectedItem: ItemKind = 'potion';
+  private potions = 3;
+  private pokeballCount = 5;
 
   private player!: Fighter;
   private enemy!: Fighter;
@@ -58,7 +79,6 @@ export class BattleScene {
   private bannerText = '';
   private bannerTimer = 0;
   private state: 'fighting' | 'victory' | 'defeat' | 'campaign_clear' = 'fighting';
-  private stateTimer = 0;
 
   constructor(
     private readonly input: InputManager,
@@ -81,7 +101,21 @@ export class BattleScene {
       'switch_pokemon',
     ]);
     preloadPokemonSprites(Object.keys(POKEMON_SPECIES));
+    preloadVfxSprites();
     this.startNewRun();
+  }
+
+  public getUiSnapshot(): BattleUiSnapshot {
+    const moveId = this.player.member.species.moves[this.selectedMoveIndex];
+    const move = MOVES[moveId] ?? MOVES.scratch;
+    return {
+      selectedMoveName: move.name,
+      selectedMoveMp: move.mpCost,
+      selectedItem: this.selectedItem,
+      potions: this.potions,
+      pokeballs: this.pokeballCount,
+      canAdvance: this.state !== 'fighting',
+    };
   }
 
   private startNewRun(): void {
@@ -92,8 +126,12 @@ export class BattleScene {
       createPartyMember(POKEMON_SPECIES.pikachu, 12),
     ];
     this.activePartyIndex = 0;
+    this.selectedMoveIndex = 1;
     this.encounterIndex = 0;
     this.caughtNames = [];
+    this.potions = 3;
+    this.pokeballCount = 5;
+    this.selectedItem = 'potion';
     this.loadEncounter(0);
   }
 
@@ -102,7 +140,6 @@ export class BattleScene {
     const enc = ENCOUNTERS[index];
     const enemySpecies = POKEMON_SPECIES[enc.speciesId];
 
-    // Restore player party MP slightly & revive if starting fresh
     const activeMember = this.party[this.activePartyIndex];
     activeMember.mp = activeMember.species.maxMp;
 
@@ -114,7 +151,6 @@ export class BattleScene {
     this.particles = [];
     this.floatingTexts = [];
     this.state = 'fighting';
-    this.stateTimer = 0;
     this.showBanner(enc.title, 2.4);
   }
 
@@ -131,6 +167,8 @@ export class BattleScene {
       isEnemy,
       x,
       y,
+      z: 0,
+      vz: 0,
       vx: 0,
       vy: 0,
       facingX,
@@ -142,6 +180,7 @@ export class BattleScene {
       dashCooldown: 0,
       dashDirX: facingX,
       dashDirY: facingY,
+      isCharging: false,
       castingMove: null,
       castTimer: 0,
       castDirX: facingX,
@@ -169,14 +208,12 @@ export class BattleScene {
     }
 
     if (this.state !== 'fighting') {
-      this.stateTimer += dt;
       this.updateParticles(dt);
       this.updateFloatingTexts(dt);
 
-      if (this.input.wasPressed('confirm') || this.input.wasPressed('dash')) {
+      if (this.input.wasPressed('confirm') || this.input.wasPressed('attack') || this.input.wasPressed('jump')) {
         if (this.state === 'victory') {
           if (this.encounterIndex + 1 < ENCOUNTERS.length) {
-            // Heal party 35% between fights
             for (const m of this.party) {
               if (m.hp > 0) {
                 const maxHp = this.getMaxHp(m);
@@ -194,7 +231,7 @@ export class BattleScene {
       return;
     }
 
-    this.handlePlayerInput();
+    this.handlePlayerInput(dt);
     this.updateEnemyAI(dt);
 
     this.updateFighter(this.player, dt);
@@ -207,18 +244,16 @@ export class BattleScene {
     this.updateFloatingTexts(dt);
   }
 
-  private handlePlayerInput(): void {
+  private handlePlayerInput(dt: number): void {
     const f = this.player;
 
-    // Handle clicking directly on bottom HUD move slots or party icons
-    if (this.input.pointerTarget.active && this.input.pointerTarget.y >= 400) {
-      const px = this.input.pointerTarget.x;
-      this.input.pointerTarget.active = false;
+    // Tapping bottom HUD selects a move slot or switches party
+    if (this.input.canvasTap.pending && this.input.canvasTap.y >= 400) {
+      const px = this.input.canvasTap.x;
       for (let i = 0; i < 4; i++) {
         const sx = 16 + i * 142;
         if (px >= sx && px <= sx + 132) {
-          const moveDef = MOVES[f.member.species.moves[i]];
-          if (moveDef) this.tryUseMove(f, moveDef, this.enemy);
+          this.selectedMoveIndex = i;
           return;
         }
       }
@@ -235,42 +270,68 @@ export class BattleScene {
       this.switchParty(1);
     }
 
-    // Throw Pokeball (C)
-    if (this.input.wasPressed('catch')) {
-      this.throwPokeball();
+    // Toggle active item (Potion <-> Poké Ball)
+    if (this.input.wasPressed('toggleItem')) {
+      this.selectedItem = this.selectedItem === 'potion' ? 'pokeball' : 'potion';
+      this.showBanner(`Item: ${this.selectedItem === 'potion' ? 'Potion' : 'Poké Ball'}`, 1.0);
     }
 
-    // Dash / Dodge (Space or Shift)
-    if (this.input.wasPressed('dash') && f.dashCooldown <= 0 && !f.castingMove) {
-      const mv = this.input.getMoveVector();
-      const dx = mv.x !== 0 || mv.y !== 0 ? mv.x : f.facingX;
-      const dy = mv.x !== 0 || mv.y !== 0 ? mv.y : f.facingY;
-      f.dashTimer = 0.16;
-      f.dashCooldown = 0.75;
-      f.invulnTimer = Math.max(f.invulnTimer, 0.22);
-      f.dashDirX = dx;
-      f.dashDirY = dy;
-      this.audio.play('dash_tackle', 0.18);
-      this.spawnBurst(f.x, f.y + 8, '#e2e8f0', 6);
+    // Use Item button (Potion or Poké Ball)
+    if (this.input.wasPressed('item')) {
+      this.useSelectedItem();
     }
 
-    // Movement (keyboard WASD/Arrows OR click-to-move pointer target)
-    let move = this.input.getMoveVector();
-    if (move.x === 0 && move.y === 0 && this.input.pointerTarget.active) {
-      const tx = Math.max(ARENA.left + 16, Math.min(ARENA.right - 16, this.input.pointerTarget.x));
-      const ty = Math.max(ARENA.top + 16, Math.min(ARENA.bottom - 16, this.input.pointerTarget.y));
-      const dx = tx - f.x;
-      const dy = ty - f.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 8) {
-        move = { x: dx / dist, y: dy / dist };
-      } else {
-        this.input.pointerTarget.active = false;
+    // Move selection via number keys 1-4 (selects + fires!)
+    const slotActions = ['move1', 'move2', 'move3', 'move4'] as const;
+    for (let i = 0; i < 4; i++) {
+      if (this.input.wasPressed(slotActions[i])) {
+        this.selectedMoveIndex = i;
+        const moveDef = MOVES[f.member.species.moves[i]];
+        if (moveDef) this.tryUseMove(f, moveDef, this.enemy);
       }
     }
 
-    if (f.dashTimer <= 0 && !f.castingMove) {
-      const speed = f.member.species.moveSpeed;
+    // Hold CHARGE button to rapidly charge MP (DBZ style!)
+    const wantsCharge = this.input.isHeld('charge') && !f.castingMove && f.z <= 0.5 && f.dashTimer <= 0;
+    f.isCharging = wantsCharge;
+    if (f.isCharging) {
+      f.vx *= 0.75;
+      f.vy *= 0.75;
+      f.member.mp = Math.min(f.member.species.maxMp, f.member.mp + CHARGE_MP_PER_SEC * dt);
+      if (Math.random() < 0.55) {
+        this.particles.push({
+          x: f.x + (Math.random() - 0.5) * 32,
+          y: f.y + 12,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -80 - Math.random() * 65,
+          radius: 2.5 + Math.random() * 2,
+          color: Math.random() < 0.5 ? '#38bdf8' : '#fde047',
+          life: 0.35,
+          maxLife: 0.35,
+        });
+      }
+    }
+
+    // JUMP button (works standalone or combined with directional thumbstick / WASD!)
+    const move = this.input.getMoveVector();
+    if (this.input.wasPressed('jump') && f.z <= 0.5 && !f.castingMove) {
+      f.vz = JUMP_VELOCITY;
+      f.isCharging = false;
+      this.audio.play('dash_tackle', 0.16);
+      this.spawnBurst(f.x, f.y + 10, '#e2e8f0', 7);
+      // Slight directional burst when jumping with stick held
+      if (move.x !== 0 || move.y !== 0) {
+        f.vx = move.x * f.member.species.moveSpeed * 1.25;
+        f.vy = move.y * f.member.species.moveSpeed * 1.25;
+        f.facingX = move.x;
+        f.facingY = move.y;
+      }
+    }
+
+    // Directional movement (works on ground and while airborne in a jump!)
+    if (f.dashTimer <= 0 && !f.castingMove && !f.isCharging) {
+      const airBoost = f.z > 1 ? 1.15 : 1.0;
+      const speed = f.member.species.moveSpeed * airBoost;
       f.vx = move.x * speed;
       f.vy = move.y * speed;
       if (move.x !== 0 || move.y !== 0) {
@@ -279,32 +340,42 @@ export class BattleScene {
       }
     }
 
-    // Basic melee attack (J or Z or right-click) — 0 MP, regenerates MP on hit!
-    if (this.input.wasPressed('melee') && f.basicCooldown <= 0 && !f.castingMove) {
-      const dir = this.getAimDirection(f, this.enemy);
-      f.facingX = dir.x;
-      f.facingY = dir.y;
-      this.startMoveCast(f, MOVES.scratch, dir.x, dir.y, true);
-      f.basicCooldown = MOVES.scratch.cooldown;
+    // ATTACK button — fires the currently selected move!
+    if (this.input.wasPressed('attack') && !f.castingMove) {
+      f.isCharging = false;
+      const moveId = f.member.species.moves[this.selectedMoveIndex];
+      const moveDef = MOVES[moveId] ?? MOVES.scratch;
+      this.tryUseMove(f, moveDef, this.enemy);
     }
+  }
 
-    // 4 Equipped MP Moves (1, 2, 3, 4)
-    const slotActions = ['move1', 'move2', 'move3', 'move4'] as const;
-    for (let i = 0; i < 4; i++) {
-      if (this.input.wasPressed(slotActions[i])) {
-        const moveId = f.member.species.moves[i];
-        const moveDef = MOVES[moveId];
-        if (moveDef) {
-          this.tryUseMove(f, moveDef, this.enemy);
-        }
+  private useSelectedItem(): void {
+    if (this.selectedItem === 'potion') {
+      if (this.potions <= 0) {
+        this.showBanner('No Potions left!', 1.2);
+        return;
       }
+      const maxHp = this.getMaxHp(this.player.member);
+      if (this.player.member.hp >= maxHp) {
+        this.showBanner(`${this.player.member.species.name}'s HP is already full!`, 1.2);
+        return;
+      }
+      this.potions -= 1;
+      const healed = Math.min(70, maxHp - this.player.member.hp);
+      this.player.member.hp += healed;
+      this.audio.play('switch_pokemon', 0.25);
+      this.spawnBurst(this.player.x, this.player.y, '#4ade80', 14);
+      this.spawnText(this.player.x, this.player.y - 30, `+${healed} HP`, '#4ade80', 1.1);
+    } else {
+      this.throwPokeball();
     }
   }
 
   private getAimDirection(attacker: Fighter, target: Fighter): { x: number; y: number } {
     const mv = attacker.isEnemy ? { x: 0, y: 0 } : this.input.getMoveVector();
     if (!attacker.isEnemy && (mv.x !== 0 || mv.y !== 0)) {
-      return mv;
+      const len = Math.hypot(mv.x, mv.y) || 1;
+      return { x: mv.x / len, y: mv.y / len };
     }
     const dx = target.x - attacker.x;
     const dy = target.y - attacker.y;
@@ -320,7 +391,7 @@ export class BattleScene {
 
     if (fighter.member.mp < move.mpCost) {
       if (!fighter.isEnemy) {
-        this.spawnText(fighter.x, fighter.y - 28, 'LOW MP!', '#93c5fd', 0.9);
+        this.spawnText(fighter.x, fighter.y - 28, 'HOLD CHG FOR MP!', '#93c5fd', 0.85);
       }
       return false;
     }
@@ -330,27 +401,13 @@ export class BattleScene {
     const dir = this.getAimDirection(fighter, target);
     fighter.facingX = dir.x;
     fighter.facingY = dir.y;
-    this.startMoveCast(fighter, move, dir.x, dir.y, false);
-    return true;
-  }
-
-  private startMoveCast(
-    fighter: Fighter,
-    move: MoveDef,
-    dirX: number,
-    dirY: number,
-    isBasicMelee: boolean,
-  ): void {
     fighter.castingMove = move;
     fighter.castTimer = move.castTime;
-    fighter.castDirX = dirX;
-    fighter.castDirY = dirY;
+    fighter.castDirX = dir.x;
+    fighter.castDirY = dir.y;
     fighter.vx *= 0.2;
     fighter.vy *= 0.2;
-    if (isBasicMelee) {
-      // Mark basic melee via quick cast execution
-      fighter.castTimer = 0.04;
-    }
+    return true;
   }
 
   private fireCastMove(fighter: Fighter): void {
@@ -358,7 +415,6 @@ export class BattleScene {
     if (!move) return;
     fighter.castingMove = null;
 
-    const isBasicMelee = move.id === 'scratch';
     this.audio.play(move.sfxId, 0.24);
 
     if (move.archetype === 'dash') {
@@ -390,7 +446,6 @@ export class BattleScene {
       duration: move.duration,
       distanceTraveled: 0,
       hasHit: false,
-      isBasicMelee,
     });
   }
 
@@ -411,10 +466,9 @@ export class BattleScene {
 
     e.aiThinkTimer -= dt;
     if (e.aiThinkTimer <= 0) {
-      e.aiThinkTimer = 0.55 + Math.random() * 0.55;
+      e.aiThinkTimer = 0.6 + Math.random() * 0.55;
       if (Math.random() < 0.45) e.aiStrafeDir *= -1;
 
-      // Pick a usable move based on distance
       const candidates = e.member.species.moves
         .map((id) => MOVES[id])
         .filter((m): m is MoveDef => {
@@ -434,8 +488,7 @@ export class BattleScene {
       }
     }
 
-    // Steering: approach if far, strafe at mid-range, back off slightly if very close
-    const speed = e.member.species.moveSpeed * 0.78;
+    const speed = e.member.species.moveSpeed * 0.76;
     const perpX = -ny * e.aiStrafeDir;
     const perpY = nx * e.aiStrafeDir;
 
@@ -461,14 +514,23 @@ export class BattleScene {
     // Passive MP regeneration
     f.member.mp = Math.min(f.member.species.maxMp, f.member.mp + f.member.species.mpRegen * dt);
 
-    // Tick move cooldowns
     for (const moveId of Object.keys(f.member.cooldowns)) {
       if (f.member.cooldowns[moveId] > 0) {
         f.member.cooldowns[moveId] = Math.max(0, f.member.cooldowns[moveId] - dt);
       }
     }
 
-    // Handle cast windup
+    // Jump physics (z height)
+    if (f.z > 0 || f.vz > 0) {
+      f.z += f.vz * dt;
+      f.vz -= GRAVITY * dt;
+      if (f.z <= 0) {
+        f.z = 0;
+        f.vz = 0;
+        this.spawnBurst(f.x, f.y + 10, '#cbd5e1', 5);
+      }
+    }
+
     if (f.castingMove) {
       f.castTimer -= dt;
       if (f.castTimer <= 0) {
@@ -476,30 +538,28 @@ export class BattleScene {
       }
     }
 
-    // Dash movement
     if (f.dashTimer > 0) {
       f.dashTimer = Math.max(0, f.dashTimer - dt);
-      const dashSpeed = 430;
-      f.vx = f.dashDirX * dashSpeed;
-      f.vy = f.dashDirY * dashSpeed;
+      f.vx = f.dashDirX * 430;
+      f.vy = f.dashDirY * 430;
     }
 
     f.x += f.vx * dt;
     f.y += f.vy * dt;
 
-    // Friction when dashing ends or casting
     if (f.castingMove) {
       f.vx *= 0.82;
       f.vy *= 0.82;
     }
 
-    // Clamp to arena bounds
     const r = f.member.species.radius;
     f.x = Math.max(ARENA.left + r, Math.min(ARENA.right - r, f.x));
     f.y = Math.max(ARENA.top + r, Math.min(ARENA.bottom - r, f.y));
   }
 
   private separateFighters(): void {
+    // Allow jumping right over the opponent!
+    if (this.player.z > 18 || this.enemy.z > 18) return;
     const dx = this.enemy.x - this.player.x;
     const dy = this.enemy.y - this.player.y;
     const dist = Math.hypot(dx, dy) || 0.01;
@@ -536,10 +596,10 @@ export class BattleScene {
             y: a.y + (Math.random() - 0.5) * 6,
             vx: -a.vx * 0.12 + (Math.random() - 0.5) * 30,
             vy: -a.vy * 0.12 + (Math.random() - 0.5) * 30,
-            radius: 3.5,
+            radius: 3,
             color: a.move.color,
-            life: 0.22,
-            maxLife: 0.22,
+            life: 0.2,
+            maxLife: 0.2,
           });
         }
       } else if (a.move.archetype === 'dash' || a.move.archetype === 'aoe') {
@@ -548,10 +608,25 @@ export class BattleScene {
       } else if (a.move.archetype === 'beam') {
         a.x = owner.x + a.dirX * (owner.member.species.radius + 6);
         a.y = owner.y + a.dirY * (owner.member.species.radius + 6);
+        // Ambient elemental sparks along the beam
+        if (Math.random() < 0.7) {
+          const t = Math.random() * a.move.range;
+          this.particles.push({
+            x: a.x + a.dirX * t + (Math.random() - 0.5) * 14,
+            y: a.y + a.dirY * t + (Math.random() - 0.5) * 14,
+            vx: (Math.random() - 0.5) * 40,
+            vy: -20 - Math.random() * 40,
+            radius: 2.2,
+            color: a.move.coreColor,
+            life: 0.22,
+            maxLife: 0.22,
+          });
+        }
       }
 
-      // Collision check against target
-      if (!a.hasHit && target.invulnTimer <= 0 && this.checkAttackHit(a, target)) {
+      // Jumping high dodges ground attacks, projectiles, and beams!
+      const dodgedByJump = target.z > 16;
+      if (!a.hasHit && !dodgedByJump && target.invulnTimer <= 0 && this.checkAttackHit(a, target)) {
         a.hasHit = true;
         this.applyHit(a, owner, target);
         if (a.move.archetype === 'projectile') {
@@ -560,7 +635,6 @@ export class BattleScene {
         }
       }
 
-      // Expire attack
       const outOfBounds =
         a.move.archetype === 'projectile' &&
         (a.x < ARENA.left ||
@@ -579,7 +653,6 @@ export class BattleScene {
     const tr = target.member.species.radius;
 
     if (a.move.archetype === 'beam') {
-      // Distance from target center to beam line segment
       const x1 = a.x;
       const y1 = a.y;
       const x2 = a.x + a.dirX * a.move.range;
@@ -590,7 +663,8 @@ export class BattleScene {
       const t = Math.max(0, Math.min(1, ((target.x - x1) * ldx + (target.y - y1) * ldy) / lenSq));
       const cx = x1 + t * ldx;
       const cy = y1 + t * ldy;
-      return Math.hypot(target.x - cx, target.y - cy) <= a.move.radius + tr;
+      const hitRadius = a.move.type === 'electric' ? 12 : a.move.radius;
+      return Math.hypot(target.x - cx, target.y - cy) <= hitRadius + tr;
     }
 
     if (a.move.archetype === 'aoe') {
@@ -614,20 +688,13 @@ export class BattleScene {
     target.member.hp = Math.max(0, target.member.hp - damage);
     target.hitFlashTimer = 0.14;
     target.invulnTimer = 0.18;
+    target.isCharging = false;
 
-    // Basic melee restores MP on hit (DBZ action-RPG loop)
-    if (a.isBasicMelee && damage > 0) {
-      attacker.member.mp = Math.min(attacker.member.species.maxMp, attacker.member.mp + 12);
-      this.spawnText(attacker.x, attacker.y - 26, '+12 MP', '#38bdf8', 0.85);
-    }
-
-    // Knockback
     const kx = a.dirX * a.move.knockback * 0.14;
     const ky = a.dirY * a.move.knockback * 0.14;
     target.x += kx;
     target.y += ky;
 
-    // Juice: particles, sound, floating numbers, hitstop, shake
     this.spawnBurst(target.x, target.y, a.move.color, typeMult >= 2 ? 16 : 9);
     this.audio.play(typeMult >= 2 ? 'hit_super' : 'hit_normal', 0.25);
 
@@ -647,13 +714,12 @@ export class BattleScene {
       }
     }
 
-    // Check KO
     if (target.member.hp <= 0) {
       this.spawnBurst(target.x, target.y, target.member.species.palette.body, 22);
       if (target.isEnemy) {
         this.state = 'victory';
         this.audio.play('catch_success', 0.25);
-        this.showBanner(`${target.member.species.name} fainted! Press Enter for next battle`, 99);
+        this.showBanner(`${target.member.species.name} fainted! Tap ATK or Enter for next battle`, 99);
       } else {
         const aliveIdx = this.party.findIndex((m) => m.hp > 0);
         if (aliveIdx !== -1) {
@@ -672,7 +738,7 @@ export class BattleScene {
           this.showBanner(`Go, ${nextMember.species.name}!`, 1.5);
         } else {
           this.state = 'defeat';
-          this.showBanner('All your Pokémon fainted! Press Enter to retry', 99);
+          this.showBanner('All your Pokémon fainted! Tap ATK or Enter to retry', 99);
         }
       }
     }
@@ -708,8 +774,13 @@ export class BattleScene {
       this.showBanner("Can't catch a Trainer's Pokémon!", 1.3);
       return;
     }
+    if (this.pokeballCount <= 0) {
+      this.showBanner('No Poké Balls left!', 1.2);
+      return;
+    }
     if (this.pokeballs.length > 0) return;
 
+    this.pokeballCount -= 1;
     const dir = this.getAimDirection(this.player, this.enemy);
     this.audio.play('pokeball_throw', 0.25);
     this.pokeballs.push({
@@ -743,7 +814,7 @@ export class BattleScene {
           this.caughtNames.push(this.enemy.member.species.name);
           this.state = 'victory';
           this.showBanner(
-            `Gotcha! ${this.enemy.member.species.name} was caught! Press Enter`,
+            `Gotcha! ${this.enemy.member.species.name} was caught! Tap ATK to continue`,
             99,
           );
         } else {
@@ -831,10 +902,8 @@ export class BattleScene {
     }
 
     this.drawArena(ctx, width, height);
-    this.drawAttacks(ctx);
     this.drawPokeballs(ctx);
 
-    // Y-sort fighters so lower one draws in front
     const fighters = [this.player, this.enemy].sort((a, b) => a.y - b.y);
     for (const f of fighters) {
       if (f.member.hp > 0) {
@@ -842,10 +911,12 @@ export class BattleScene {
           species: f.member.species,
           x: f.x,
           y: f.y,
+          z: f.z,
           facingX: f.facingX,
           facingY: f.facingY,
           animTime: f.animTime,
           isMoving: Math.hypot(f.vx, f.vy) > 10,
+          isCharging: f.isCharging,
           isCasting: f.castingMove !== null,
           castColor: f.castingMove?.color,
           hitFlashTimer: f.hitFlashTimer,
@@ -853,6 +924,10 @@ export class BattleScene {
           isEnemy: f.isEnemy,
         });
       }
+    }
+
+    for (const a of this.attacks) {
+      drawAttackEffect(ctx, a);
     }
 
     this.drawParticles(ctx);
@@ -865,15 +940,12 @@ export class BattleScene {
   private drawArena(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     const theme = ENCOUNTERS[this.encounterIndex].arenaTheme;
 
-    // Outer frame background
     ctx.fillStyle = theme === 'gym' ? '#27272a' : theme === 'forest' ? '#14291d' : '#1b3824';
     ctx.fillRect(0, 0, width, height);
 
-    // Arena floor
     ctx.fillStyle = theme === 'gym' ? '#57534e' : theme === 'forest' ? '#244a32' : '#3b7a44';
     ctx.fillRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
 
-    // Subtle tile grid (GBA 32x32 feel)
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
     ctx.lineWidth = 1;
     for (let x = ARENA.left; x <= ARENA.right; x += 32) {
@@ -889,103 +961,15 @@ export class BattleScene {
       ctx.stroke();
     }
 
-    // Center battlefield ring
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.ellipse(360, 234, 130, 72, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Arena border
     ctx.strokeStyle = theme === 'gym' ? '#a8a29e' : '#14532d';
     ctx.lineWidth = 4;
     ctx.strokeRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
-
-    // Click-to-move waypoint indicator
-    if (this.input.pointerTarget.active && this.state === 'fighting') {
-      const tx = Math.max(ARENA.left + 16, Math.min(ARENA.right - 16, this.input.pointerTarget.x));
-      const ty = Math.max(ARENA.top + 16, Math.min(ARENA.bottom - 16, this.input.pointerTarget.y));
-      ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(tx, ty, 10, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
-      ctx.beginPath();
-      ctx.arc(tx, ty, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  private drawAttacks(ctx: CanvasRenderingContext2D): void {
-    for (const a of this.attacks) {
-      ctx.save();
-      const alpha = Math.max(0.25, 1 - a.elapsed / a.duration);
-
-      if (a.move.archetype === 'projectile') {
-        ctx.fillStyle = a.move.color;
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, a.move.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = a.move.coreColor;
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, a.move.radius * 0.55, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (a.move.archetype === 'melee') {
-        const angle = Math.atan2(a.dirY, a.dirX);
-        ctx.strokeStyle = a.move.color;
-        ctx.lineWidth = 7;
-        ctx.lineCap = 'round';
-        ctx.globalAlpha = alpha;
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, a.move.radius * 0.9, angle - 0.9, angle + 0.9);
-        ctx.stroke();
-      } else if (a.move.archetype === 'beam') {
-        const endX = a.x + a.dirX * a.move.range;
-        const endY = a.y + a.dirY * a.move.range;
-        const pulse = 1 + Math.sin(a.elapsed * 45) * 0.18;
-        ctx.lineCap = 'round';
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = a.move.color;
-        ctx.lineWidth = a.move.radius * 1.45 * pulse;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(endX, endY);
-        ctx.stroke();
-
-        ctx.strokeStyle = a.move.coreColor;
-        ctx.lineWidth = a.move.radius * 0.65 * pulse;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(endX, endY);
-        ctx.stroke();
-      } else if (a.move.archetype === 'aoe') {
-        const progress = Math.min(1, a.elapsed / (a.duration * 0.75));
-        const rad = a.move.radius * progress;
-        ctx.globalAlpha = alpha * 0.85;
-        ctx.strokeStyle = a.move.color;
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.fillStyle = a.move.coreColor;
-        ctx.globalAlpha = alpha * 0.22;
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (a.move.archetype === 'dash') {
-        ctx.globalAlpha = alpha * 0.65;
-        ctx.strokeStyle = a.move.color;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, a.move.radius, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
   }
 
   private drawPokeballs(ctx: CanvasRenderingContext2D): void {
@@ -1044,19 +1028,14 @@ export class BattleScene {
   }
 
   private drawHUD(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    // Top bar background
     ctx.fillStyle = '#111827';
     ctx.fillRect(0, 0, width, 68);
     ctx.fillStyle = '#1f2937';
     ctx.fillRect(0, 66, width, 2);
 
-    // Player status (left)
     this.drawFighterBar(ctx, this.player.member, 16, 10, 270, false);
-
-    // Enemy status (right)
     this.drawFighterBar(ctx, this.enemy.member, width - 286, 10, 270, true);
 
-    // Stage badge center
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.textAlign = 'center';
@@ -1066,7 +1045,7 @@ export class BattleScene {
       ctx.fillText(`CAUGHT: ${this.caughtNames.length}`, width / 2, 42);
     }
 
-    // Bottom Move Bar (GBA Action RPG Skill Tray)
+    // Bottom Move Selector Tray (tap any move to arm it for ATK button)
     ctx.fillStyle = '#111827';
     ctx.fillRect(0, height - 80, width, 80);
     ctx.fillStyle = '#1f2937';
@@ -1084,14 +1063,14 @@ export class BattleScene {
       const sx = startX + i * (slotW + 10);
       const cd = this.player.member.cooldowns[move.id] ?? 0;
       const hasMp = this.player.member.mp >= move.mpCost;
+      const isSelected = i === this.selectedMoveIndex;
 
-      ctx.fillStyle = hasMp && cd <= 0 ? '#1e293b' : '#0f172a';
-      ctx.strokeStyle = TYPE_COLORS[move.type];
-      ctx.lineWidth = hasMp && cd <= 0 ? 2 : 1;
+      ctx.fillStyle = isSelected ? '#273552' : hasMp && cd <= 0 ? '#1e293b' : '#0f172a';
+      ctx.strokeStyle = isSelected ? '#fde047' : TYPE_COLORS[move.type];
+      ctx.lineWidth = isSelected ? 3 : 1.5;
       ctx.fillRect(sx, slotY, slotW, slotH);
       ctx.strokeRect(sx, slotY, slotW, slotH);
 
-      // Cooldown overlay
       if (cd > 0) {
         const ratio = cd / move.cooldown;
         ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
@@ -1099,9 +1078,9 @@ export class BattleScene {
       }
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = isSelected ? '#fde047' : '#94a3b8';
       ctx.font = 'bold 10px ui-monospace, monospace';
-      ctx.fillText(`[${i + 1}] ${move.archetype.toUpperCase()}`, sx + 7, slotY + 15);
+      ctx.fillText(isSelected ? `[${i + 1}] SELECTED` : `[${i + 1}] ${move.archetype.toUpperCase()}`, sx + 7, slotY + 15);
 
       ctx.fillStyle = hasMp ? '#f8fafc' : '#64748b';
       ctx.font = 'bold 12px sans-serif';
@@ -1123,7 +1102,7 @@ export class BattleScene {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 10px ui-monospace, monospace';
-    ctx.fillText('PARTY [Q/E]', partyX, slotY + 11);
+    ctx.fillText('PARTY [TAP/E]', partyX, slotY + 11);
 
     for (let i = 0; i < this.party.length; i++) {
       const m = this.party[i];
@@ -1139,13 +1118,12 @@ export class BattleScene {
       ctx.stroke();
     }
 
-    // Center Banner Toast
     if (this.bannerTimer > 0 && this.bannerText) {
       ctx.save();
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2;
-      const bw = Math.min(width - 60, Math.max(260, this.bannerText.length * 8.5 + 36));
+      const bw = Math.min(width - 60, Math.max(260, this.bannerText.length * 8.2 + 36));
       const bx = (width - bw) / 2;
       const by = 88;
       ctx.fillRect(bx, by, bw, 34);
@@ -1157,7 +1135,6 @@ export class BattleScene {
       ctx.restore();
     }
 
-    // Campaign clear overlay
     if (this.state === 'campaign_clear') {
       ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
       ctx.fillRect(0, 68, width, height - 148);
@@ -1173,7 +1150,7 @@ export class BattleScene {
         245,
       );
       ctx.fillStyle = '#93c5fd';
-      ctx.fillText('Press Enter or Space to play again', width / 2, 282);
+      ctx.fillText('Tap ATK or press Enter to play again', width / 2, 282);
     }
   }
 
@@ -1194,7 +1171,6 @@ export class BattleScene {
     ctx.font = 'bold 13px sans-serif';
     ctx.fillText(`${member.species.name}  Lv.${member.level}`, x, y + 13);
 
-    // Type pill
     const primaryType = member.species.types[0];
     ctx.fillStyle = TYPE_COLORS[primaryType];
     ctx.fillRect(x + w - 58, y + 1, 58, 15);
@@ -1203,7 +1179,6 @@ export class BattleScene {
     ctx.textAlign = 'center';
     ctx.fillText(primaryType.toUpperCase(), x + w - 29, y + 12);
 
-    // HP Bar
     const barY = y + 21;
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(x, barY, w, 12);
@@ -1214,7 +1189,6 @@ export class BattleScene {
     ctx.textAlign = isEnemy ? 'right' : 'left';
     ctx.fillText(`HP ${member.hp}/${maxHp}`, isEnemy ? x + w - 4 : x + 4, barY + 9);
 
-    // MP Bar
     const mpY = y + 37;
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(x, mpY, w, 10);
