@@ -226,6 +226,161 @@ if (itemTogglePill) {
   });
 }
 
+// FireRed-style SELECT Menu Controller (POKéMON + BAG)
+const menuEl = document.getElementById('gb-menu') as HTMLDivElement | null;
+const menuTitle = document.getElementById('gb-menu-title') as HTMLSpanElement | null;
+const menuBody = document.getElementById('gb-menu-body') as HTMLDivElement | null;
+const menuBack = document.getElementById('gb-menu-back') as HTMLButtonElement | null;
+const menuClose = document.getElementById('gb-menu-close') as HTMLButtonElement | null;
+
+type MenuView = 'main' | 'pokemon' | 'bag';
+let currentMenuView: MenuView = 'main';
+let bagFeedback = '';
+
+function getSpriteThumbUrl(speciesId: string): string {
+  const embedded = (window as unknown as { __EMBEDDED_SPRITES__?: Record<string, string> })
+    .__EMBEDDED_SPRITES__?.[speciesId];
+  return embedded ? `data:image/png;base64,${embedded}` : `./sprites/${speciesId}.png`;
+}
+
+function renderMenu(): void {
+  if (!menuEl || !menuTitle || !menuBody || !menuBack) return;
+
+  if (currentMenuView === 'main') {
+    menuTitle.textContent = 'PAUSE MENU';
+    menuBack.classList.add('hidden');
+    const party = scene.getParty();
+    const inv = scene.getInventory();
+
+    menuBody.innerHTML = `
+      <div class="menu-main-list">
+        <button type="button" class="menu-main-btn" data-nav="pokemon">
+          <span>▶ POKéMON</span>
+          <span class="menu-main-sub">${party.length} available (testing mode)</span>
+        </button>
+        <button type="button" class="menu-main-btn" data-nav="bag">
+          <span>▶ BAG (INVENTORY)</span>
+          <span class="menu-main-sub">Potions ×${inv.potions} • Ethers ×${inv.ethers} • Balls ×${inv.pokeballs}</span>
+        </button>
+        <button type="button" class="menu-main-btn" data-nav="close">
+          <span>▶ RESUME BATTLE</span>
+          <span class="menu-main-sub">Back to arena</span>
+        </button>
+      </div>
+    `;
+
+    menuBody.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const nav = b.dataset.nav;
+        if (nav === 'pokemon') {
+          currentMenuView = 'pokemon';
+          renderMenu();
+        } else if (nav === 'bag') {
+          currentMenuView = 'bag';
+          bagFeedback = '';
+          renderMenu();
+        } else {
+          scene.closeMenu();
+        }
+      });
+    });
+    return;
+  }
+
+  if (currentMenuView === 'pokemon') {
+    menuTitle.textContent = `POKéMON ROSTER (${scene.getParty().length})`;
+    menuBack.classList.remove('hidden');
+    const party = scene.getParty();
+    const activeIdx = scene.getActivePartyIndex();
+
+    const grid = document.createElement('div');
+    grid.className = 'poke-grid';
+
+    party.forEach((m, idx) => {
+      const maxHp = scene.getMemberMaxHp(m);
+      const pct = Math.max(0, Math.round((m.hp / maxHp) * 100));
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `poke-card${idx === activeIdx ? ' active' : ''}${m.hp <= 0 ? ' fainted' : ''}`;
+      card.innerHTML = `
+        <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(m.species.id)}')"></div>
+        <div class="poke-card-name">#${String(m.species.dexNumber).padStart(3, '0')} ${m.species.name}</div>
+        <div class="poke-card-meta">${m.species.heightM.toFixed(1)}m • ${m.species.types.join('/').toUpperCase()}</div>
+        <div class="poke-hp-track"><div class="poke-hp-fill" style="width:${pct}%"></div></div>
+        <div class="poke-card-meta">${idx === activeIdx ? 'ACTIVE' : `HP ${m.hp}/${maxHp}`}</div>
+      `;
+      card.addEventListener('click', () => {
+        scene.selectPartyMember(idx);
+      });
+      grid.appendChild(card);
+    });
+
+    menuBody.innerHTML = '';
+    menuBody.appendChild(grid);
+    return;
+  }
+
+  // Bag / Inventory view
+  menuTitle.textContent = 'BAG (INVENTORY)';
+  menuBack.classList.remove('hidden');
+  const inv = scene.getInventory();
+  menuBody.innerHTML = `
+    ${bagFeedback ? `<div class="bag-toast">${bagFeedback}</div>` : ''}
+    <div class="bag-list">
+      <div class="bag-row">
+        <div class="bag-info">
+          <span class="bag-name">Potion ×${inv.potions}</span>
+          <span class="bag-desc">Restores +70 HP to your active Pokémon.</span>
+        </div>
+        <button type="button" class="bag-use-btn" data-item="potion">USE</button>
+      </div>
+      <div class="bag-row">
+        <div class="bag-info">
+          <span class="bag-name">Ether ×${inv.ethers}</span>
+          <span class="bag-desc">Restores +60 MP to your active Pokémon.</span>
+        </div>
+        <button type="button" class="bag-use-btn" data-item="ether">USE</button>
+      </div>
+      <div class="bag-row">
+        <div class="bag-info">
+          <span class="bag-name">Poké Ball ×${inv.pokeballs}</span>
+          <span class="bag-desc">Equip to the ITM button to catch wild Pokémon.</span>
+        </div>
+        <button type="button" class="bag-use-btn" data-item="pokeball">EQUIP</button>
+      </div>
+    </div>
+  `;
+
+  menuBody.querySelectorAll<HTMLButtonElement>('[data-item]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const kind = b.dataset.item as 'potion' | 'ether' | 'pokeball';
+      bagFeedback = scene.useInventoryItem(kind);
+      if (scene.isMenuOpen()) renderMenu();
+    });
+  });
+}
+
+scene.setMenuToggleListener((open) => {
+  if (!menuEl) return;
+  if (open) {
+    currentMenuView = 'main';
+    bagFeedback = '';
+    menuEl.classList.remove('hidden');
+    renderMenu();
+  } else {
+    menuEl.classList.add('hidden');
+  }
+});
+
+menuBack?.addEventListener('click', () => {
+  currentMenuView = 'main';
+  renderMenu();
+});
+
+menuClose?.addEventListener('click', () => {
+  scene.closeMenu();
+});
+
 canvas.focus();
 
 let lastTime = performance.now();

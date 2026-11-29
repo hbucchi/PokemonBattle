@@ -1,5 +1,5 @@
 import { MOVES, MoveDef } from '../data/moves';
-import { POKEMON_SPECIES } from '../data/pokemon';
+import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from '../data/pokemon';
 import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
 import { AudioManager } from '../engine/audio';
 import { InputManager } from '../engine/input';
@@ -61,8 +61,9 @@ export class BattleScene {
   private caughtNames: string[] = [];
 
   private selectedItem: ItemKind = 'potion';
-  private potions = 3;
-  private pokeballCount = 5;
+  private potions = 5;
+  private ethers = 5;
+  private pokeballCount = 10;
 
   private player!: Fighter;
   private enemy!: Fighter;
@@ -80,6 +81,8 @@ export class BattleScene {
   private bannerTimer = 0;
   private state: 'fighting' | 'victory' | 'defeat' | 'campaign_clear' = 'fighting';
   private isPaused = false;
+  private menuOpen = false;
+  private onMenuToggle?: (open: boolean) => void;
 
   constructor(
     private readonly input: InputManager,
@@ -106,6 +109,93 @@ export class BattleScene {
     this.startNewRun();
   }
 
+  public setMenuToggleListener(cb: (open: boolean) => void): void {
+    this.onMenuToggle = cb;
+  }
+
+  public isMenuOpen(): boolean {
+    return this.menuOpen;
+  }
+
+  public closeMenu(): void {
+    if (!this.menuOpen) return;
+    this.menuOpen = false;
+    this.onMenuToggle?.(false);
+  }
+
+  public getParty(): PartyMember[] {
+    return this.party;
+  }
+
+  public getActivePartyIndex(): number {
+    return this.activePartyIndex;
+  }
+
+  public getMemberMaxHp(member: PartyMember): number {
+    return this.getMaxHp(member);
+  }
+
+  public selectPartyMember(index: number): boolean {
+    if (index < 0 || index >= this.party.length) return false;
+    const member = this.party[index];
+    if (member.hp <= 0) return false;
+    this.activePartyIndex = index;
+    this.player = this.makeFighter(
+      member,
+      false,
+      this.player.x,
+      this.player.y,
+      this.player.facingX,
+      this.player.facingY,
+    );
+    this.player.invulnTimer = 0.5;
+    this.audio.play('switch_pokemon', 0.24);
+    this.spawnBurst(this.player.x, this.player.y, '#93c5fd', 12);
+    this.showBanner(`Go, ${member.species.name}!`, 1.2);
+    this.closeMenu();
+    return true;
+  }
+
+  public getInventory() {
+    return {
+      potions: this.potions,
+      ethers: this.ethers,
+      pokeballs: this.pokeballCount,
+      selectedItem: this.selectedItem,
+    };
+  }
+
+  public useInventoryItem(kind: 'potion' | 'ether' | 'pokeball'): string {
+    if (kind === 'potion') {
+      if (this.potions <= 0) return 'No Potions left!';
+      const maxHp = this.getMaxHp(this.player.member);
+      if (this.player.member.hp >= maxHp) return `${this.player.member.species.name}'s HP is already full!`;
+      this.potions -= 1;
+      const healed = Math.min(70, maxHp - this.player.member.hp);
+      this.player.member.hp += healed;
+      this.audio.play('switch_pokemon', 0.24);
+      this.spawnBurst(this.player.x, this.player.y, '#4ade80', 14);
+      this.spawnText(this.player.x, this.player.y - 30, `+${healed} HP`, '#4ade80', 1.1);
+      return `Restored +${healed} HP!`;
+    }
+    if (kind === 'ether') {
+      if (this.ethers <= 0) return 'No Ethers left!';
+      const maxMp = this.player.member.species.maxMp;
+      if (this.player.member.mp >= maxMp) return `${this.player.member.species.name}'s MP is already full!`;
+      this.ethers -= 1;
+      const gained = Math.min(60, maxMp - this.player.member.mp);
+      this.player.member.mp += gained;
+      this.audio.play('switch_pokemon', 0.24);
+      this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 14);
+      this.spawnText(this.player.x, this.player.y - 30, `+${Math.round(gained)} MP`, '#38bdf8', 1.1);
+      return `Restored +${Math.round(gained)} MP!`;
+    }
+    this.selectedItem = 'pokeball';
+    this.closeMenu();
+    this.showBanner('Poké Ball equipped! Press ITM to throw', 1.4);
+    return 'Poké Ball equipped!';
+  }
+
   public getUiSnapshot(): BattleUiSnapshot {
     const moveId = this.player.member.species.moves[this.selectedMoveIndex];
     const move = MOVES[moveId] ?? MOVES.scratch;
@@ -120,22 +210,20 @@ export class BattleScene {
   }
 
   private startNewRun(): void {
-    this.party = [
-      createPartyMember(POKEMON_SPECIES.charmander, 12),
-      createPartyMember(POKEMON_SPECIES.squirtle, 12),
-      createPartyMember(POKEMON_SPECIES.bulbasaur, 12),
-      createPartyMember(POKEMON_SPECIES.pikachu, 12),
-      createPartyMember(POKEMON_SPECIES.charizard, 16),
-      createPartyMember(POKEMON_SPECIES.venusaur, 16),
-    ];
-    this.activePartyIndex = 0;
+    // Testing mode: enable all 32 Pokémon (#001–#030 + Geodude + Onix) in party!
+    this.party = ALL_SPECIES_SORTED.map((sp) => createPartyMember(sp, 14));
+    const charmanderIdx = this.party.findIndex((m) => m.species.id === 'charmander');
+    this.activePartyIndex = charmanderIdx >= 0 ? charmanderIdx : 0;
     this.selectedMoveIndex = 1;
     this.encounterIndex = 0;
     this.caughtNames = [];
-    this.potions = 3;
-    this.pokeballCount = 5;
+    this.potions = 5;
+    this.ethers = 5;
+    this.pokeballCount = 10;
     this.selectedItem = 'potion';
     this.isPaused = false;
+    this.menuOpen = false;
+    this.onMenuToggle?.(false);
     this.loadEncounter(0);
   }
 
@@ -201,11 +289,23 @@ export class BattleScene {
   }
 
   public update(dt: number): void {
-    if (this.input.wasPressed('start') && this.state === 'fighting') {
-      this.isPaused = !this.isPaused;
+    if (this.input.wasPressed('select') && this.state === 'fighting') {
+      this.menuOpen = !this.menuOpen;
+      if (this.menuOpen) this.isPaused = false;
+      this.onMenuToggle?.(this.menuOpen);
       return;
     }
-    if (this.isPaused) return;
+
+    if (this.input.wasPressed('start') && this.state === 'fighting') {
+      if (this.menuOpen) {
+        this.closeMenu();
+      } else {
+        this.isPaused = !this.isPaused;
+      }
+      return;
+    }
+
+    if (this.isPaused || this.menuOpen) return;
 
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
@@ -257,7 +357,7 @@ export class BattleScene {
   private handlePlayerInput(dt: number): void {
     const f = this.player;
 
-    // Tapping bottom HUD selects a move slot or switches party
+    // Tapping bottom HUD selects a move slot or opens the Pokémon menu
     if (this.input.canvasTap.pending && this.input.canvasTap.y >= 414) {
       const px = this.input.canvasTap.x;
       for (let i = 0; i < 4; i++) {
@@ -268,15 +368,16 @@ export class BattleScene {
         }
       }
       if (px >= 580) {
-        this.switchParty(1);
+        this.menuOpen = true;
+        this.onMenuToggle?.(true);
         return;
       }
     }
 
-    // Party switching (Q / E / SELECT)
+    // Quick keyboard party cycling (Q / E)
     if (this.input.wasPressed('switchPrev')) {
       this.switchParty(-1);
-    } else if (this.input.wasPressed('switchNext') || this.input.wasPressed('select')) {
+    } else if (this.input.wasPressed('switchNext')) {
       this.switchParty(1);
     }
 
@@ -1107,26 +1208,20 @@ export class BattleScene {
       }
     }
 
-    // Party switcher mini-roster (bottom right — 6 slots)
+    // Roster / Menu trigger box (bottom right)
     const partyX = width - 130;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(partyX, slotY, 114, slotH);
+    ctx.strokeRect(partyX, slotY, 114, slotH);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#93c5fd';
     ctx.font = 'bold 9.5px ui-monospace, monospace';
-    ctx.fillText('PARTY [SELECT]', partyX, slotY + 10);
-
-    for (let i = 0; i < this.party.length; i++) {
-      const m = this.party[i];
-      const px = partyX + i * 20;
-      const py = slotY + 30;
-      const active = i === this.activePartyIndex;
-      ctx.fillStyle = m.hp > 0 ? m.species.palette.body : '#334155';
-      ctx.strokeStyle = active ? '#fde047' : '#0f172a';
-      ctx.lineWidth = active ? 2.5 : 1.5;
-      ctx.beginPath();
-      ctx.arc(px + 8, py, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
+    ctx.fillText('SELECT MENU', partyX + 57, slotY + 15);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(`POKéMON (${this.party.length})`, partyX + 57, slotY + 34);
 
     if (this.bannerTimer > 0 && this.bannerText && !this.isPaused) {
       ctx.save();
