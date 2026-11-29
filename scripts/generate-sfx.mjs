@@ -5,6 +5,7 @@
  *
  * Usage:
  *   ELEVENLABS_API_KEY=your_key npm run generate:sfx
+ *   ELEVENLABS_API_KEY=your_key node scripts/generate-sfx.mjs --only=fire_cast,fire_beam
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -16,20 +17,41 @@ if (!API_KEY) {
   process.exit(1);
 }
 
+const onlyArg = process.argv.find((a) => a.startsWith('--only='));
+const onlyFilter = onlyArg
+  ? new Set(
+      onlyArg
+        .slice('--only='.length)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+  : null;
+
+const force = process.argv.includes('--force');
+
 const manifestPath = path.resolve('assets/audio/sfx-manifest.json');
 const outDir = path.resolve('public/audio');
 
 await fs.mkdir(outDir, { recursive: true });
 const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+const items = onlyFilter ? manifest.filter((item) => onlyFilter.has(item.id)) : manifest;
 
-for (const item of manifest) {
+if (items.length === 0) {
+  console.error('No matching SFX IDs found in manifest.');
+  process.exit(1);
+}
+
+for (const item of items) {
   const outPath = path.join(outDir, `${item.id}.mp3`);
-  try {
-    await fs.access(outPath);
-    console.log(`[skip] ${item.id}.mp3 already exists`);
-    continue;
-  } catch {
-    // file does not exist yet
+  if (!force) {
+    try {
+      await fs.access(outPath);
+      console.log(`[skip] ${item.id}.mp3 already exists`);
+      continue;
+    } catch {
+      // file does not exist yet
+    }
   }
 
   console.log(`[gen]  ${item.id}.mp3 — "${item.prompt}"`);
@@ -57,4 +79,4 @@ for (const item of manifest) {
   console.log(`[done] Saved ${outPath} (${buf.length} bytes)`);
 }
 
-console.log('All SFX generated! The game will automatically load them from public/audio/.');
+console.log('SFX generation complete! Files are ready in public/audio/.');
