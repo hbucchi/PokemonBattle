@@ -1,0 +1,109 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: #10141f;
+  color: #e8eefc;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+#app {
+  width: 100%;
+  max-width: 960px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+
+.top-bar {
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  background: #1a2133;
+  border: 2px solid #2d3854;
+  border-radius: 10px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pokeball-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(to bottom, #ef4444 0% 45%, #111827 45% 55%, #f8fafc 55% 100%);
+  border: 2px solid #111827;
+}
+
+.brand h1 {
+  font-size: 16px;
+  letter-spacing: 0.4px;
+}
+
+.badge {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #2b385a;
+  color: #93c5fd;
+  font-weight: 600;
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: #b6c4e2;
+}
+
+kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #0f1524;
+  border: 1px solid #3c4b70;
+  border-radius: 4px;
+  color: #f8fafc;
+}
+
+.stage {
+  position: relative;
+  padding: 6px;
+  background: #1a2133;
+  border: 3px solid #303d5c;
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+
+#game-canvas {
+  display: block;
+  width: 720px;
+  height: 480px;
+  max-width: calc(100vw - 48px);
+  height: auto;
+  aspect-ratio: 3 / 2;
+  image-rendering: pixelated;
+  background: #1c2b22;
+  border-radius: 6px;
+  cursor: crosshair;
+}

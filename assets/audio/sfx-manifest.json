@@ -1,0 +1,72 @@
+[
+  {
+    "id": "melee_slash",
+    "prompt": "Retro 16-bit Game Boy Advance action RPG quick claw slash sound effect, crisp and punchy",
+    "duration_seconds": 0.5
+  },
+  {
+    "id": "dash_tackle",
+    "prompt": "Retro GBA action RPG fast dash tackle whoosh and impact sound effect",
+    "duration_seconds": 0.6
+  },
+  {
+    "id": "fire_cast",
+    "prompt": "Retro 16-bit RPG fireball cast whoosh ignite sound effect",
+    "duration_seconds": 0.7
+  },
+  {
+    "id": "fire_beam",
+    "prompt": "Retro GBA flamethrower sustained fire stream blast sound effect",
+    "duration_seconds": 1.0
+  },
+  {
+    "id": "water_cast",
+    "prompt": "Retro 16-bit RPG pressurized water jet splash attack sound effect",
+    "duration_seconds": 0.7
+  },
+  {
+    "id": "grass_cast",
+    "prompt": "Retro 16-bit RPG razor sharp spinning leaves slicing through air sound effect",
+    "duration_seconds": 0.6
+  },
+  {
+    "id": "electric_cast",
+    "prompt": "Retro GBA electric lightning bolt zap attack sound effect",
+    "duration_seconds": 0.6
+  },
+  {
+    "id": "electric_beam",
+    "prompt": "Retro 16-bit RPG powerful thunderbolt energy beam discharge sound effect",
+    "duration_seconds": 1.0
+  },
+  {
+    "id": "aoe_burst",
+    "prompt": "Retro GBA action RPG shockwave energy burst explosion sound effect",
+    "duration_seconds": 0.9
+  },
+  {
+    "id": "hit_normal",
+    "prompt": "Retro 16-bit action RPG punchy hit impact sound effect",
+    "duration_seconds": 0.5
+  },
+  {
+    "id": "hit_super",
+    "prompt": "Retro GBA super effective critical hit dramatic impact sound effect",
+    "duration_seconds": 0.7
+  },
+  {
+    "id": "pokeball_throw",
+    "prompt": "Retro RPG throwing a capsule ball whoosh spin sound effect",
+    "duration_seconds": 0.6
+  },
+  {
+    "id": "catch_success",
+    "prompt": "Retro 16-bit GBA joyful victory chime jingle for catching a monster",
+    "duration_seconds": 1.4
+  },
+  {
+    "id": "switch_pokemon",
+    "prompt": "Retro 16-bit sci-fi energy beam recall and summon monster chime",
+    "duration_seconds": 0.6
+  }
+]

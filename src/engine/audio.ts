@@ -1,0 +1,201 @@
+/**
+ * Hybrid AudioManager:
+ * 1. Automatically uses generated ElevenLabs MP3 files in `public/audio/<sfxId>.mp3` if present.
+ * 2. Falls back to synthesized GBA-style Web Audio chiptune SFX so audio works immediately.
+ */
+export class AudioManager {
+  private ctx: AudioContext | null = null;
+  private fileBuffers = new Map<string, AudioBuffer | 'missing'>();
+  private muted = false;
+
+  private ensureContext(): AudioContext | null {
+    if (this.muted) return null;
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  public preload(sfxIds: string[]): void {
+    for (const id of sfxIds) {
+      void this.tryLoadAudioFile(id);
+    }
+  }
+
+  private async tryLoadAudioFile(sfxId: string): Promise<void> {
+    if (this.fileBuffers.has(sfxId)) return;
+    try {
+      const res = await fetch(`/audio/${sfxId}.mp3`);
+      if (!res.ok) {
+        this.fileBuffers.set(sfxId, 'missing');
+        return;
+      }
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const arr = await res.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arr);
+      this.fileBuffers.set(sfxId, decoded);
+    } catch {
+      this.fileBuffers.set(sfxId, 'missing');
+    }
+  }
+
+  public play(sfxId: string, volume = 0.25): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const cached = this.fileBuffers.get(sfxId);
+    if (cached && cached !== 'missing') {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = cached;
+      gain.gain.value = volume * 2;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+      return;
+    }
+
+    this.playSynthFallback(ctx, sfxId, volume);
+  }
+
+  private playSynthFallback(ctx: AudioContext, sfxId: string, volume: number): void {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    switch (sfxId) {
+      case 'melee_slash':
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.09);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.start(now);
+        osc.stop(now + 0.1);
+        break;
+      case 'dash_tackle':
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(460, now + 0.12);
+        gain.gain.setValueAtTime(volume * 1.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.start(now);
+        osc.stop(now + 0.14);
+        break;
+      case 'fire_cast':
+      case 'fire_beam':
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(260, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.22);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.start(now);
+        osc.stop(now + 0.24);
+        break;
+      case 'water_cast':
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(240, now + 0.16);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.start(now);
+        osc.stop(now + 0.18);
+        break;
+      case 'grass_cast':
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(640, now);
+        osc.frequency.exponentialRampToValueAtTime(320, now + 0.11);
+        gain.gain.setValueAtTime(volume * 0.7, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.start(now);
+        osc.stop(now + 0.12);
+        break;
+      case 'electric_cast':
+      case 'electric_beam':
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.setValueAtTime(620, now + 0.04);
+        osc.frequency.setValueAtTime(980, now + 0.08);
+        osc.frequency.exponentialRampToValueAtTime(300, now + 0.2);
+        gain.gain.setValueAtTime(volume * 0.75, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.start(now);
+        osc.stop(now + 0.22);
+        break;
+      case 'aoe_burst':
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(52, now + 0.28);
+        gain.gain.setValueAtTime(volume * 1.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.start(now);
+        osc.stop(now + 0.3);
+        break;
+      case 'hit_normal':
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(210, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.09);
+        gain.gain.setValueAtTime(volume * 1.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.start(now);
+        osc.stop(now + 0.1);
+        break;
+      case 'hit_super':
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.setValueAtTime(640, now + 0.04);
+        osc.frequency.exponentialRampToValueAtTime(150, now + 0.16);
+        gain.gain.setValueAtTime(volume * 1.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+        osc.start(now);
+        osc.stop(now + 0.17);
+        break;
+      case 'pokeball_throw':
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(720, now + 0.14);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.start(now);
+        osc.stop(now + 0.16);
+        break;
+      case 'catch_success':
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.setValueAtTime(659.25, now + 0.1);
+        osc.frequency.setValueAtTime(783.99, now + 0.2);
+        osc.frequency.setValueAtTime(1046.5, now + 0.3);
+        gain.gain.setValueAtTime(volume * 1.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+        osc.start(now);
+        osc.stop(now + 0.55);
+        break;
+      case 'switch_pokemon':
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+        gain.gain.setValueAtTime(volume * 0.85, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.start(now);
+        osc.stop(now + 0.14);
+        break;
+      default:
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(320, now);
+        gain.gain.setValueAtTime(volume * 0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.start(now);
+        osc.stop(now + 0.08);
+        break;
+    }
+  }
+}
