@@ -6,6 +6,7 @@ export interface PartyMember {
   species: PokemonSpecies;
   hp: number;
   mp: number;
+  flyEnergy: number; // 0..100 for Flying-type Pokémon
   level: number;
   stats: ComputedStats;
   cooldowns: Record<string, number>;
@@ -16,7 +17,7 @@ export interface Fighter {
   isEnemy: boolean;
   x: number;
   y: number;
-  z: number; // vertical jump height above ground
+  z: number; // vertical jump/flight height above ground
   vz: number; // vertical velocity
   vx: number;
   vy: number;
@@ -30,6 +31,7 @@ export interface Fighter {
   dashDirX: number;
   dashDirY: number;
   isCharging: boolean;
+  isFlying: boolean;
   // Active cast windup before a move fires
   castingMove: MoveDef | null;
   castTimer: number;
@@ -96,6 +98,7 @@ export function createPartyMember(species: PokemonSpecies, level = 14): PartyMem
     species,
     hp: stats.maxHp,
     mp: stats.maxMp,
+    flyEnergy: 100,
     level,
     stats,
     cooldowns: {},

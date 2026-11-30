@@ -51,6 +51,10 @@ const ARENA = {
 };
 
 const PASSIVE_MP_PER_SEC = 1.0;
+const MAX_FLY_ENERGY = 100;
+const FLY_DRAIN_PER_SEC = 4.0;
+const FLY_REGEN_PER_SEC = 1.0;
+const FLY_HOVER_Z = 42;
 
 /**
  * Level-scaled energy charge rate:
@@ -282,6 +286,7 @@ export class BattleScene {
       dashDirX: facingX,
       dashDirY: facingY,
       isCharging: false,
+      isFlying: false,
       castingMove: null,
       castTimer: 0,
       castDirX: facingX,
@@ -433,8 +438,11 @@ export class BattleScene {
       }
     }
 
-    // JUMP button (scaled by Speed: faster Pokémon jump quicker & snappier!)
+    // JUMP / FLY button (Flying-types can hold JMP to hover & attack in midair!)
     const move = this.input.getMoveVector();
+    const isFlyingType = f.member.species.types.includes('flying');
+    const holdingJump = this.input.isHeld('jump');
+
     if (this.input.wasPressed('jump') && f.z <= 0.5 && !f.castingMove) {
       f.vz = f.member.stats.jumpVelocity;
       f.isCharging = false;
@@ -446,6 +454,19 @@ export class BattleScene {
         f.facingX = move.x;
         f.facingY = move.y;
       }
+    }
+
+    if (isFlyingType && holdingJump && f.member.flyEnergy > 0) {
+      // Take off if already holding on ground, or lock into hover once airborne
+      if (f.z <= 0.5 && !f.castingMove && f.vz <= 0) {
+        f.vz = f.member.stats.jumpVelocity;
+      }
+      if (f.z >= FLY_HOVER_Z - 6 || (f.z > 12 && f.vz <= 0)) {
+        f.isFlying = true;
+        f.isCharging = false;
+      }
+    } else {
+      f.isFlying = false;
     }
 
     // Directional movement (60% slowest to 220% fastest based on official Speed stat!)
@@ -644,8 +665,28 @@ export class BattleScene {
       }
     }
 
-    // Jump physics scaled by Speed
-    if (f.z > 0 || f.vz > 0) {
+    // Jump & persistent Flying physics
+    if (f.isFlying) {
+      f.member.flyEnergy = Math.max(0, f.member.flyEnergy - FLY_DRAIN_PER_SEC * dt);
+      f.vz = 0;
+      const targetZ = FLY_HOVER_Z + Math.sin(f.animTime * 8) * 3;
+      f.z += (targetZ - f.z) * Math.min(1, dt * 12);
+      if (Math.random() < 0.25) {
+        this.particles.push({
+          x: f.x + (Math.random() - 0.5) * 20,
+          y: f.y - f.z + 10,
+          vx: (Math.random() - 0.5) * 24,
+          vy: 28 + Math.random() * 20,
+          radius: 2.2,
+          color: '#e0e7ff',
+          life: 0.24,
+          maxLife: 0.24,
+        });
+      }
+      if (f.member.flyEnergy <= 0) {
+        f.isFlying = false;
+      }
+    } else if (f.z > 0 || f.vz > 0) {
       f.z += f.vz * dt;
       f.vz -= f.member.stats.jumpGravity * dt;
       if (f.z <= 0) {
@@ -653,6 +694,9 @@ export class BattleScene {
         f.vz = 0;
         this.spawnBurst(f.x, f.y + 10, '#cbd5e1', 5);
       }
+    } else if (f.member.species.types.includes('flying')) {
+      // Recover Flying Energy on the ground at 1/sec up to 100
+      f.member.flyEnergy = Math.min(MAX_FLY_ENERGY, f.member.flyEnergy + FLY_REGEN_PER_SEC * dt);
     }
 
     if (f.castingMove) {
@@ -1393,5 +1437,21 @@ export class BattleScene {
       isEnemy ? x + w - 4 : x + 4,
       mpY + 8,
     );
+
+    if (member.species.types.includes('flying')) {
+      const flyY = y + 49;
+      const flyRatio = Math.max(0, member.flyEnergy / MAX_FLY_ENERGY);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x, flyY, w, 8);
+      ctx.fillStyle = '#a78bfa';
+      ctx.fillRect(x + 1, flyY + 1, (w - 2) * flyRatio, 6);
+      ctx.fillStyle = '#f5f3ff';
+      ctx.font = 'bold 8px ui-monospace, monospace';
+      ctx.fillText(
+        `FLY ${Math.floor(member.flyEnergy)}/${MAX_FLY_ENERGY}`,
+        isEnemy ? x + w - 4 : x + 4,
+        flyY + 6.5,
+      );
+    }
   }
 }

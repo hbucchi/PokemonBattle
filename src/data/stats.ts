@@ -54,9 +54,10 @@ export function computeBattleStats(dexNumber: number, level: number): ComputedSt
   // Max Energy grows with Level + Base Sp.Attack just like HP grows with Level
   const maxMp = Math.floor((2 * b.spAttack * lv) / 100) + lv * 2 + 65;
 
-  // Level-dependent Accuracy (1..100) & angular deviation: 4.6 - ln(lv) degrees
-  const maxDeviationDeg = Math.max(0, 4.6 - Math.log(lv));
-  const accuracy = Math.max(1, Math.min(100, Math.round(1 + ((4.6 - maxDeviationDeg) / 4.6) * 99)));
+  // Level-dependent Accuracy (1..100) & angular deviation: (4.6 - ln(lv))^2 degrees
+  const baseSpread = Math.max(0, 4.6 - Math.log(lv));
+  const maxDeviationDeg = baseSpread * baseSpread;
+  const accuracy = Math.max(1, Math.min(100, Math.round(1 + ((4.6 - baseSpread) / 4.6) * 99)));
 
   // Linear map from 60% (slowest) to 220% (fastest) of current baseline speed
   const t = Math.max(0, Math.min(1, (b.speed - MIN_BASE_SPEED) / (MAX_BASE_SPEED - MIN_BASE_SPEED)));
@@ -88,14 +89,16 @@ export function computeBattleStats(dexNumber: number, level: number): ComputedSt
 
 /**
  * Deviates an aimed 360-degree direction vector by a random angle within
- * ±(4.6 - ln(level)) degrees so higher-level Pokémon aim more accurately.
+ * ±(4.6 - ln(level))^2 degrees so low-level Pokémon have wilder aim and
+ * high-level Pokémon converge to laser precision.
  */
 export function applyAccuracyDeviation(
   dirX: number,
   dirY: number,
   level: number,
 ): { x: number; y: number } {
-  const maxDevDeg = Math.max(0, 4.6 - Math.log(Math.max(1, level)));
+  const baseSpread = Math.max(0, 4.6 - Math.log(Math.max(1, level)));
+  const maxDevDeg = baseSpread * baseSpread;
   const offsetDeg = (Math.random() * 2 - 1) * maxDevDeg;
   const baseAngle = Math.atan2(dirY, dirX);
   const finalAngle = baseAngle + (offsetDeg * Math.PI) / 180;
