@@ -292,7 +292,7 @@ function renderDraftModal(): void {
     card.innerHTML = `
       <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(sp.id)}')"></div>
       <div class="poke-card-name">#${String(sp.dexNumber).padStart(3, '0')} ${sp.name}</div>
-      <div class="poke-card-meta">Lv.1 • ${sp.weightKg}kg • ${sp.types.join('/').toUpperCase()}</div>
+      <div class="poke-card-meta">Lv.5 • ${sp.weightKg}kg • ${sp.types.join('/').toUpperCase()}</div>
       <div class="poke-card-meta">${isPicked ? '✓ SELECTED' : 'TAP TO PICK'}</div>
     `;
     card.addEventListener('click', () => {
@@ -360,7 +360,7 @@ function renderMenu(): void {
           <span class="menu-main-sub">Potions ×${inv.potions} • Ethers ×${inv.ethers} • Balls ×${inv.pokeballs}</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="draft">
-          <span>▶ NEW 3-POKéMON LV.1 DRAFT</span>
+          <span>▶ NEW 3-POKéMON LV.5 DRAFT</span>
           <span class="menu-main-sub">Start fresh Random Arena run</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="sandbox">

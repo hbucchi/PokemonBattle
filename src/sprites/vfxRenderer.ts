@@ -24,6 +24,36 @@ export function preloadVfxSprites(): void {
   getVfxSheet('vfx_fire');
   getVfxSheet('vfx_water');
   getVfxSheet('vfx_grass');
+  getVfxSheet('vfx_psychic');
+}
+
+/**
+ * Renders the neon purple-cyan Psychic Teleport Warp Star (Frame 3 of vfx_psychic.png)
+ */
+export function drawTeleportWarpEffect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  progress: number,
+): void {
+  const sheet = getVfxSheet('vfx_psychic');
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(progress * Math.PI * 1.5);
+  if (sheet) {
+    const sz = 28 + progress * 46;
+    ctx.globalAlpha = 0.45 + progress * 0.55;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sheet, 3 * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -sz / 2, -sz / 2, sz, sz);
+  } else {
+    ctx.strokeStyle = '#e879f9';
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.35 + progress * 0.65;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34 * (1 - progress * 0.65), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function tierScale(tier: MoveSizeTier): number {
@@ -211,6 +241,21 @@ function drawBlastEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: 
     ctx.arc(a.x, a.y, 4.5 * scale, 0, Math.PI * 2);
     ctx.fill();
     return;
+  }
+
+  if (a.move.vfxStyle === 'psychic') {
+    const pSheet = getVfxSheet('vfx_psychic');
+    if (pSheet) {
+      const pulse = 1 + Math.sin(a.elapsed * 26) * 0.12;
+      const sz = a.move.radius * 3.1 * (0.85 + scale * 0.25) * pulse;
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      ctx.rotate(angle);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pSheet, 0, 0, VFX_FRAME, VFX_FRAME, -sz / 2, -sz / 2, sz, sz);
+      ctx.restore();
+      return;
+    }
   }
 
   if (a.move.vfxStyle === 'ghost' || a.move.vfxStyle === 'psychic') {
@@ -405,8 +450,57 @@ function drawBeamEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: n
     return;
   }
 
-  // HUGE HYPER BEAM / PSYCHIC BEAM: Pulsing mega-beam with expanding rings along shaft
-  if (a.move.vfxStyle === 'hyper' || a.move.vfxStyle === 'psychic') {
+  // PSYCHIC BEAM (Psybeam): Prismatic rainbow-violet wavy beam + generated sprite segments!
+  if (a.move.vfxStyle === 'psychic') {
+    const pSheet = getVfxSheet('vfx_psychic');
+    const perpX = -a.dirY;
+    const perpY = a.dirX;
+    const prismColors = ['#e879f9', '#38bdf8', '#fde047', '#c084fc'];
+    const phase = a.elapsed * 24;
+
+    for (let layer = 0; layer < 3; layer++) {
+      ctx.save();
+      ctx.globalAlpha = alpha * (layer === 0 ? 0.45 : 0.9);
+      ctx.strokeStyle = prismColors[(layer + Math.floor(a.elapsed * 12)) % prismColors.length];
+      ctx.lineWidth = (layer === 0 ? 13 : layer === 1 ? 6 : 2.8) * scale;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      const steps = 20;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const wave = Math.sin(t * Math.PI * 5 - phase + layer * 1.1) * (8 * scale);
+        const px = a.x + a.dirX * (len * t) + perpX * wave;
+        const py = a.y + a.dirY * (len * t) + perpY * wave;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (pSheet && len > 20) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.imageSmoothingEnabled = false;
+      const segSize = 46 * scale;
+      const count = Math.max(1, Math.ceil(len / (segSize * 0.72)));
+      for (let i = 0; i < count; i++) {
+        const d = Math.min(len - 8, (i + 0.5) * (len / count));
+        const sx = a.x + a.dirX * d;
+        const sy = a.y + a.dirY * d;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(angle);
+        ctx.drawImage(pSheet, 1 * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -segSize / 2, -segSize / 2, segSize, segSize);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    return;
+  }
+
+  // HUGE HYPER BEAM: Pulsing mega-beam with expanding rings along shaft
+  if (a.move.vfxStyle === 'hyper') {
     const pulse = 1 + Math.sin(a.elapsed * 42) * 0.16;
     ctx.lineCap = 'round';
     ctx.globalAlpha = alpha * 0.42;
@@ -581,6 +675,54 @@ function drawAoeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: nu
       }
     }
     ctx.restore();
+  }
+
+  // PSYCHIC / TELEPORT AoE: Concentric neon telekinetic shockwave (Frame 2) + Teleport warp star (Frame 3)!
+  if (a.move.vfxStyle === 'psychic') {
+    const pSheet = getVfxSheet('vfx_psychic');
+    if (pSheet) {
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      ctx.globalAlpha = alpha;
+      ctx.imageSmoothingEnabled = false;
+
+      // Rotating expanding concentric psychic shockwave ring
+      ctx.save();
+      ctx.rotate(a.elapsed * 3.5);
+      const ringSize = Math.max(24, rad * 2.25);
+      ctx.drawImage(
+        pSheet,
+        2 * VFX_FRAME,
+        0,
+        VFX_FRAME,
+        VFX_FRAME,
+        -ringSize / 2,
+        -ringSize / 2,
+        ringSize,
+        ringSize,
+      );
+      ctx.restore();
+
+      // Central neon purple-cyan warp star burst (extra bright for Teleport!)
+      ctx.save();
+      ctx.rotate(-a.elapsed * 7);
+      const starSize = Math.max(20, rad * (a.move.id === 'teleport' ? 1.55 : 1.05));
+      ctx.globalAlpha = alpha * (a.move.id === 'teleport' ? 0.95 : 0.65);
+      ctx.drawImage(
+        pSheet,
+        3 * VFX_FRAME,
+        0,
+        VFX_FRAME,
+        VFX_FRAME,
+        -starSize / 2,
+        -starSize / 2,
+        starSize,
+        starSize,
+      );
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
   }
 
   // Standard / Grand expanding shockwave ring(s)

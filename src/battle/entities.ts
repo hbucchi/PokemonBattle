@@ -99,7 +99,7 @@ export interface FloatingText {
   scale: number;
 }
 
-export function createPartyMember(species: PokemonSpecies, level = 1): PartyMember {
+export function createPartyMember(species: PokemonSpecies, level = 5): PartyMember {
   const stats = computeBattleStats(species.dexNumber, level, species.weightKg);
   return {
     species,

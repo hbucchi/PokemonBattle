@@ -3,7 +3,7 @@ import {
   pickRandomArenaEnemy,
   RandomEncounter,
 } from '../data/evolutions';
-import { MOVES, MoveDef } from '../data/moves';
+import { getMoveUnlockLevel, isMoveUnlocked, MOVES, MoveDef } from '../data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from '../data/pokemon';
 import {
   applyAccuracyDeviation,
@@ -16,7 +16,7 @@ import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
 import { AudioManager } from '../engine/audio';
 import { InputManager } from '../engine/input';
 import { drawPokemonSprite, preloadPokemonSprites } from '../sprites/spriteRenderer';
-import { drawAttackEffect, preloadVfxSprites } from '../sprites/vfxRenderer';
+import { drawAttackEffect, drawTeleportWarpEffect, preloadVfxSprites } from '../sprites/vfxRenderer';
 import {
   ActiveAttack,
   createPartyMember,
@@ -129,7 +129,7 @@ export class BattleScene {
 
   private setupInitialBackdrop(): void {
     this.party = ['charmander', 'squirtle', 'bulbasaur'].map((id) =>
-      createPartyMember(POKEMON_SPECIES[id], 1),
+      createPartyMember(POKEMON_SPECIES[id], 5),
     );
     this.activePartyIndex = 0;
     this.awaitingDraft = true;
@@ -157,7 +157,7 @@ export class BattleScene {
       .filter((sp): sp is NonNullable<typeof sp> => Boolean(sp));
 
     const team = validSpecies.length > 0 ? validSpecies : [POKEMON_SPECIES.charmander, POKEMON_SPECIES.squirtle, POKEMON_SPECIES.bulbasaur];
-    this.party = team.map((sp) => createPartyMember(sp, 1));
+    this.party = team.map((sp) => createPartyMember(sp, 5));
     this.activePartyIndex = 0;
     this.selectedMoveIndex = 1;
     this.winStreak = 0;
@@ -275,16 +275,42 @@ export class BattleScene {
     return 'Threw a Poké Ball!';
   }
 
+  private getResolvedSpecialSlot(member: PartyMember): number | null {
+    const moves = member.species.moves;
+    const preferred = Math.max(1, this.selectedMoveIndex);
+    if (moves[preferred] && isMoveUnlocked(moves[preferred], preferred, member.level)) {
+      return preferred;
+    }
+    for (let i = 1; i < moves.length; i++) {
+      if (isMoveUnlocked(moves[i], i, member.level)) return i;
+    }
+    return null;
+  }
+
   public getUiSnapshot(): BattleUiSnapshot {
-    const basicId = this.player.member.species.moves[0];
+    const member = this.player.member;
+    const basicId = member.species.moves[0];
     const basicMove = MOVES[basicId] ?? MOVES.scratch;
-    const specIdx = Math.max(1, this.selectedMoveIndex);
-    const moveId = this.player.member.species.moves[specIdx];
-    const move = MOVES[moveId] ?? MOVES.ember;
+    const specSlot = this.getResolvedSpecialSlot(member);
+
+    let selectedMoveName = 'Locked';
+    let selectedMoveMp = 0;
+    if (specSlot !== null) {
+      const move = MOVES[member.species.moves[specSlot]] ?? MOVES.ember;
+      selectedMoveName = move.name;
+      selectedMoveMp = move.mpCost;
+    } else {
+      // Show earliest unlock level among slots 1-3
+      const nextLv = Math.min(
+        ...member.species.moves.slice(1).map((id, idx) => getMoveUnlockLevel(id, idx + 1)),
+      );
+      selectedMoveName = `Lv.${nextLv}`;
+    }
+
     return {
       basicMoveName: basicMove.name,
-      selectedMoveName: move.name,
-      selectedMoveMp: move.mpCost,
+      selectedMoveName,
+      selectedMoveMp,
       selectedItem: this.selectedItem,
       potions: this.potions,
       pokeballs: this.pokeballCount,
@@ -548,13 +574,21 @@ export class BattleScene {
       this.tryUseMove(f, basicDef, this.enemy, 0);
     }
 
-    // SPECIAL ATTACK (right button) — fires the armed Special Move (Slots 1-3)
+    // SPECIAL ATTACK (right button) — fires the armed Special Move (Slots 1-3) if unlocked!
     if (this.input.wasPressed('attack') && !f.castingMove) {
       f.isCharging = false;
-      const specIdx = Math.max(1, this.selectedMoveIndex);
-      const moveId = f.member.species.moves[specIdx];
-      const moveDef = MOVES[moveId] ?? MOVES.ember;
-      this.tryUseMove(f, moveDef, this.enemy, specIdx);
+      const specIdx = this.getResolvedSpecialSlot(f.member);
+      if (specIdx !== null) {
+        this.selectedMoveIndex = specIdx;
+        const moveId = f.member.species.moves[specIdx];
+        const moveDef = MOVES[moveId];
+        if (moveDef) this.tryUseMove(f, moveDef, this.enemy, specIdx);
+      } else {
+        const nextLv = Math.min(
+          ...f.member.species.moves.slice(1).map((id, idx) => getMoveUnlockLevel(id, idx + 1)),
+        );
+        this.spawnText(f.x, f.y - 28, `UNLOCKS AT LV.${nextLv}`, '#94a3b8', 0.82);
+      }
     }
   }
 
@@ -579,6 +613,13 @@ export class BattleScene {
 
   private tryUseMove(fighter: Fighter, move: MoveDef, target: Fighter, slotIndex = 1): boolean {
     if (fighter.castingMove || fighter.dashTimer > 0 || fighter.teleportTimer > 0) return false;
+    if (!isMoveUnlocked(move.id, slotIndex, fighter.member.level)) {
+      if (!fighter.isEnemy) {
+        const reqLv = getMoveUnlockLevel(move.id, slotIndex);
+        this.spawnText(fighter.x, fighter.y - 28, `LOCKED (LV.${reqLv})`, '#94a3b8', 0.85);
+      }
+      return false;
+    }
     const cd = fighter.member.cooldowns[move.id] ?? 0;
     if (cd > 0) return false;
 
@@ -742,6 +783,7 @@ export class BattleScene {
         .filter((entry): entry is { move: MoveDef; idx: number } => {
           const m = entry.move;
           if (!m) return false;
+          if (!isMoveUnlocked(m.id, entry.idx, e.member.level)) return false;
           if ((e.member.cooldowns[m.id] ?? 0) > 0) return false;
           if (e.member.mp < this.getEffectiveMpCost(m, entry.idx)) return false;
           if (m.archetype === 'teleport') return true;
@@ -1350,21 +1392,9 @@ export class BattleScene {
     for (const f of fighters) {
       if (f.member.hp > 0) {
         if (f.teleportTimer > 0) {
-          // Vanished in transit — draw pulsing psychic warp-in ring at destination!
+          // Vanished in transit — draw pulsing neon Psychic Warp Star at destination!
           const p = 1 - Math.min(1, f.teleportTimer / 0.24);
-          ctx.save();
-          ctx.strokeStyle = '#e879f9';
-          ctx.lineWidth = 3;
-          ctx.globalAlpha = 0.35 + p * 0.65;
-          ctx.beginPath();
-          ctx.arc(f.teleportTargetX, f.teleportTargetY, 34 * (1 - p * 0.65), 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = '#f5d0fe';
-          ctx.globalAlpha = p * 0.55;
-          ctx.beginPath();
-          ctx.arc(f.teleportTargetX, f.teleportTargetY, 10 + p * 8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          drawTeleportWarpEffect(ctx, f.teleportTargetX, f.teleportTargetY, p);
           continue;
         }
         drawPokemonSprite(ctx, {
@@ -1523,49 +1553,77 @@ export class BattleScene {
     const startX = 16;
     const slotY = height - 56;
 
+    const resolvedSpec = this.getResolvedSpecialSlot(this.player.member);
+
     for (let i = 0; i < 4; i++) {
       const move = MOVES[moves[i]];
       if (!move) continue;
       const sx = startX + i * (slotW + 10);
+      const unlocked = isMoveUnlocked(move.id, i, this.player.member.level);
+      const reqLv = getMoveUnlockLevel(move.id, i);
       const cd = this.player.member.cooldowns[move.id] ?? 0;
       const effCost = this.getEffectiveMpCost(move, i);
       const hasMp = this.player.member.mp >= effCost;
-      const isSelected = i === this.selectedMoveIndex;
+      const isArmedSpecial = unlocked && i === resolvedSpec;
 
-      ctx.fillStyle = isSelected ? '#273552' : hasMp && cd <= 0 ? '#1e293b' : '#0f172a';
-      ctx.strokeStyle = isSelected ? '#fde047' : TYPE_COLORS[move.type];
-      ctx.lineWidth = isSelected ? 3 : 1.5;
+      ctx.fillStyle = !unlocked
+        ? '#090e1a'
+        : isArmedSpecial
+          ? '#273552'
+          : hasMp && cd <= 0
+            ? '#1e293b'
+            : '#0f172a';
+      ctx.strokeStyle = !unlocked
+        ? '#334155'
+        : isArmedSpecial
+          ? '#fde047'
+          : i === 0
+            ? '#f59e0b'
+            : TYPE_COLORS[move.type];
+      ctx.lineWidth = isArmedSpecial ? 3 : 1.5;
       ctx.fillRect(sx, slotY, slotW, slotH);
       ctx.strokeRect(sx, slotY, slotW, slotH);
 
-      if (cd > 0) {
+      if (unlocked && cd > 0) {
         const ratio = Math.min(1, cd / this.getMoveCooldown(move));
         ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
         ctx.fillRect(sx, slotY, slotW, slotH * ratio);
       }
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = isSelected ? '#fde047' : '#94a3b8';
+      ctx.fillStyle = !unlocked ? '#64748b' : isArmedSpecial ? '#fde047' : i === 0 ? '#fbbf24' : '#94a3b8';
       ctx.font = 'bold 9.5px ui-monospace, monospace';
       ctx.fillText(
-        isSelected ? `[${i + 1}] ARMED` : `[${i + 1}] ${move.sizeTier.toUpperCase()}`,
+        !unlocked
+          ? `[${i + 1}] LOCKED`
+          : i === 0
+            ? '[1] ATK (LEFT)'
+            : isArmedSpecial
+              ? `[${i + 1}] SPC ARMED`
+              : `[${i + 1}] ${move.sizeTier.toUpperCase()}`,
         sx + 7,
         slotY + 13,
       );
 
-      ctx.fillStyle = hasMp ? '#f8fafc' : '#64748b';
+      ctx.fillStyle = !unlocked ? '#475569' : hasMp ? '#f8fafc' : '#64748b';
       ctx.font = 'bold 12px sans-serif';
       ctx.fillText(move.name, sx + 7, slotY + 29);
 
-      ctx.fillStyle = effCost === 0 ? '#4ade80' : hasMp ? '#38bdf8' : '#ef4444';
-      ctx.font = 'bold 10.5px ui-monospace, monospace';
-      ctx.fillText(effCost === 0 ? 'BASIC • 0 EN' : `${effCost} EN`, sx + 7, slotY + 43);
+      if (!unlocked) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 10.5px ui-monospace, monospace';
+        ctx.fillText(`UNLOCKS LV.${reqLv}`, sx + 7, slotY + 43);
+      } else {
+        ctx.fillStyle = effCost === 0 ? '#4ade80' : hasMp ? '#38bdf8' : '#ef4444';
+        ctx.font = 'bold 10.5px ui-monospace, monospace';
+        ctx.fillText(effCost === 0 ? 'BASIC • 0 EN' : `${effCost} EN`, sx + 7, slotY + 43);
 
-      if (cd > 0) {
-        const realSec = cd / Math.max(0.1, this.player.member.stats.cooldownRecoveryRate);
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#fde047';
-        ctx.fillText(`${realSec.toFixed(1)}s`, sx + slotW - 7, slotY + 43);
+        if (cd > 0) {
+          const realSec = cd / Math.max(0.1, this.player.member.stats.cooldownRecoveryRate);
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(`${realSec.toFixed(1)}s`, sx + slotW - 7, slotY + 43);
+        }
       }
     }
 

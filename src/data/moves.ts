@@ -274,3 +274,92 @@ export const MOVES: Record<string, MoveDef> = {
   ...GEN1_ALL_MOVES,
   ...EXTRA_MOVES,
 };
+
+/**
+ * Level thresholds for moves (Slot 0 basic physical/starter move is always Lv.1
+ * so every Pokémon has at least 1 move available; stronger moves unlock as the
+ * Pokémon levels up!).
+ */
+const MOVE_UNLOCK_LEVELS: Record<string, number> = {
+  // Lv.5 early / starter moves (including Abra's Teleport!)
+  teleport: 5,
+  ember: 7,
+  water_gun: 7,
+  vine_whip: 7,
+  thundershock: 6,
+  gust: 6,
+  confusion: 6,
+  poison_sting: 5,
+  lick: 5,
+  peck: 5,
+  rock_throw: 8,
+  quick_attack: 8,
+  bug_bite: 6,
+  bubble: 6,
+  acid: 8,
+  low_kick: 7,
+  karate_chop: 8,
+  smog: 8,
+  water_pulse: 12,
+  shock_wave: 16,
+  sand_slash: 16,
+  // Mid-tier moves
+  bite: 14,
+  wing_attack: 16,
+  headbutt: 16,
+  swift: 16,
+  dragon_rage: 16,
+  night_shade: 16,
+  psybeam: 18,
+  bubblebeam: 18,
+  razor_leaf: 18,
+  dig: 20,
+  body_slam: 24,
+  slash: 24,
+  sludge_bomb: 24,
+  shadow_ball: 26,
+  thunderbolt: 26,
+  rock_slide: 26,
+  drill_peck: 26,
+  tri_attack: 26,
+  dazzling_gleam: 26,
+  flamethrower: 28,
+  ice_beam: 28,
+  surf: 28,
+  moonblast: 28,
+  cross_chop: 28,
+  psychic: 30,
+  // Ultimate / Huge moves
+  self_destruct: 34,
+  earthquake: 36,
+  fire_blast: 38,
+  hydro_pump: 38,
+  solar_beam: 38,
+  thunder: 38,
+  blizzard: 38,
+  guillotine: 38,
+  horn_drill: 38,
+  explosion: 40,
+  sky_attack: 40,
+  fissure: 40,
+  hyper_beam: 42,
+};
+
+export function getMoveUnlockLevel(moveId: string, slotIndex: number): number {
+  // Slot 0 is always available from Lv.1 so every Pokémon always has at least 1 attack
+  if (slotIndex === 0) return 1;
+  if (MOVE_UNLOCK_LEVELS[moveId] !== undefined) {
+    return MOVE_UNLOCK_LEVELS[moveId];
+  }
+  const move = MOVES[moveId];
+  if (!move) return 1;
+  if (move.sizeTier === 'huge' || move.power >= 105) return 38;
+  if (move.sizeTier === 'large' || move.power >= 80) return 26;
+  if (move.power >= 60) return 16;
+  if (move.power >= 45) return 9;
+  return 5;
+}
+
+export function isMoveUnlocked(moveId: string, slotIndex: number, level: number): boolean {
+  return level >= getMoveUnlockLevel(moveId, slotIndex);
+}
