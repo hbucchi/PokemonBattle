@@ -2,6 +2,10 @@ export type StoryMapId =
   | 'pallet_town'
   | 'route_1'
   | 'route1_house'
+  | 'route_2'
+  | 'pewter_city'
+  | 'pewter_pokecenter'
+  | 'pewter_gym'
   | 'reds_house_1f'
   | 'reds_house_2f'
   | 'blues_house'
@@ -639,6 +643,12 @@ function buildRoute1(): StoryMapDef {
   // Narrow tree-lined forest path leading up to the secluded House!
   fillRect(g, 13, 7, 3, 4, 'path');
 
+  // Northeast Forest Road leading north out of Route 1 into Route 2 (cols 23..24, rows 0..11)
+  fillRect(g, 23, 0, 2, 12, 'path');
+  fillRect(g, 22, 2, 1, 8, 'grass');
+  fillRect(g, 25, 2, 1, 8, 'grass');
+  g[9][22] = 'sign';
+
   // 5. Top Clearing: House Circled Tightly by Trees (cols 12..16, rows 3..6)
   // Clear only the exact footprint of the house + small front yard so trees wrap right around it!
   fillRect(g, 12, 7, 5, 1, 'grass');
@@ -668,11 +678,14 @@ function buildRoute1(): StoryMapDef {
       { x: 14, y: 45, toMap: 'pallet_town', toX: 11, toY: 1, facing: 'down' },
       { x: 15, y: 45, toMap: 'pallet_town', toX: 12, toY: 1, facing: 'down' },
       { x: 14, y: 6, toMap: 'route1_house', toX: 4, toY: 7, facing: 'up' },
+      { x: 23, y: 0, toMap: 'route_2', toX: 13, toY: 38, facing: 'up' },
+      { x: 24, y: 0, toMap: 'route_2', toX: 14, toY: 38, facing: 'up' },
     ],
     interactables: [
       { x: 13, y: 41, lines: ['ROUTE 1 — NORTH LABYRINTH', 'Stay on short grass to avoid wild POKéMON, or search tall grass to train!'] },
       { x: 14, y: 28, lines: ['OASIS LAKE — Rumor says a hidden cabin lies deep in the northern trees!'] },
       { x: 12, y: 6, lines: ['ROUTE 1 FOREST CABIN'] },
+      { x: 22, y: 9, lines: ['NORTH: ROUTE 2 → PEWTER CITY', 'Home of BROCK, the Rock-type GYM LEADER!'] },
     ],
     npcs: [
       {
@@ -686,7 +699,7 @@ function buildRoute1(): StoryMapDef {
         lines: [
           'This forest labyrinth is huge!',
           'Short grass is safe, while tall grass hides wild PIDGEY and RATTATA.',
-          'Follow the paths past the lakes to find the hidden cabin up north!',
+          'Take the northeast forest road to reach ROUTE 2 and PEWTER CITY!',
         ],
       },
     ],
@@ -739,7 +752,305 @@ function buildRoute1House(): StoryMapDef {
         hairColor: '#475569',
         lines: [
           'RANGER: Incredible! You made it all the way through the Route 1 labyrinth!',
-          'Rest up here anytime — stronger trainers and new towns await beyond these woods.',
+          'Head east from the clearing to take the trail north into ROUTE 2 and PEWTER CITY!',
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * Builds Route 2 (28×40 tiles) — Viridian Forest approach leading straight north into Pewter City!
+ */
+function buildRoute2(): StoryMapDef {
+  const w = 28;
+  const h = 40;
+  const g = makeGrid(w, h, 'tree');
+
+  // South entrance from Route 1 (cols 13..14, row 39)
+  fillRect(g, 11, 33, 6, 6, 'grass');
+  fillRect(g, 13, 33, 2, 7, 'path');
+  fillRect(g, 11, 34, 2, 3, 'tall_grass');
+  fillRect(g, 15, 34, 2, 3, 'tall_grass');
+
+  // Lower Viridian Woods Maze (rows 24..33)
+  fillRect(g, 3, 31, 22, 2, 'grass');
+  fillRect(g, 3, 24, 8, 8, 'grass');
+  fillRect(g, 4, 26, 4, 4, 'water'); // Route 2 West Lake
+  fillRect(g, 9, 25, 2, 6, 'tall_grass');
+
+  fillRect(g, 17, 24, 8, 8, 'grass');
+  fillRect(g, 20, 26, 4, 3, 'water'); // Route 2 East Lake
+  fillRect(g, 17, 25, 3, 5, 'tall_grass');
+
+  // Mid Forest Clearing & Crosswalk (rows 15..24)
+  fillRect(g, 3, 22, 22, 2, 'grass');
+  fillRect(g, 10, 22, 8, 2, 'tall_grass');
+  fillRect(g, 10, 15, 8, 7, 'grass');
+  fillRect(g, 12, 17, 4, 3, 'water'); // Twin Grove Pond
+  fillRect(g, 3, 15, 7, 7, 'grass');
+  fillRect(g, 3, 16, 4, 5, 'tall_grass');
+  fillRect(g, 18, 15, 7, 7, 'grass');
+  fillRect(g, 21, 16, 4, 5, 'tall_grass');
+
+  // Upper Approach to Pewter City (rows 0..15)
+  fillRect(g, 3, 13, 22, 2, 'grass');
+  fillRect(g, 6, 6, 16, 7, 'grass');
+  fillRect(g, 7, 7, 4, 5, 'tall_grass');
+  fillRect(g, 17, 7, 4, 5, 'tall_grass');
+  fillRect(g, 12, 6, 4, 7, 'path');
+  fillRect(g, 13, 0, 2, 7, 'path'); // North exit straight into Pewter City!
+  fillRect(g, 11, 2, 2, 4, 'flower');
+  fillRect(g, 15, 2, 2, 4, 'flower');
+
+  g[35][12] = 'sign';
+  g[4][12] = 'sign';
+
+  return {
+    id: 'route_2',
+    title: 'ROUTE 2',
+    width: w,
+    height: h,
+    isOutdoor: true,
+    tiles: g,
+    warps: [
+      { x: 13, y: 39, toMap: 'route_1', toX: 23, toY: 1, facing: 'down' },
+      { x: 14, y: 39, toMap: 'route_1', toX: 24, toY: 1, facing: 'down' },
+      { x: 13, y: 0, toMap: 'pewter_city', toX: 12, toY: 20, facing: 'up' },
+      { x: 14, y: 0, toMap: 'pewter_city', toX: 13, toY: 20, facing: 'up' },
+    ],
+    interactables: [
+      { x: 12, y: 35, lines: ['ROUTE 2 — VIRIDIAN FOREST TRAIL', 'Wild CATERPIE, WEEDLE, PIKACHU, PIDGEY & RATTATA live here!'] },
+      { x: 12, y: 4, lines: ['PEWTER CITY AHEAD!', 'Challenge BROCK at the PEWTER POKéMON GYM!'] },
+    ],
+    npcs: [
+      {
+        id: 'route2_guide',
+        name: 'CAMPER',
+        x: 15,
+        y: 12,
+        facing: 'left',
+        shirtColor: '#f59e0b',
+        hairColor: '#78350f',
+        lines: [
+          'PEWTER CITY is just ahead!',
+          'BROCK uses tough ROCK-type POKéMON like GEODUDE and ONIX. Train up in the tall grass first!',
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * Builds Pewter City (26×22 tiles) — The first major city featuring:
+ * - Brock's Pewter City Gym (NW, enterable!)
+ * - Pewter City Pokémon Center (SE, enterable!)
+ * - Town plaza, museum house, fences, flowers & NPCs
+ */
+function buildPewterCity(): StoryMapDef {
+  const w = 26;
+  const h = 22;
+  const g = makeGrid(w, h, 'grass');
+
+  // Evergreen tree borders
+  fillRect(g, 0, 0, w, 2, 'tree');
+  fillRect(g, 0, 0, 2, h, 'tree');
+  fillRect(g, w - 2, 0, 2, h, 'tree');
+  fillRect(g, 0, h - 2, w, 2, 'tree');
+
+  // South entrance from Route 2 (cols 12..13, rows 19..21)
+  fillRect(g, 12, 11, 2, 11, 'path'); // Main North-South Avenue
+  fillRect(g, 5, 11, 16, 2, 'path'); // Central City Boulevard
+  fillRect(g, 5, 16, 16, 2, 'path'); // South Plaza Street
+
+  // BROCK'S PEWTER CITY GYM (NW: cols 5..12, rows 6..10)
+  fillRect(g, 5, 6, 8, 2, 'roof_lab');
+  fillRect(g, 5, 8, 8, 3, 'wall_lab');
+  g[8][6] = 'window_lab';
+  g[8][7] = 'window_lab';
+  g[8][10] = 'window_lab';
+  g[8][11] = 'window_lab';
+  g[10][8] = 'door';
+
+  // PEWTER MUSEUM / TOWN HOUSE (NE: cols 15..19, rows 4..7)
+  fillRect(g, 15, 4, 5, 2, 'roof_red');
+  fillRect(g, 15, 6, 5, 2, 'wall_house');
+  g[6][16] = 'window_house';
+  g[6][18] = 'window_house';
+  g[7][17] = 'door';
+
+  // PEWTER POKéMON CENTER (SE: cols 16..20, rows 12..15)
+  fillRect(g, 16, 12, 5, 2, 'roof_red');
+  fillRect(g, 16, 14, 5, 2, 'wall_house');
+  g[14][17] = 'window_house';
+  g[14][19] = 'window_house';
+  g[15][18] = 'door';
+
+  // City Park Pond, Flowers, Fences & Signs
+  fillRect(g, 4, 14, 4, 2, 'flower');
+  fillRect(g, 4, 18, 4, 2, 'water');
+  fillRect(g, 15, 18, 5, 1, 'fence');
+  g[10][11] = 'sign';
+  g[15][15] = 'sign';
+  g[18][11] = 'sign';
+
+  return {
+    id: 'pewter_city',
+    title: 'PEWTER CITY',
+    width: w,
+    height: h,
+    isOutdoor: true,
+    tiles: g,
+    warps: [
+      { x: 12, y: 21, toMap: 'route_2', toX: 13, toY: 1, facing: 'down' },
+      { x: 13, y: 21, toMap: 'route_2', toX: 14, toY: 1, facing: 'down' },
+      { x: 8, y: 10, toMap: 'pewter_gym', toX: 6, toY: 10, facing: 'up' },
+      { x: 18, y: 15, toMap: 'pewter_pokecenter', toX: 4, toY: 7, facing: 'up' },
+      { x: 17, y: 7, toMap: 'route1_house', toX: 4, toY: 7, facing: 'up' },
+    ],
+    interactables: [
+      { x: 11, y: 10, lines: ['PEWTER CITY POKéMON GYM', 'LEADER: BROCK — The Rock-Solid POKéMON Trainer!'] },
+      { x: 15, y: 15, lines: ['PEWTER POKéMON CENTER', 'Heal your tired POKéMON inside!'] },
+      { x: 11, y: 18, lines: ['PEWTER CITY — A Stone Gray City'] },
+    ],
+    npcs: [
+      {
+        id: 'pewter_girl',
+        name: 'LASS',
+        x: 10,
+        y: 13,
+        facing: 'down',
+        shirtColor: '#ec4899',
+        hairColor: '#92400e',
+        lines: [
+          'Welcome to PEWTER CITY!',
+          'BROCK is waiting inside the big GYM to the northwest!',
+        ],
+      },
+      {
+        id: 'pewter_guide',
+        name: 'MAN',
+        x: 15,
+        y: 11,
+        facing: 'left',
+        shirtColor: '#3b82f6',
+        hairColor: '#1e293b',
+        lines: [
+          'Have you visited the POKéMON CENTER yet?',
+          'Talk to NURSE JOY inside to heal your team and set your respawn point!',
+        ],
+      },
+    ],
+  };
+}
+
+function buildPewterPokecenter(): StoryMapDef {
+  const w = 10;
+  const h = 9;
+  const g = makeGrid(w, h, 'floor_lab');
+  fillRect(g, 0, 0, w, 2, 'wall_in');
+  fillRect(g, 0, 0, 1, h, 'wall_in');
+  fillRect(g, w - 1, 0, 1, h, 'wall_in');
+
+  fillRect(g, 3, 3, 4, 1, 'table');
+  g[2][1] = 'pc';
+  g[2][8] = 'machine';
+  g[7][1] = 'plant';
+  g[7][8] = 'plant';
+  g[8][4] = 'rug_exit';
+  g[8][5] = 'rug_exit';
+
+  return {
+    id: 'pewter_pokecenter',
+    title: 'PEWTER POKéMON CENTER',
+    width: w,
+    height: h,
+    isOutdoor: false,
+    tiles: g,
+    warps: [
+      { x: 4, y: 8, toMap: 'pewter_city', toX: 18, toY: 16, facing: 'down' },
+      { x: 5, y: 8, toMap: 'pewter_city', toX: 18, toY: 16, facing: 'down' },
+    ],
+    interactables: [
+      { x: 1, y: 2, lines: ['RED booted up the POKéMON Storage PC!'] },
+      { x: 8, y: 2, lines: ['A humming POKéMON healing machine!'] },
+    ],
+    npcs: [
+      {
+        id: 'nurse_joy',
+        name: 'NURSE JOY',
+        x: 4,
+        y: 2,
+        facing: 'down',
+        shirtColor: '#f472b6',
+        hairColor: '#ec4899',
+        lines: [
+          'NURSE JOY: Welcome to the PEWTER POKéMON CENTER!',
+          'We have restored your POKéMON to full health and saved your checkpoint here!',
+        ],
+      },
+    ],
+  };
+}
+
+function buildPewterGym(): StoryMapDef {
+  const w = 13;
+  const h = 12;
+  const g = makeGrid(w, h, 'floor_lab');
+  fillRect(g, 0, 0, w, 2, 'wall_in');
+  fillRect(g, 0, 0, 1, h, 'wall_in');
+  fillRect(g, w - 1, 0, 1, h, 'wall_in');
+
+  // Rock-Gym Arena Pillars & Statues
+  g[3][2] = 'machine';
+  g[3][10] = 'machine';
+  g[6][2] = 'plant';
+  g[6][10] = 'plant';
+  g[9][4] = 'plant';
+  g[9][8] = 'plant';
+  g[11][6] = 'rug_exit';
+  g[11][7] = 'rug_exit';
+
+  return {
+    id: 'pewter_gym',
+    title: "BROCK'S PEWTER GYM",
+    width: w,
+    height: h,
+    isOutdoor: false,
+    tiles: g,
+    warps: [
+      { x: 6, y: 11, toMap: 'pewter_city', toX: 8, toY: 11, facing: 'down' },
+      { x: 7, y: 11, toMap: 'pewter_city', toX: 8, toY: 11, facing: 'down' },
+    ],
+    interactables: [
+      { x: 4, y: 9, lines: ['PEWTER CITY POKéMON GYM — LEADER: BROCK', 'CERTIFIED WINNERS: BLUE'] },
+    ],
+    npcs: [
+      {
+        id: 'gym_brock',
+        name: 'BROCK',
+        x: 6,
+        y: 3,
+        facing: 'down',
+        shirtColor: '#78350f',
+        hairColor: '#1e293b',
+        lines: [
+          "BROCK: I'm BROCK! I'm PEWTER's GYM LEADER!",
+          'My rock-hard willpower is evident in my POKéMON!',
+          'Show me your best! ONIX, let’s battle!',
+        ],
+      },
+      {
+        id: 'gym_guide',
+        name: 'GUIDE',
+        x: 8,
+        y: 9,
+        facing: 'left',
+        shirtColor: '#2563eb',
+        hairColor: '#334155',
+        lines: [
+          'Yo, Champ in the making!',
+          'BROCK specializes in ROCK-type POKéMON. Watch out for his giant ONIX!',
         ],
       },
     ],
@@ -750,6 +1061,10 @@ export const STORY_MAPS: Record<StoryMapId, StoryMapDef> = {
   pallet_town: buildPalletTown(),
   route_1: buildRoute1(),
   route1_house: buildRoute1House(),
+  route_2: buildRoute2(),
+  pewter_city: buildPewterCity(),
+  pewter_pokecenter: buildPewterPokecenter(),
+  pewter_gym: buildPewterGym(),
   reds_house_1f: buildRedsHouse1F(),
   reds_house_2f: buildRedsHouse2F(),
   blues_house: buildBluesHouse(),

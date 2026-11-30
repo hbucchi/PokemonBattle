@@ -153,19 +153,28 @@ export class StoryScene {
     this.fadeDir = 'none';
   }
 
+  private lastSafePoint: { mapId: StoryMapId; x: number; y: number; label: string } = {
+    mapId: 'pallet_town',
+    x: 5,
+    y: 7,
+    label: 'home',
+  };
+  private pendingNpcBattle: { speciesId: string; level: number } | null = null;
+
   public respawnAtSafePoint(revertedEvolution?: boolean): void {
-    // Return to last Pokémon Center (when unlocked) or right in front of Red's House!
-    this.mapId = 'pallet_town';
-    this.px = 5 * TILE + TILE / 2;
-    this.py = 7 * TILE + TILE / 2;
-    this.lastStepTx = 5;
-    this.lastStepTy = 7;
+    // Return to last visited Pokémon Center OR right in front of Red's House!
+    this.mapId = this.lastSafePoint.mapId;
+    this.px = this.lastSafePoint.x * TILE + TILE / 2;
+    this.py = this.lastSafePoint.y * TILE + TILE / 2;
+    this.lastStepTx = this.lastSafePoint.x;
+    this.lastStepTy = this.lastSafePoint.y;
     this.facing = 'down';
     this.pendingWarp = null;
+    this.pendingNpcBattle = null;
     this.fadeAlpha = 0.9;
     this.fadeDir = 'in';
     this.dialogLines = [
-      'You scurried back home to protect your exhausted POKéMON...',
+      `You scurried back to ${this.lastSafePoint.label} to protect your exhausted POKéMON...`,
       revertedEvolution
         ? 'All XP and evolutions gained during that battle were lost. Your team was healed!'
         : 'All XP gained during that battle was lost. Your team has been healed!',
@@ -182,9 +191,14 @@ export class StoryScene {
   }
 
   private triggerWildGrassEncounter(): void {
-    const wildPool = ['pidgey', 'rattata'];
+    const isRoute2 = this.mapId === 'route_2';
+    const wildPool = isRoute2
+      ? ['pidgey', 'rattata', 'caterpie', 'weedle', 'pikachu']
+      : ['pidgey', 'rattata'];
     const speciesId = wildPool[Math.floor(Math.random() * wildPool.length)];
-    const level = 2 + Math.floor(Math.random() * 4); // Lv. 2–5
+    const level = isRoute2
+      ? 4 + Math.floor(Math.random() * 4) // Lv. 4–7 on Route 2
+      : 2 + Math.floor(Math.random() * 4); // Lv. 2–5 on Pallet Town / Route 1
     this.audio.play('grass_cast', 0.28);
     this.onWildEncounter?.(speciesId, level);
   }
@@ -237,6 +251,11 @@ export class StoryScene {
         if (this.dialogIndex >= this.dialogLines.length) {
           this.dialogLines = [];
           this.dialogIndex = 0;
+          if (this.pendingNpcBattle) {
+            const b = this.pendingNpcBattle;
+            this.pendingNpcBattle = null;
+            this.onWildEncounter?.(b.speciesId, b.level);
+          }
         }
       }
       return;
@@ -275,6 +294,17 @@ export class StoryScene {
               : this.facing === 'left'
                 ? 'right'
                 : 'left';
+        if (npc.id === 'nurse_joy') {
+          this.lastSafePoint = {
+            mapId: 'pewter_city',
+            x: 18,
+            y: 16,
+            label: 'the PEWTER POKéMON CENTER',
+          };
+          this.audio.play('catch_success', 0.25);
+        } else if (npc.id === 'gym_brock') {
+          this.pendingNpcBattle = { speciesId: 'onix', level: 14 };
+        }
         this.openDialog(npc.lines);
         return;
       }
@@ -410,8 +440,13 @@ export class StoryScene {
     for (let row = 0; row < map.height; row++) {
       for (let col = 0; col < map.width; col++) {
         const tile = map.tiles[row][col];
-        this.drawGroundLayer(ctx, map, tile, col * TILE, row * TILE, col, row);
+        this.drawGroundLayer(ctx, map, tile, col * TILE, row * TILE);
       }
+    }
+
+    // LAYER 1B: Unified Seamless Water Bodies (one single continuous lake surface + shoreline banks!)
+    if (map.isOutdoor) {
+      this.drawUnifiedWaterLayer(ctx, map);
     }
 
     // LAYER 2: Walkable Ground Overlays (Flowers, Tall Grass, Rugs, Stairs)
@@ -452,6 +487,27 @@ export class StoryScene {
         depthItems.push({
           sortY: (3 + 4) * TILE - 4,
           draw: () => ctx.drawImage(houseImg, 12 * TILE, 3 * TILE, 5 * TILE, 4 * TILE),
+        });
+      }
+    } else if (this.mapId === 'pewter_city') {
+      const houseImg = getStorySprite('bldg_house');
+      const labImg = getStorySprite('bldg_lab');
+      if (labImg) {
+        // Brock's Pewter City Gym
+        depthItems.push({
+          sortY: (6 + 5) * TILE - 4,
+          draw: () => ctx.drawImage(labImg, 5 * TILE, 6 * TILE, 8 * TILE, 5 * TILE),
+        });
+      }
+      if (houseImg) {
+        // Pewter Museum / Town House & Pewter Pokémon Center
+        depthItems.push({
+          sortY: (4 + 4) * TILE - 4,
+          draw: () => ctx.drawImage(houseImg, 15 * TILE, 4 * TILE, 5 * TILE, 4 * TILE),
+        });
+        depthItems.push({
+          sortY: (12 + 4) * TILE - 4,
+          draw: () => ctx.drawImage(houseImg, 16 * TILE, 12 * TILE, 5 * TILE, 4 * TILE),
         });
       }
     }
@@ -496,8 +552,8 @@ export class StoryScene {
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
     ctx.strokeStyle = '#60a5fa';
     ctx.lineWidth = 2;
-    ctx.fillRect(14, 12, 186, 30);
-    ctx.strokeRect(14, 12, 186, 30);
+    ctx.fillRect(14, 12, 206, 30);
+    ctx.strokeRect(14, 12, 206, 30);
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.textAlign = 'left';
@@ -535,36 +591,110 @@ export class StoryScene {
     }
   }
 
+  private drawUnifiedWaterLayer(ctx: CanvasRenderingContext2D, map: StoryMapDef): void {
+    const waterImg = getStorySprite('tile_water');
+    if (!waterImg) return;
+
+    // Collect all water cells into ONE unified clipping region so lakes look like a single body of water!
+    const waterCells: Array<{ col: number; row: number }> = [];
+    for (let row = 0; row < map.height; row++) {
+      for (let col = 0; col < map.width; col++) {
+        if (map.tiles[row][col] === 'water') {
+          waterCells.push({ col, row });
+        }
+      }
+    }
+    if (waterCells.length === 0) return;
+
+    const worldW = map.width * TILE;
+    const worldH = map.height * TILE;
+
+    ctx.save();
+    ctx.beginPath();
+    for (const c of waterCells) {
+      ctx.rect(c.col * TILE, c.row * TILE, TILE, TILE);
+    }
+    ctx.clip();
+
+    // 1. Single continuous world-space repeating water texture (zero per-tile seams!)
+    const pattern = ctx.createPattern(waterImg, 'repeat');
+    const scrollX = (this.worldTime * 11) % TILE;
+    const scrollY = (this.worldTime * 4 + Math.sin(this.worldTime * 1.2) * 2.2) % TILE;
+    if (pattern) {
+      ctx.save();
+      ctx.translate(scrollX, scrollY);
+      ctx.fillStyle = pattern;
+      ctx.fillRect(-scrollX, -scrollY, worldW + TILE, worldH + TILE);
+      ctx.restore();
+    }
+
+    // 2. Gentle continuous sunlit water ripples flowing smoothly across the whole lake
+    const rippleShift = (this.worldTime * 18) % 64;
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.24)';
+    ctx.lineWidth = 2;
+    for (let ry = -32; ry < worldH + 32; ry += 22) {
+      const waveOff = Math.sin(this.worldTime * 1.8 + ry * 0.08) * 6;
+      ctx.beginPath();
+      for (let rx = -64; rx < worldW + 64; rx += 24) {
+        const px = rx + rippleShift;
+        const py = ry + Math.sin((rx + this.worldTime * 24) * 0.06) * 2.5 + waveOff;
+        if (rx === -64) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // 3. Organic shoreline banks & soft foam ONLY on outer edges bordering land (never between water tiles!)
+    const isWater = (c: number, r: number) => map.tiles[r]?.[c] === 'water';
+    const foamPulse = 0.25 + 0.12 * Math.sin(this.worldTime * 2.8);
+
+    for (const { col, row } of waterCells) {
+      const x = col * TILE;
+      const y = row * TILE;
+      const northLand = !isWater(col, row - 1);
+      const southLand = !isWater(col, row + 1);
+      const westLand = !isWater(col - 1, row);
+      const eastLand = !isWater(col + 1, row);
+
+      if (northLand) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+        ctx.fillRect(x, y, TILE, 5);
+        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse})`;
+        ctx.fillRect(x, y + 5, TILE, 2);
+      }
+      if (southLand) {
+        ctx.fillStyle = 'rgba(20, 83, 45, 0.35)';
+        ctx.fillRect(x, y + TILE - 4, TILE, 4);
+        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse * 0.8})`;
+        ctx.fillRect(x, y + TILE - 6, TILE, 2);
+      }
+      if (westLand) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+        ctx.fillRect(x, y, 4, TILE);
+        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse * 0.75})`;
+        ctx.fillRect(x + 4, y, 2, TILE);
+      }
+      if (eastLand) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+        ctx.fillRect(x + TILE - 4, y, 4, TILE);
+        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse * 0.75})`;
+        ctx.fillRect(x + TILE - 6, y, 2, TILE);
+      }
+    }
+
+    ctx.restore();
+  }
+
   private drawGroundLayer(
     ctx: CanvasRenderingContext2D,
     map: StoryMapDef,
     tile: TileKind,
     x: number,
     y: number,
-    col: number,
-    row: number,
   ): void {
     if (map.isOutdoor) {
       if (tile === 'water') {
-        const waterImg = getStorySprite('tile_water');
-        if (!waterImg) return;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x, y, TILE, TILE);
-        ctx.clip();
-        const scrollX = (this.worldTime * 14) % TILE;
-        const scrollY = (this.worldTime * 5 + Math.sin(this.worldTime * 1.4) * 2.5) % TILE;
-        const ox = ((scrollX % TILE) + TILE) % TILE;
-        const oy = ((scrollY % TILE) + TILE) % TILE;
-        for (let dx = -1; dx <= 0; dx++) {
-          for (let dy = -1; dy <= 0; dy++) {
-            ctx.drawImage(waterImg, x + ox + dx * TILE, y + oy + dy * TILE, TILE, TILE);
-          }
-        }
-        const waveSheen = 0.06 + 0.07 * Math.sin(this.worldTime * 2.6 - col * 0.65 - row * 0.45);
-        ctx.fillStyle = `rgba(224, 242, 254, ${waveSheen})`;
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.restore();
+        // Rendered as one continuous unified lake in drawUnifiedWaterLayer()!
         return;
       }
 
@@ -586,7 +716,9 @@ export class StoryScene {
       return;
     }
 
-    const floorId = map.id === 'oaks_lab' ? 'tile_floor_lab' : 'tile_floor_wood';
+    const isStoneFloor =
+      map.id === 'oaks_lab' || map.id === 'pewter_pokecenter' || map.id === 'pewter_gym';
+    const floorId = isStoneFloor ? 'tile_floor_lab' : 'tile_floor_wood';
     const floorImg = getStorySprite(floorId);
     if (floorImg) ctx.drawImage(floorImg, x, y, TILE, TILE);
   }
@@ -642,11 +774,14 @@ export class StoryScene {
       case 'prof_oak':
         return 'npc_oak';
       case 'rival_blue':
+      case 'gym_brock':
         return 'npc_blue';
       case 'mom':
+      case 'nurse_joy':
         return 'npc_mom';
       case 'daisy':
       case 'pallet_girl':
+      case 'pewter_girl':
         return 'npc_daisy';
       default:
         return 'npc_aide';
