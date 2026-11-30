@@ -57,7 +57,7 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     id: 'venusaur', dexNumber: 3, name: 'Venusaur', types: ['grass', 'poison'],
     heightM: 2.0, weightKg: 100.0, widthRatio: 1.24, maxHp: 225, maxMp: 130, mpRegen: 10,
     attack: 82, defense: 82, moveSpeed: 158,
-    moves: ['vine_whip', 'razor_leaf', 'earthquake', 'solar_beam'],
+    moves: ['vine_whip', 'razor_leaf', 'petal_dance', 'solar_beam'],
     palette: { body: '#14b8a6', accent: '#f43f5e', belly: '#99f6e4', eye: '#dc2626', outline: '#134e4a', shape: 'quadruped' },
   }),
   // #004 Charmander (0.6m, 8.5kg)
@@ -65,7 +65,7 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     id: 'charmander', dexNumber: 4, name: 'Charmander', types: ['fire'],
     heightM: 0.6, weightKg: 8.5, widthRatio: 1.0, maxHp: 145, maxMp: 100, mpRegen: 8.5,
     attack: 58, defense: 44, moveSpeed: 184,
-    moves: ['tackle', 'ember', 'fire_spin', 'flamethrower'],
+    moves: ['scratch', 'ember', 'fire_spin', 'flamethrower'],
     palette: { body: '#f97316', accent: '#ef4444', belly: '#fde68a', eye: '#0f172a', outline: '#7c2d12', shape: 'biped' },
   }),
   // #005 Charmeleon (1.1m, 19.0kg)
@@ -73,7 +73,7 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     id: 'charmeleon', dexNumber: 5, name: 'Charmeleon', types: ['fire'],
     heightM: 1.1, weightKg: 19.0, widthRatio: 1.02, maxHp: 178, maxMp: 112, mpRegen: 9,
     attack: 72, defense: 58, moveSpeed: 192,
-    moves: ['scratch', 'ember', 'fire_spin', 'flamethrower'],
+    moves: ['slash', 'ember', 'fire_spin', 'flamethrower'],
     palette: { body: '#dc2626', accent: '#f97316', belly: '#fde68a', eye: '#0f172a', outline: '#7f1d1d', shape: 'biped' },
   }),
   // #006 Charizard (1.7m, 90.5kg)
@@ -81,7 +81,7 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     id: 'charizard', dexNumber: 6, name: 'Charizard', types: ['fire', 'flying'],
     heightM: 1.7, weightKg: 90.5, widthRatio: 1.24, maxHp: 215, maxMp: 130, mpRegen: 10,
     attack: 88, defense: 74, moveSpeed: 204,
-    moves: ['wing_attack', 'ember', 'fire_spin', 'flamethrower'],
+    moves: ['wing_attack', 'flamethrower', 'fire_blast', 'sky_attack'],
     palette: { body: '#ea580c', accent: '#0d9488', belly: '#fde68a', eye: '#0f172a', outline: '#7c2d12', shape: 'biped' },
   }),
   // #007 Squirtle (0.5m, 9.0kg)
@@ -89,7 +89,7 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     id: 'squirtle', dexNumber: 7, name: 'Squirtle', types: ['water'],
     heightM: 0.5, weightKg: 9.0, widthRatio: 1.0, maxHp: 155, maxMp: 100, mpRegen: 8.5,
     attack: 52, defense: 62, moveSpeed: 170,
-    moves: ['tackle', 'water_gun', 'water_pulse', 'bubble_beam'],
+    moves: ['tackle', 'bubble', 'water_gun', 'bubble_beam'],
     palette: { body: '#60a5fa', accent: '#92400e', belly: '#fef3c7', eye: '#0f172a', outline: '#1e3a8a', shape: 'biped' },
   }),
   // #008 Wartortle (1.0m, 22.5kg)
@@ -97,7 +97,7 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     id: 'wartortle', dexNumber: 8, name: 'Wartortle', types: ['water'],
     heightM: 1.0, weightKg: 22.5, widthRatio: 1.04, maxHp: 185, maxMp: 112, mpRegen: 9,
     attack: 65, defense: 78, moveSpeed: 175,
-    moves: ['tackle', 'water_gun', 'water_pulse', 'bubble_beam'],
+    moves: ['bite', 'water_gun', 'water_pulse', 'bubble_beam'],
     palette: { body: '#3b82f6', accent: '#92400e', belly: '#fef3c7', eye: '#0f172a', outline: '#1e3a8a', shape: 'biped' },
   }),
   // #009 Blastoise (1.6m, 85.5kg)
@@ -105,7 +105,7 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     id: 'blastoise', dexNumber: 9, name: 'Blastoise', types: ['water'],
     heightM: 1.6, weightKg: 85.5, widthRatio: 1.18, maxHp: 225, maxMp: 128, mpRegen: 9.5,
     attack: 82, defense: 96, moveSpeed: 164,
-    moves: ['tackle', 'water_gun', 'water_pulse', 'bubble_beam'],
+    moves: ['skull_bash', 'bubble_beam', 'surf', 'hydro_pump'],
     palette: { body: '#2563eb', accent: '#78350f', belly: '#fef3c7', eye: '#0f172a', outline: '#172554', shape: 'biped' },
   }),
   // #010 Caterpie (0.3m, 2.9kg)

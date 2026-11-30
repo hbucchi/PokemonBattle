@@ -1,4 +1,5 @@
 import { ActiveAttack } from '../battle/entities';
+import { MoveSizeTier } from '../data/moves';
 
 const VFX_FRAME = 64;
 const vfxCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
@@ -25,125 +26,302 @@ export function preloadVfxSprites(): void {
   getVfxSheet('vfx_grass');
 }
 
+function tierScale(tier: MoveSizeTier): number {
+  switch (tier) {
+    case 'small':
+      return 0.78;
+    case 'medium':
+      return 1.0;
+    case 'large':
+      return 1.32;
+    case 'huge':
+      return 1.72;
+  }
+}
+
 export function drawAttackEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void {
   ctx.save();
-  const alpha = Math.max(0.28, 1 - (a.elapsed / a.duration) * 0.65);
+  const alpha = Math.max(0.28, 1 - (a.elapsed / a.duration) * 0.62);
+  const scale = tierScale(a.move.sizeTier);
+
+  if (a.move.archetype === 'cone') {
+    drawConeEffect(ctx, a, alpha, scale);
+    ctx.restore();
+    return;
+  }
 
   if (a.move.archetype === 'beam') {
-    drawBeamEffect(ctx, a, alpha);
+    drawBeamEffect(ctx, a, alpha, scale);
     ctx.restore();
     return;
   }
 
   if (a.move.archetype === 'projectile') {
-    const vfxId =
-      a.move.type === 'fire'
-        ? 'vfx_fire'
-        : a.move.type === 'water'
-          ? 'vfx_water'
-          : a.move.type === 'grass'
-            ? 'vfx_grass'
-            : null;
-    const sheet = vfxId ? getVfxSheet(vfxId) : null;
-
-    if (sheet) {
-      const frame = Math.floor(a.elapsed * 16) % 3;
-      const angle = Math.atan2(a.dirY, a.dirX);
-      const size = a.move.radius * 3.1;
-      ctx.translate(a.x, a.y);
-      ctx.rotate(a.move.type === 'grass' ? a.elapsed * 14 : angle);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -size / 2, -size / 2, size, size);
-    } else if (a.move.type === 'electric') {
-      // Crisp electric spark projectile
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      const angle = Math.atan2(a.dirY, a.dirX);
-      for (let s = -1; s <= 1; s++) {
-        const ox = Math.cos(angle) * s * 10 + (Math.random() - 0.5) * 6;
-        const oy = Math.sin(angle) * s * 10 + (Math.random() - 0.5) * 6;
-        if (s === -1) ctx.moveTo(a.x + ox, a.y + oy);
-        else ctx.lineTo(a.x + ox, a.y + oy);
-      }
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(a.x, a.y, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = a.move.color;
-      ctx.beginPath();
-      ctx.arc(a.x, a.y, a.move.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = a.move.coreColor;
-      ctx.beginPath();
-      ctx.arc(a.x, a.y, a.move.radius * 0.55, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (a.move.archetype === 'melee') {
-    const angle = Math.atan2(a.dirY, a.dirX);
-    ctx.strokeStyle = a.move.color;
-    ctx.lineWidth = 7;
-    ctx.lineCap = 'round';
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    ctx.arc(a.x, a.y, a.move.radius * 0.9, angle - 0.9, angle + 0.9);
-    ctx.stroke();
-  } else if (a.move.archetype === 'aoe') {
-    const progress = Math.min(1, a.elapsed / (a.duration * 0.75));
-    const rad = a.move.radius * progress;
-    ctx.globalAlpha = alpha * 0.85;
-    ctx.strokeStyle = a.move.color;
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = a.move.coreColor;
-    ctx.globalAlpha = alpha * 0.2;
-    ctx.beginPath();
-    ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Ring of elemental sprites on fire/water/grass AoE
-    const vfxId =
-      a.move.type === 'fire'
-        ? 'vfx_fire'
-        : a.move.type === 'water'
-          ? 'vfx_water'
-          : a.move.type === 'grass'
-            ? 'vfx_grass'
-            : null;
-    const sheet = vfxId ? getVfxSheet(vfxId) : null;
-    if (sheet) {
-      ctx.globalAlpha = alpha;
-      const count = 6;
-      const frame = Math.floor(a.elapsed * 15) % 3;
-      for (let i = 0; i < count; i++) {
-        const ang = (Math.PI * 2 * i) / count + a.elapsed * 5;
-        const sx = a.x + Math.cos(ang) * rad;
-        const sy = a.y + Math.sin(ang) * rad;
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(ang);
-        ctx.drawImage(sheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -16, -16, 32, 32);
-        ctx.restore();
-      }
-    }
-  } else if (a.move.archetype === 'dash') {
-    ctx.globalAlpha = alpha * 0.65;
-    ctx.strokeStyle = a.move.color;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(a.x, a.y, a.move.radius, 0, Math.PI * 2);
-    ctx.stroke();
+    drawBlastEffect(ctx, a, alpha, scale);
+    ctx.restore();
+    return;
   }
 
+  if (a.move.archetype === 'aoe') {
+    drawAoeEffect(ctx, a, alpha, scale);
+    ctx.restore();
+    return;
+  }
+
+  // Physical (Touch): melee / dash — differentiated by vfxStyle (claw, fang, fist, etc.)
+  drawPhysicalEffect(ctx, a, alpha, scale);
   ctx.restore();
 }
 
-function drawBeamEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number): void {
+function drawPhysicalEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number, scale: number): void {
+  const angle = Math.atan2(a.dirY, a.dirX);
+  ctx.globalAlpha = alpha;
+  ctx.translate(a.x, a.y);
+  ctx.rotate(angle);
+
+  if (a.move.vfxStyle === 'claw') {
+    // 3 sharp parallel claw slash marks
+    ctx.lineCap = 'round';
+    for (const offset of [-10, 0, 10]) {
+      ctx.strokeStyle = a.move.color;
+      ctx.lineWidth = 4 * scale;
+      ctx.beginPath();
+      ctx.arc(0, offset * scale * 0.65, a.move.radius * 0.85, -0.75, 0.75);
+      ctx.stroke();
+      ctx.strokeStyle = a.move.coreColor;
+      ctx.lineWidth = 1.6 * scale;
+      ctx.beginPath();
+      ctx.arc(0, offset * scale * 0.65, a.move.radius * 0.85, -0.55, 0.55);
+      ctx.stroke();
+    }
+  } else if (a.move.vfxStyle === 'fang') {
+    // Snapping upper & lower pixel fangs
+    const biteGap = Math.max(2, (1 - a.elapsed / a.duration) * 14 * scale);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = a.move.color;
+    ctx.lineWidth = 2;
+    for (const dir of [-1, 1]) {
+      for (const fx of [-10, 0, 10]) {
+        ctx.beginPath();
+        ctx.moveTo(fx * scale - 4, dir * (biteGap + 10));
+        ctx.lineTo(fx * scale, dir * biteGap);
+        ctx.lineTo(fx * scale + 4, dir * (biteGap + 10));
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  } else if (a.move.vfxStyle === 'fist') {
+    // Elemental fist / kick shock-ring burst
+    const rad = a.move.radius * (0.65 + (a.elapsed / a.duration) * 0.55);
+    ctx.strokeStyle = a.move.color;
+    ctx.lineWidth = 5 * scale;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = a.move.coreColor;
+    ctx.globalAlpha = alpha * 0.35;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Heavy crescent dash/impact arc
+    ctx.strokeStyle = a.move.color;
+    ctx.lineWidth = 6 * scale;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, a.move.radius * 0.9, -0.95, 0.95);
+    ctx.stroke();
+  }
+}
+
+function drawBlastEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number, scale: number): void {
+  const angle = Math.atan2(a.dirY, a.dirX);
+  ctx.globalAlpha = alpha;
+
+  // HUGE Fire Blast: rotating 5-point fiery star (大) + flame sprites!
+  if (a.move.vfxStyle === 'fire_blast') {
+    const sheet = getVfxSheet('vfx_fire');
+    const r = a.move.radius * 1.45;
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.rotate(a.elapsed * 9);
+    // Glowing fiery core star
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const ang = (Math.PI * 2 * i) / 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3.5;
+    for (let i = 0; i < 5; i++) {
+      const ang = (Math.PI * 2 * i) / 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(ang) * r * 0.85, Math.sin(ang) * r * 0.85);
+      ctx.stroke();
+    }
+    if (sheet) {
+      const frame = Math.floor(a.elapsed * 18) % 3;
+      const sz = r * 2.1;
+      ctx.drawImage(sheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -sz / 2, -sz / 2, sz, sz);
+    }
+    ctx.restore();
+    return;
+  }
+
+  const vfxId =
+    a.move.type === 'fire'
+      ? 'vfx_fire'
+      : a.move.type === 'water' || a.move.type === 'ice'
+        ? 'vfx_water'
+        : a.move.type === 'grass'
+          ? 'vfx_grass'
+          : null;
+  const sheet = vfxId ? getVfxSheet(vfxId) : null;
+
+  if (sheet) {
+    const frame = Math.floor(a.elapsed * 16) % 3;
+    const size = a.move.radius * 2.8 * (0.85 + scale * 0.25);
+    ctx.translate(a.x, a.y);
+    ctx.rotate(a.move.type === 'grass' ? a.elapsed * 14 : angle);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -size / 2, -size / 2, size, size);
+    return;
+  }
+
+  if (a.move.type === 'electric') {
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 3 * scale;
+    ctx.beginPath();
+    for (let s = -1; s <= 1; s++) {
+      const ox = Math.cos(angle) * s * 11 * scale + (Math.random() - 0.5) * 7;
+      const oy = Math.sin(angle) * s * 11 * scale + (Math.random() - 0.5) * 7;
+      if (s === -1) ctx.moveTo(a.x + ox, a.y + oy);
+      else ctx.lineTo(a.x + ox, a.y + oy);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, 4.5 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  if (a.move.vfxStyle === 'ghost' || a.move.vfxStyle === 'psychic') {
+    // Swirling shadow/psychic orb with concentric aura ring
+    ctx.strokeStyle = a.move.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, a.move.radius * (1.2 + Math.sin(a.elapsed * 24) * 0.15), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = a.move.color;
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, a.move.radius * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = a.move.coreColor;
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, a.move.radius * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  // Rock / Poison / Normal blast
+  ctx.fillStyle = a.move.color;
+  ctx.beginPath();
+  ctx.arc(a.x, a.y, a.move.radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = a.move.coreColor;
+  ctx.beginPath();
+  ctx.arc(a.x, a.y, a.move.radius * 0.52, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/**
+ * Front Cone Area Attack (e.g., Flamethrower cone of fire, Gust wind fan, Acid spray, Bubble cone)
+ */
+function drawConeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number, scale: number): void {
+  const angle = Math.atan2(a.dirY, a.dirX);
+  const halfAngle = a.move.coneAngle ?? 0.45;
+  const grow = Math.min(1, a.elapsed / 0.12);
+  const len = a.move.range * grow;
+
+  // Translucent elemental cone wedge
+  ctx.save();
+  ctx.globalAlpha = alpha * 0.28;
+  ctx.fillStyle = a.move.color;
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.arc(a.x, a.y, len, angle - halfAngle, angle + halfAngle);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.globalAlpha = alpha * 0.55;
+  ctx.strokeStyle = a.move.coreColor;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(a.x, a.y, len, angle - halfAngle, angle + halfAngle);
+  ctx.stroke();
+  ctx.restore();
+
+  const vfxId =
+    a.move.type === 'fire'
+      ? 'vfx_fire'
+      : a.move.type === 'water' || a.move.type === 'ice'
+        ? 'vfx_water'
+        : a.move.type === 'grass'
+          ? 'vfx_grass'
+          : null;
+  const sheet = vfxId ? getVfxSheet(vfxId) : null;
+
+  if (sheet) {
+    // Fan multiple rows of animated elemental sprites outward across the cone!
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = alpha;
+    const rows = a.move.sizeTier === 'huge' ? 5 : a.move.sizeTier === 'large' ? 4 : 3;
+    const scroll = (a.elapsed * 220) % 34;
+
+    for (let r = 0; r < rows; r++) {
+      const dist = Math.min(len, 22 + r * (len / rows) + scroll * 0.45);
+      const t = dist / Math.max(1, len);
+      const fanCount = 1 + r;
+      for (let j = 0; j < fanCount; j++) {
+        const frac = fanCount === 1 ? 0 : (j / (fanCount - 1)) * 2 - 1;
+        const rayAngle = angle + frac * halfAngle * 0.82;
+        const px = a.x + Math.cos(rayAngle) * dist;
+        const py = a.y + Math.sin(rayAngle) * dist;
+        const frame = (Math.floor(a.elapsed * 18) + r + j) % 3;
+        const sz = (24 + t * 22) * (0.75 + scale * 0.25);
+
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(rayAngle);
+        ctx.drawImage(sheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -sz / 2, -sz / 2, sz, sz);
+        ctx.restore();
+      }
+    }
+    return;
+  }
+
+  // Wind / Acid / Normal cone arcs sweeping outward
+  ctx.globalAlpha = alpha * 0.9;
+  for (let i = 1; i <= 4; i++) {
+    const dist = ((a.elapsed * 320 + i * (len / 4)) % Math.max(20, len));
+    ctx.strokeStyle = i % 2 === 0 ? a.move.coreColor : a.move.color;
+    ctx.lineWidth = (3 + i) * scale * 0.7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, dist, angle - halfAngle * 0.9, angle + halfAngle * 0.9);
+    ctx.stroke();
+  }
+}
+
+function drawBeamEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number, scale: number): void {
   const angle = Math.atan2(a.dirY, a.dirX);
   const grow = Math.min(1, a.elapsed / 0.1);
   const len = a.move.range * grow;
@@ -164,50 +342,86 @@ function drawBeamEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: n
       for (let i = 1; i < segments; i++) {
         const t = i / segments;
         const offset = (Math.random() - 0.5) * jitter * 2;
-        const px = a.x + a.dirX * (len * t) + perpX * offset;
-        const py = a.y + a.dirY * (len * t) + perpY * offset;
-        ctx.lineTo(px, py);
+        ctx.lineTo(a.x + a.dirX * (len * t) + perpX * offset, a.y + a.dirY * (len * t) + perpY * offset);
       }
       ctx.lineTo(endX, endY);
       ctx.stroke();
     };
 
     ctx.globalAlpha = alpha * 0.45;
-    drawBolt('#facc15', 10, 12, 12);
+    drawBolt('#facc15', 9 * scale, 11, 12);
     ctx.globalAlpha = alpha;
-    drawBolt('#fde047', 4.5, 11, 14);
+    drawBolt('#fde047', 4 * scale, 10, 14);
     drawBolt('#ffffff', 2, 7, 14);
-    // Secondary thin crackling arc
     ctx.globalAlpha = alpha * 0.75;
     drawBolt('#fef08a', 1.8, 16, 10);
     return;
   }
 
-  // FIRE / WATER / GRASS: Overlapping animated elemental sprite stream!
+  // HUGE HYPER BEAM / PSYCHIC BEAM: Pulsing mega-beam with expanding rings along shaft
+  if (a.move.vfxStyle === 'hyper' || a.move.vfxStyle === 'psychic') {
+    const pulse = 1 + Math.sin(a.elapsed * 42) * 0.16;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = alpha * 0.42;
+    ctx.strokeStyle = a.move.color;
+    ctx.lineWidth = a.move.radius * 1.65 * pulse;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = a.move.coreColor;
+    ctx.lineWidth = a.move.radius * 0.72 * pulse;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    // Traveling shock rings perpendicular to beam
+    const ringCount = a.move.sizeTier === 'huge' ? 6 : 4;
+    const scroll = (a.elapsed * 260) % (len / ringCount || 40);
+    for (let i = 0; i < ringCount; i++) {
+      const d = Math.min(len, i * (len / ringCount) + scroll);
+      const rx = a.x + a.dirX * d;
+      const ry = a.y + a.dirY * d;
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(angle);
+      ctx.strokeStyle = a.move.coreColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 5, a.move.radius * 0.95 * pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    return;
+  }
+
+  // FIRE / WATER / ICE / GRASS: Overlapping animated elemental sprite stream scaled by sizeTier!
   const vfxId =
     a.move.type === 'fire'
       ? 'vfx_fire'
-      : a.move.type === 'water'
+      : a.move.type === 'water' || a.move.type === 'ice'
         ? 'vfx_water'
         : a.move.type === 'grass'
           ? 'vfx_grass'
           : null;
   const sheet = vfxId ? getVfxSheet(vfxId) : null;
 
-  // Subtle glowing under-stream to tie segments together
   ctx.save();
   ctx.lineCap = 'round';
   ctx.globalAlpha = alpha * 0.35;
   ctx.strokeStyle = a.move.color;
-  ctx.lineWidth = a.move.type === 'grass' ? 16 : 20;
+  ctx.lineWidth = a.move.radius * 1.15;
   ctx.beginPath();
   ctx.moveTo(a.x, a.y);
   ctx.lineTo(endX, endY);
   ctx.stroke();
 
-  ctx.globalAlpha = alpha * 0.65;
+  ctx.globalAlpha = alpha * 0.7;
   ctx.strokeStyle = a.move.coreColor;
-  ctx.lineWidth = a.move.type === 'grass' ? 6 : 7;
+  ctx.lineWidth = a.move.radius * 0.42;
   ctx.beginPath();
   ctx.moveTo(a.x, a.y);
   ctx.lineTo(endX, endY);
@@ -215,7 +429,7 @@ function drawBeamEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: n
   ctx.restore();
 
   if (sheet) {
-    const step = a.move.type === 'grass' ? 28 : 24;
+    const step = a.move.type === 'grass' ? 26 : 22;
     const count = Math.max(2, Math.floor(len / step));
     const scroll = (a.elapsed * 260) % step;
     const perpX = -a.dirY;
@@ -227,22 +441,105 @@ function drawBeamEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: n
     for (let i = 0; i <= count; i++) {
       const dist = Math.min(len, i * step + scroll);
       const t = dist / Math.max(1, len);
-      const wave =
-        a.move.type === 'fire'
-          ? Math.sin(a.elapsed * 28 + i * 1.4) * 4.5
-          : a.move.type === 'water'
-            ? Math.sin(a.elapsed * 24 + i * 1.8) * 3.5
-            : 0;
-
+      const wave = Math.sin(a.elapsed * 26 + i * 1.5) * 4;
       const px = a.x + a.dirX * dist + perpX * wave;
       const py = a.y + a.dirY * dist + perpY * wave;
       const frame = (Math.floor(a.elapsed * 18) + i) % 3;
-      const size = (28 + t * 18) * (a.move.type === 'grass' ? 0.92 : 1.05);
+      const size = (26 + t * 18) * (0.78 + scale * 0.32);
 
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(a.move.type === 'grass' ? angle + a.elapsed * 12 + i : angle);
       ctx.drawImage(sheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -size / 2, -size / 2, size, size);
+      ctx.restore();
+    }
+  }
+}
+
+function drawAoeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number, scale: number): void {
+  const progress = Math.min(1, a.elapsed / (a.duration * 0.72));
+  const rad = a.move.radius * progress;
+
+  // HUGE THUNDER: Sky-to-ground vertical lightning strike + expanding electric ring!
+  if (a.move.vfxStyle === 'thunder_sky') {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.moveTo(a.x + (Math.random() - 0.5) * 16, a.y - 240);
+    ctx.lineTo(a.x + (Math.random() - 0.5) * 20, a.y - 120);
+    ctx.lineTo(a.x, a.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - 240);
+    ctx.lineTo(a.x + (Math.random() - 0.5) * 12, a.y - 120);
+    ctx.lineTo(a.x, a.y);
+    ctx.stroke();
+  }
+
+  // HUGE EXPLOSION / SELF-DESTRUCT: Blinding white-orange dome!
+  if (a.move.vfxStyle === 'explosion') {
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, rad * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Standard / Grand expanding shockwave ring(s)
+  ctx.globalAlpha = alpha * 0.88;
+  ctx.strokeStyle = a.move.color;
+  ctx.lineWidth = 6 * scale;
+  ctx.beginPath();
+  ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
+  ctx.stroke();
+
+  if (a.move.sizeTier === 'huge' || a.move.sizeTier === 'large') {
+    ctx.globalAlpha = alpha * 0.6;
+    ctx.strokeStyle = a.move.coreColor;
+    ctx.lineWidth = 3 * scale;
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, rad * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = a.move.coreColor;
+  ctx.globalAlpha = alpha * 0.2;
+  ctx.beginPath();
+  ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ring of elemental pixel-art sprites around AoE perimeter
+  const vfxId =
+    a.move.type === 'fire'
+      ? 'vfx_fire'
+      : a.move.type === 'water' || a.move.type === 'ice'
+        ? 'vfx_water'
+        : a.move.type === 'grass'
+          ? 'vfx_grass'
+          : null;
+  const sheet = vfxId ? getVfxSheet(vfxId) : null;
+  if (sheet) {
+    ctx.globalAlpha = alpha;
+    const count = a.move.sizeTier === 'huge' ? 10 : a.move.sizeTier === 'large' ? 8 : 6;
+    const frame = Math.floor(a.elapsed * 16) % 3;
+    const sz = Math.round(28 * scale);
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + a.elapsed * 5;
+      const sx = a.x + Math.cos(ang) * rad;
+      const sy = a.y + Math.sin(ang) * rad;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(ang);
+      ctx.drawImage(sheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -sz / 2, -sz / 2, sz, sz);
       ctx.restore();
     }
   }

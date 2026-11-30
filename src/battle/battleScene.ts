@@ -716,18 +716,19 @@ export class BattleScene {
       } else if (a.move.archetype === 'dash' || a.move.archetype === 'aoe') {
         a.x = owner.x;
         a.y = owner.y;
-      } else if (a.move.archetype === 'beam') {
+      } else if (a.move.archetype === 'beam' || a.move.archetype === 'cone') {
         a.x = owner.x + a.dirX * (owner.member.species.radius + 6);
         a.y = owner.y + a.dirY * (owner.member.species.radius + 6);
-        // Ambient elemental sparks along the beam
-        if (Math.random() < 0.7) {
-          const t = Math.random() * a.move.range;
+        if (Math.random() < 0.72) {
+          const dist = Math.random() * a.move.range;
+          const spread = a.move.archetype === 'cone' ? (Math.random() - 0.5) * 2 * (a.move.coneAngle ?? 0.45) : 0;
+          const ang = Math.atan2(a.dirY, a.dirX) + spread;
           this.particles.push({
-            x: a.x + a.dirX * t + (Math.random() - 0.5) * 14,
-            y: a.y + a.dirY * t + (Math.random() - 0.5) * 14,
+            x: a.x + Math.cos(ang) * dist + (Math.random() - 0.5) * 10,
+            y: a.y + Math.sin(ang) * dist + (Math.random() - 0.5) * 10,
             vx: (Math.random() - 0.5) * 40,
             vy: -20 - Math.random() * 40,
-            radius: 2.2,
+            radius: a.move.sizeTier === 'huge' ? 3.5 : 2.2,
             color: a.move.coreColor,
             life: 0.22,
             maxLife: 0.22,
@@ -735,7 +736,7 @@ export class BattleScene {
         }
       }
 
-      // Jumping high dodges ground attacks, projectiles, and beams!
+      // Jumping high dodges ground attacks, projectiles, cones, and beams!
       const dodgedByJump = target.z > 16;
       if (!a.hasHit && !dodgedByJump && target.invulnTimer <= 0 && this.checkAttackHit(a, target)) {
         a.hasHit = true;
@@ -762,6 +763,19 @@ export class BattleScene {
 
   private checkAttackHit(a: ActiveAttack, target: Fighter): boolean {
     const tr = target.member.species.radius;
+
+    if (a.move.archetype === 'cone') {
+      const dx = target.x - a.x;
+      const dy = target.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      const grow = Math.min(1, a.elapsed / 0.12);
+      if (dist > a.move.range * grow + tr) return false;
+      if (dist <= tr + 8) return true;
+      const dot = (dx / dist) * a.dirX + (dy / dist) * a.dirY;
+      const angleDiff = Math.acos(Math.max(-1, Math.min(1, dot)));
+      const halfAngle = (a.move.coneAngle ?? 0.45) + Math.atan2(tr, dist);
+      return angleDiff <= halfAngle;
+    }
 
     if (a.move.archetype === 'beam') {
       const x1 = a.x;
@@ -806,22 +820,33 @@ export class BattleScene {
     target.x += kx;
     target.y += ky;
 
-    this.spawnBurst(target.x, target.y, a.move.color, typeMult >= 2 ? 16 : 9);
-    this.audio.play(typeMult >= 2 ? 'hit_super' : 'hit_normal', 0.25);
+    const burstCount =
+      a.move.sizeTier === 'huge' ? 28 : a.move.sizeTier === 'large' ? 18 : a.move.sizeTier === 'medium' ? 12 : 8;
+    this.spawnBurst(target.x, target.y, a.move.color, typeMult >= 2 ? burstCount + 6 : burstCount);
+    this.audio.play(typeMult >= 2 || a.move.sizeTier === 'huge' ? 'hit_super' : 'hit_normal', 0.26);
 
     if (typeMult === 0) {
       this.spawnText(target.x, target.y - 24, 'NO EFFECT', '#94a3b8', 0.95);
     } else {
       const dmgColor = typeMult >= 2 ? '#fde047' : typeMult < 1 ? '#94a3b8' : '#ffffff';
-      this.spawnText(target.x, target.y - 24, `-${damage}`, dmgColor, typeMult >= 2 ? 1.25 : 1.0);
-      if (typeMult >= 2) {
-        this.spawnText(target.x, target.y - 42, 'SUPER EFFECTIVE!', '#fbbf24', 0.85);
+      const dmgScale = a.move.sizeTier === 'huge' ? 1.35 : typeMult >= 2 ? 1.25 : 1.0;
+      this.spawnText(target.x, target.y - 24, `-${damage}`, dmgColor, dmgScale);
+      if (a.move.sizeTier === 'huge') {
+        this.hitstopTimer = 0.08;
+        this.triggerShake(0.28, 10);
+      } else if (typeMult >= 2) {
         this.hitstopTimer = 0.05;
         this.triggerShake(0.18, 6);
+      } else if (a.move.sizeTier === 'large') {
+        this.triggerShake(0.14, 5);
+      } else {
+        this.triggerShake(0.09, 2.5);
+      }
+
+      if (typeMult >= 2) {
+        this.spawnText(target.x, target.y - 42, 'SUPER EFFECTIVE!', '#fbbf24', 0.85);
       } else if (typeMult < 1) {
         this.spawnText(target.x, target.y - 42, 'NOT VERY EFFECTIVE', '#cbd5e1', 0.78);
-      } else {
-        this.triggerShake(0.1, 3);
       }
     }
 
