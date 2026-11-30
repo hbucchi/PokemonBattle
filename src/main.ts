@@ -605,6 +605,7 @@ wildBtnFatality?.addEventListener('click', () => {
 
 scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
+storyScene.setHealPartyListener(() => scene.healPartyFull());
 storyScene.setWildEncounterListener((speciesId, level, isGymBattle) => {
   wildChoiceModal?.classList.add('hidden');
   activeMode = 'battle';

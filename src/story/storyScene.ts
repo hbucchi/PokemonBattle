@@ -47,6 +47,7 @@ const STORY_SPRITE_IDS = [
   'npc_mom',
   'npc_daisy',
   'npc_aide',
+  'npc_nurse',
 ] as const;
 
 const storySpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
@@ -110,6 +111,7 @@ export class StoryScene {
   private menuOpen = false;
   private onMenuToggle?: (open: boolean) => void;
   private onWildEncounter?: (speciesId: string, level: number, isGymBattle?: boolean) => void;
+  private onHealParty?: () => void;
 
   constructor(
     private readonly input: InputManager,
@@ -117,6 +119,10 @@ export class StoryScene {
   ) {
     for (const id of STORY_SPRITE_IDS) getStorySprite(id);
     this.syncMusic();
+  }
+
+  public setHealPartyListener(cb: () => void): void {
+    this.onHealParty = cb;
   }
 
   public syncMusic(): void {
@@ -309,7 +315,7 @@ export class StoryScene {
         this.triggerWildGrassEncounter();
         return;
       }
-      const npc = map.npcs.find((n) => n.x === target.tx && n.y === target.ty);
+      const npc = this.findInteractableNpc(map);
       if (npc) {
         npc.facing =
           this.facing === 'up'
@@ -326,6 +332,7 @@ export class StoryScene {
             y: 16,
             label: 'the PEWTER POKéMON CENTER',
           };
+          this.onHealParty?.();
           this.audio.play('catch_success', 0.25);
         } else if (npc.id === 'gym_brock') {
           this.pendingNpcBattle = { speciesId: 'onix', level: 14, isGymBattle: true };
@@ -412,6 +419,21 @@ export class StoryScene {
     if (this.facing === 'down') return { tx: cx, ty: cy + 1 };
     if (this.facing === 'left') return { tx: cx - 1, ty: cy };
     return { tx: cx + 1, ty: cy };
+  }
+
+  private findInteractableNpc(map: StoryMapDef) {
+    const target = this.getFacingTile();
+    const direct = map.npcs.find((n) => n.x === target.tx && n.y === target.ty);
+    if (direct) return direct;
+
+    // Allow talking to Nurse Joy & receptionists directly across a counter ('table') tile!
+    if (map.tiles[target.ty]?.[target.tx] === 'table') {
+      const dx = this.facing === 'left' ? -1 : this.facing === 'right' ? 1 : 0;
+      const dy = this.facing === 'up' ? -1 : this.facing === 'down' ? 1 : 0;
+      const across = map.npcs.find((n) => n.x === target.tx + dx && n.y === target.ty + dy);
+      if (across) return across;
+    }
+    return undefined;
   }
 
   private isBlockedAt(map: StoryMapDef, x: number, y: number): boolean {
@@ -585,10 +607,10 @@ export class StoryScene {
     ctx.fillText(map.title, 24, 31);
     ctx.restore();
 
-    // Context prompt if facing an NPC or interactable
+    // Context prompt if facing an NPC (including across a counter!) or interactable
     if (this.dialogLines.length === 0) {
       const fTile = this.getFacingTile();
-      const hasNpc = map.npcs.some((n) => n.x === fTile.tx && n.y === fTile.ty);
+      const hasNpc = Boolean(this.findInteractableNpc(map));
       const hasObj = map.interactables.some((it) => it.x === fTile.tx && it.y === fTile.ty);
       if (hasNpc || hasObj) {
         ctx.save();
@@ -802,8 +824,11 @@ export class StoryScene {
       case 'gym_brock':
         return 'npc_blue';
       case 'mom':
-      case 'nurse_joy':
         return 'npc_mom';
+      case 'nurse_joy':
+      case 'nurse_assistant':
+      case 'nursery_nurse':
+        return 'npc_nurse';
       case 'daisy':
       case 'pallet_girl':
       case 'pewter_girl':

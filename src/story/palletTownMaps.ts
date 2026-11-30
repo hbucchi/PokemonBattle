@@ -905,7 +905,7 @@ function buildPewterCity(): StoryMapDef {
       { x: 12, y: 21, toMap: 'route_2', toX: 13, toY: 1, facing: 'down' },
       { x: 13, y: 21, toMap: 'route_2', toX: 14, toY: 1, facing: 'down' },
       { x: 8, y: 10, toMap: 'pewter_gym', toX: 6, toY: 10, facing: 'up' },
-      { x: 18, y: 15, toMap: 'pewter_pokecenter', toX: 4, toY: 7, facing: 'up' },
+      { x: 18, y: 15, toMap: 'pewter_pokecenter', toX: 6, toY: 9, facing: 'up' },
       { x: 17, y: 7, toMap: 'route1_house', toX: 4, toY: 7, facing: 'up' },
     ],
     interactables: [
@@ -937,7 +937,7 @@ function buildPewterCity(): StoryMapDef {
         hairColor: '#1e293b',
         lines: [
           'Have you visited the POKéMON CENTER yet?',
-          'Talk to NURSE JOY inside to heal your team and set your respawn point!',
+          'Talk to NURSE JOY across the counter inside to heal your team and set your checkpoint!',
         ],
       },
     ],
@@ -945,20 +945,44 @@ function buildPewterCity(): StoryMapDef {
 }
 
 function buildPewterPokecenter(): StoryMapDef {
-  const w = 10;
-  const h = 9;
+  const w = 14;
+  const h = 11;
   const g = makeGrid(w, h, 'floor_lab');
   fillRect(g, 0, 0, w, 2, 'wall_in');
   fillRect(g, 0, 0, 1, h, 'wall_in');
   fillRect(g, w - 1, 0, 1, h, 'wall_in');
 
-  fillRect(g, 3, 3, 4, 1, 'table');
-  g[2][1] = 'pc';
-  g[2][8] = 'machine';
-  g[7][1] = 'plant';
-  g[7][8] = 'plant';
-  g[8][4] = 'rug_exit';
-  g[8][5] = 'rug_exit';
+  // Main Healing Bay & Medical Machines along north wall
+  g[2][1] = 'machine';
+  g[2][2] = 'machine';
+  g[2][4] = 'machine';
+  g[2][5] = 'pokeball_table'; // Glowing Poké Ball healing bay right beside Nurse Joy!
+  g[2][9] = 'machine';
+  g[2][11] = 'pc';
+  g[2][12] = 'bookshelf';
+
+  // Long Nurse Counter (players can talk to Nurse Joy & Assistant right across the counter!)
+  fillRect(g, 4, 3, 6, 1, 'table');
+
+  // West Wing: Pokémon Nursery & Care Bay
+  g[5][1] = 'bed';
+  g[6][1] = 'bed';
+  g[7][1] = 'bed';
+  g[5][3] = 'plant';
+  g[8][1] = 'plant';
+  g[8][2] = 'pokeball_table';
+
+  // East Wing: Trainer Lounge & Medical Diagnostics
+  g[5][11] = 'tv';
+  g[5][12] = 'plant';
+  g[7][11] = 'table';
+  g[7][12] = 'machine';
+  g[9][1] = 'plant';
+  g[9][12] = 'plant';
+
+  // Exit mats
+  g[10][6] = 'rug_exit';
+  g[10][7] = 'rug_exit';
 
   return {
     id: 'pewter_pokecenter',
@@ -968,25 +992,58 @@ function buildPewterPokecenter(): StoryMapDef {
     isOutdoor: false,
     tiles: g,
     warps: [
-      { x: 4, y: 8, toMap: 'pewter_city', toX: 18, toY: 16, facing: 'down' },
-      { x: 5, y: 8, toMap: 'pewter_city', toX: 18, toY: 16, facing: 'down' },
+      { x: 6, y: 10, toMap: 'pewter_city', toX: 18, toY: 16, facing: 'down' },
+      { x: 7, y: 10, toMap: 'pewter_city', toX: 18, toY: 16, facing: 'down' },
     ],
     interactables: [
-      { x: 1, y: 2, lines: ['RED booted up the POKéMON Storage PC!'] },
-      { x: 8, y: 2, lines: ['A humming POKéMON healing machine!'] },
+      { x: 1, y: 2, lines: ['Medical vitals scanner — running diagnostics on recovering POKéMON!'] },
+      { x: 2, y: 2, lines: ['Poké Ball regeneration chamber humming softly!'] },
+      { x: 11, y: 2, lines: ['RED booted up the POKéMON Storage PC!'] },
+      { x: 12, y: 2, lines: ['POKéMON Care Manuals & First-Aid Guides.'] },
+      { x: 1, y: 5, lines: ['POKéMON NURSERY BED — Warm, cozy cushions for resting baby POKéMON!'] },
+      { x: 1, y: 6, lines: ['POKéMON NURSERY BED — A small nest warmed by gentle healing lamps.'] },
+      { x: 2, y: 8, lines: ['NURSERY INCUBATION BAY — Special Poké Balls resting safely here.'] },
+      { x: 11, y: 5, lines: ['POKéMON CENTER TV: "Tip: Visiting NURSE JOY saves your respawn checkpoint!"'] },
     ],
     npcs: [
       {
         id: 'nurse_joy',
         name: 'NURSE JOY',
-        x: 4,
+        x: 6,
         y: 2,
         facing: 'down',
         shirtColor: '#f472b6',
         hairColor: '#ec4899',
         lines: [
           'NURSE JOY: Welcome to the PEWTER POKéMON CENTER!',
-          'We have restored your POKéMON to full health and saved your checkpoint here!',
+          'We restored your POKéMON to full health, energy, and stamina — and saved your checkpoint here!',
+          'We hope to see you again!',
+        ],
+      },
+      {
+        id: 'nurse_assistant',
+        name: 'NURSE',
+        x: 8,
+        y: 2,
+        facing: 'down',
+        shirtColor: '#f472b6',
+        hairColor: '#ec4899',
+        lines: [
+          'NURSE: All our healing machines are calibrated for quick recovery!',
+          'Check out the POKéMON NURSERY on the west side too!',
+        ],
+      },
+      {
+        id: 'nursery_nurse',
+        name: 'NURSERY CARE',
+        x: 2,
+        y: 6,
+        facing: 'right',
+        shirtColor: '#f472b6',
+        hairColor: '#ec4899',
+        lines: [
+          'NURSERY NURSE: Welcome to the POKéMON NURSERY!',
+          'Young and exhausted POKéMON rest in these warm beds until they are full of energy again!',
         ],
       },
     ],

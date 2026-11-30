@@ -9,11 +9,11 @@ export class AudioManager {
   private loadingPromises = new Map<string, Promise<void>>();
   private muted = false;
 
-  // Looping BGM music state
+  // Looping BGM music state (strict single-track guarantee)
   private desiredMusicId: string | null = null;
   private activeMusicId: string | null = null;
-  private musicSource: AudioBufferSourceNode | null = null;
-  private musicGain: GainNode | null = null;
+  private musicSessionSeq = 0;
+  private activeMusicNodes = new Set<{ src: AudioBufferSourceNode; gain: GainNode }>();
   private musicBaseVolume = 0.24;
   private musicDucked = false;
 
@@ -22,7 +22,7 @@ export class AudioManager {
       const unlock = () => {
         const ctx = this.ensureContext();
         if (ctx && this.desiredMusicId && this.activeMusicId !== this.desiredMusicId) {
-          void this.startMusicIfReady(this.desiredMusicId);
+          void this.startMusicIfReady(this.desiredMusicId, this.musicSessionSeq);
         }
       };
       window.addEventListener('pointerdown', unlock, { passive: true });
@@ -91,32 +91,41 @@ export class AudioManager {
     return p;
   }
 
+  private stopAllMusicNodesImmediate(): void {
+    for (const node of this.activeMusicNodes) {
+      try {
+        node.src.stop();
+      } catch {
+        // already stopped
+      }
+      try {
+        node.src.disconnect();
+        node.gain.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.activeMusicNodes.clear();
+    this.activeMusicId = null;
+  }
+
   public playMusic(trackId: string, volume = 0.24): void {
     this.musicBaseVolume = volume;
-    if (this.desiredMusicId === trackId && this.activeMusicId === trackId) {
+    if (this.desiredMusicId === trackId && this.activeMusicId === trackId && this.activeMusicNodes.size === 1) {
       this.applyMusicGain();
       return;
     }
     this.desiredMusicId = trackId;
-    void this.startMusicIfReady(trackId);
+    const seq = ++this.musicSessionSeq;
+    // Immediately stop every playing music node so two songs can NEVER overlap!
+    this.stopAllMusicNodesImmediate();
+    void this.startMusicIfReady(trackId, seq);
   }
 
   public stopMusic(): void {
     this.desiredMusicId = null;
-    this.activeMusicId = null;
-    if (this.musicSource) {
-      try {
-        this.musicSource.stop();
-      } catch {
-        // already stopped
-      }
-      this.musicSource.disconnect();
-      this.musicSource = null;
-    }
-    if (this.musicGain) {
-      this.musicGain.disconnect();
-      this.musicGain = null;
-    }
+    this.musicSessionSeq += 1;
+    this.stopAllMusicNodesImmediate();
   }
 
   public setMusicDuck(ducked: boolean): void {
@@ -126,40 +135,26 @@ export class AudioManager {
   }
 
   private applyMusicGain(): void {
-    if (!this.ctx || !this.musicGain) return;
+    if (!this.ctx) return;
     const target = this.muted ? 0 : this.musicBaseVolume * (this.musicDucked ? 0.18 : 1.0);
-    this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.12);
+    for (const node of this.activeMusicNodes) {
+      node.gain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.1);
+    }
   }
 
-  private async startMusicIfReady(trackId: string): Promise<void> {
+  private async startMusicIfReady(trackId: string, seq: number): Promise<void> {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
     await this.tryLoadAudioFile(trackId);
-    if (this.desiredMusicId !== trackId) return;
+    // Abort if a newer playMusic/stopMusic call superseded this one while loading!
+    if (seq !== this.musicSessionSeq || this.desiredMusicId !== trackId) return;
 
     const buf = this.fileBuffers.get(trackId);
     if (!buf || buf === 'missing') return;
 
-    // Fade out & stop previous track cleanly
-    if (this.musicSource) {
-      const oldSrc = this.musicSource;
-      const oldGain = this.musicGain;
-      this.musicSource = null;
-      this.musicGain = null;
-      if (oldGain) {
-        oldGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
-      }
-      setTimeout(() => {
-        try {
-          oldSrc.stop();
-          oldSrc.disconnect();
-          oldGain?.disconnect();
-        } catch {
-          // ignore
-        }
-      }, 320);
-    }
+    // Double-check no other track is playing before starting
+    this.stopAllMusicNodesImmediate();
 
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
@@ -168,14 +163,13 @@ export class AudioManager {
 
     const targetVol = this.muted ? 0 : this.musicBaseVolume * (this.musicDucked ? 0.18 : 1.0);
     gain.gain.setValueAtTime(0.001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.001, targetVol), ctx.currentTime + 0.45);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.001, targetVol), ctx.currentTime + 0.35);
 
     src.connect(gain);
     gain.connect(ctx.destination);
     src.start();
 
-    this.musicSource = src;
-    this.musicGain = gain;
+    this.activeMusicNodes.add({ src, gain });
     this.activeMusicId = trackId;
   }
 

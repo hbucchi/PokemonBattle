@@ -292,7 +292,8 @@ export class BattleScene {
     this.onMenuToggle?.(false);
 
     this.audio.setMusicDuck(false);
-    this.audio.playMusic(isGymBattle ? 'bgm_battle_gym' : 'bgm_battle_wild', isGymBattle ? 0.28 : 0.24);
+    const gymTrack = `bgm_battle_gym_${1 + Math.floor(Math.random() * 12)}`;
+    this.audio.playMusic(isGymBattle ? gymTrack : 'bgm_battle_wild', isGymBattle ? 0.28 : 0.24);
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
     this.enemy = this.makeFighter(createPartyMember(wildSpecies, level), true, 540, 235, -1, 0);
@@ -308,6 +309,16 @@ export class BattleScene {
         : `Wild ${wildSpecies.name} (Lv.${level}) appeared!${deflatorTag}`,
       2.4,
     );
+  }
+
+  public healPartyFull(): void {
+    for (const m of this.party) {
+      m.hp = m.stats.maxHp;
+      m.mp = m.stats.maxMp;
+      m.stamina = m.stats.maxStamina;
+      m.flyEnergy = MAX_FLY_ENERGY;
+      m.cooldowns = {};
+    }
   }
 
   private getSpeciesXpMultiplier(speciesId: string): number {

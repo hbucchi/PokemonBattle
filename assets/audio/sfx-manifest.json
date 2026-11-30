@@ -255,15 +255,15 @@
   },
   {
     "id": "bgm_pallet_town",
-    "prompt": "Original instrumental 16-bit Game Boy Advance RPG peaceful hometown background music, warm acoustic guitar, gentle flute melody, soft chimes and cozy bassline, nostalgic hopeful adventure loop, no vocals",
+    "prompt": "Calm slow 72 BPM original instrumental 16-bit Game Boy Advance RPG peaceful hometown lullaby music, gentle soft acoustic guitar, warm mellow flute and quiet music box chimes, relaxing serene cozy village loop, no drums, no vocals",
     "duration_seconds": 20.0,
-    "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=19.4:d=0.6,volume=0.85"
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.5,afade=t=out:st=19.3:d=0.7,volume=0.82"
   },
   {
     "id": "bgm_pewter_city",
-    "prompt": "Original instrumental 16-bit Game Boy Advance RPG stone city town background music, upbeat cheerful brass, marimba, crisp light marching snare and bright adventurous melody, welcoming RPG city loop, no vocals",
+    "prompt": "Calm slow 76 BPM original instrumental 16-bit Game Boy Advance RPG peaceful stone town music, gentle warm piano, soft marimba, mellow cello and light breeze chime melody, tranquil relaxing city atmosphere loop, no heavy drums, no vocals",
     "duration_seconds": 20.0,
-    "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=19.4:d=0.6,volume=0.85"
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.5,afade=t=out:st=19.3:d=0.7,volume=0.82"
   },
   {
     "id": "bgm_route",
@@ -278,10 +278,76 @@
     "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.9"
   },
   {
-    "id": "bgm_battle_gym",
-    "prompt": "Original instrumental 16-bit Game Boy Advance RPG intense Gym Leader boss battle anthem, high adrenaline driving rock electric guitar riffs, epic heroic brass fanfare, fast energetic drums, exhilarating triumphant melody, no vocals",
-    "duration_seconds": 22.0,
-    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=21.4:d=0.6,volume=0.92"
+    "id": "bgm_battle_gym_1",
+    "prompt": "Original instrumental 16-bit GBA RPG intense Gym Leader boss battle anthem, driving rock electric guitar riffs, heroic brass fanfare, fast energetic drums, exhilarating triumphant melody, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_2",
+    "prompt": "Original instrumental 16-bit GBA RPG high-speed chiptune metal boss battle music, blistering synth lead solos, thunderous double-kick percussion, epic adrenaline showdown loop, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_3",
+    "prompt": "Original instrumental 16-bit GBA RPG dramatic orchestral rock gym battle theme, soaring strings, bold French horns, heavy snare beat and urgent heroic melody, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_4",
+    "prompt": "Original instrumental 16-bit GBA RPG fiery arcade fighting arena boss theme, punchy bass guitar groove, electric synth brass stabs, fast high-energy drums, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_5",
+    "prompt": "Original instrumental 16-bit GBA RPG triumphant champion tournament battle music, bright heroic trumpet melody, driving rock drums, energetic guitar power chords, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_6",
+    "prompt": "Original instrumental 16-bit GBA RPG intense stone colosseum boss battle music, pounding tribal timpani drums, gritty distorted synth bass, dramatic soaring lead melody, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_7",
+    "prompt": "Original instrumental 16-bit GBA RPG electrifying speed-rock gym battle theme, rapid chiptune arpeggios, crisp cymbals, hyper energetic heroic guitar lead, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_8",
+    "prompt": "Original instrumental 16-bit GBA RPG dramatic rivalry boss battle theme, urgent flamenco-inspired rock guitar, fast castanet and rock drum beat, fierce heroic melody, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_9",
+    "prompt": "Original instrumental 16-bit GBA RPG heroic retro synthwave boss battle anthem, pulsing bassline, shimmering lead synthesizer, powerful stadium drums, thrilling loop, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_10",
+    "prompt": "Original instrumental 16-bit GBA RPG epic dark fortress gym leader battle music, dramatic organ chords, heavy rock guitars, relentless driving percussion, intense clash, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_11",
+    "prompt": "Original instrumental 16-bit GBA RPG exhilarating anime tournament finals battle music, upbeat heroic brass section, sizzling electric guitar solo, fast drums, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_gym_12",
+    "prompt": "Original instrumental 16-bit GBA RPG ultimate gym showdown anthem, thunderous percussion, triumphant brass and strings, blazing heroic synth lead, high excitement loop, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.92"
   },
   {
     "id": "bgm_battle_rare",
