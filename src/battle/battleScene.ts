@@ -424,7 +424,8 @@ export class BattleScene {
 
     this.audio.setMusicDuck(false);
     const gymTrack = `bgm_battle_gym_${1 + Math.floor(Math.random() * 12)}`;
-    this.audio.playMusic(isGymBattle ? gymTrack : 'bgm_battle_wild', isGymBattle ? 0.28 : 0.24);
+    const wildTrack = `bgm_battle_wild_${1 + Math.floor(Math.random() * 5)}`;
+    this.audio.playMusic(isGymBattle ? gymTrack : wildTrack, isGymBattle ? 0.28 : 0.24);
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
     this.enemy = this.makeFighter(createPartyMember(wildSpecies, level), true, 540, 235, -1, 0);
@@ -741,7 +742,8 @@ export class BattleScene {
 
     if (!silent) {
       this.audio.setMusicDuck(false);
-      this.audio.playMusic(enc.isRare ? 'bgm_battle_rare' : 'bgm_battle_wild', enc.isRare ? 0.28 : 0.24);
+      const wildTrack = `bgm_battle_wild_${1 + Math.floor(Math.random() * 5)}`;
+      this.audio.playMusic(enc.isRare ? 'bgm_battle_rare' : wildTrack, enc.isRare ? 0.28 : 0.24);
       const prefix = enc.isRare ? '★ RARE ENCOUNTER! ' : 'Wild ';
       const deflatorTag = xpMult < 0.995 ? ` (XP ${Math.round(xpMult * 100)}%)` : '';
       this.showBanner(`${prefix}${enc.species.name} (Lv.${enc.level}) appeared!${deflatorTag}`, 2.4);

@@ -272,10 +272,34 @@
     "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=19.4:d=0.6,volume=0.85"
   },
   {
-    "id": "bgm_battle_wild",
-    "prompt": "Original instrumental 16-bit Game Boy Advance action RPG wild monster battle theme, fast energetic chiptune synth arpeggios, punchy rock drums, heroic electric guitar lead melody, exciting loop, no vocals",
-    "duration_seconds": 20.0,
-    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.9"
+    "id": "bgm_battle_wild_1",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG wild encounter battle music, medium 108 BPM tempo, exciting yet light and melodic, playful chiptune lead, bouncy bassline, crisp light snare drums and bright woodwind flourishes, evolving melody, no heavy distortion, no vocals",
+    "duration_seconds": 22.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=21.3:d=0.7,volume=0.86"
+  },
+  {
+    "id": "bgm_battle_wild_2",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG sunny forest skirmish music, medium 112 BPM tempo, light groovy bass, melodic retro synth and marimba accents, upbeat light drums and cheerful flute counter-melody, lively and breezy, no vocals",
+    "duration_seconds": 22.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=21.3:d=0.7,volume=0.86"
+  },
+  {
+    "id": "bgm_battle_wild_3",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG heroic meadow battle music, medium 105 BPM tempo, clean electric guitar arpeggios, warm light brass hits, crisp gentle drums and evolving adventurous melody, fun and spirited without being harsh, no vocals",
+    "duration_seconds": 22.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=21.3:d=0.7,volume=0.86"
+  },
+  {
+    "id": "bgm_battle_wild_4",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG grassy trail encounter music, medium 114 BPM tempo, sparkling chiptune melody, nimble melodic bassline, light rhythmic percussion and joyful chord changes, fresh and energetic, no vocals",
+    "duration_seconds": 22.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=21.3:d=0.7,volume=0.86"
+  },
+  {
+    "id": "bgm_battle_wild_5",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG spirited wild creature battle theme, medium 110 BPM tempo, expressive flute and clean guitar melody duet, warm retro synth harmonies, steady light drums, rich varied phrasing, no vocals",
+    "duration_seconds": 22.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=21.3:d=0.7,volume=0.86"
   },
   {
     "id": "bgm_battle_gym_1",
