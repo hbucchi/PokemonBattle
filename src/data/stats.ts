@@ -8,6 +8,8 @@ export interface ComputedStats {
   spAttack: number;
   spDefense: number;
   speed: number;
+  accuracy: number; // 1 to 100 (scales logarithmically with level)
+  maxDeviationDeg: number; // max angle deviation in degrees: max(0, 4.6 - ln(lv))
   moveSpeed: number; // pixels/sec (60% to 220% of baseline)
   jumpVelocity: number; // vertical launch speed scaled by Speed
   jumpGravity: number; // gravity scaled so fast Pokémon jump snappier
@@ -32,13 +34,11 @@ export function getBaseStats(dexNumber: number): BaseStats {
 }
 
 /**
- * Official FireRed/Gen 3 level scaling + Action RPG Speed/MP mapping:
+ * Official FireRed/Gen 3 level scaling + Action RPG Speed/Energy/Accuracy mapping:
  * - HP / ATK / DEF / SP.ATK / SP.DEF / SPD follow the official FireRed formula.
- * - Max MP scales with SP.ATK + Level (60 + BaseSpAtk * 0.5 + Level).
- * - Speed controls movement & jump speed:
- *     Slowest (Base SPD 15)  ->  60% of baseline (108 px/s)
- *     Fastest (Base SPD 140) -> 220% of baseline (396 px/s)
- * - Speed also scales Critical Hit chance (4% to 16%).
+ * - Max Energy scales with SP.ATK + Level just like HP.
+ * - Accuracy (1..100) scales with Level; attacks deviate by up to ±(4.6 - ln(lv))°.
+ * - Speed controls movement & jump speed (60% slowest to 220% fastest).
  */
 export function computeBattleStats(dexNumber: number, level: number): ComputedStats {
   const b = getBaseStats(dexNumber);
@@ -54,12 +54,15 @@ export function computeBattleStats(dexNumber: number, level: number): ComputedSt
   // Max Energy grows with Level + Base Sp.Attack just like HP grows with Level
   const maxMp = Math.floor((2 * b.spAttack * lv) / 100) + lv * 2 + 65;
 
+  // Level-dependent Accuracy (1..100) & angular deviation: 4.6 - ln(lv) degrees
+  const maxDeviationDeg = Math.max(0, 4.6 - Math.log(lv));
+  const accuracy = Math.max(1, Math.min(100, Math.round(1 + ((4.6 - maxDeviationDeg) / 4.6) * 99)));
+
   // Linear map from 60% (slowest) to 220% (fastest) of current baseline speed
   const t = Math.max(0, Math.min(1, (b.speed - MIN_BASE_SPEED) / (MAX_BASE_SPEED - MIN_BASE_SPEED)));
   const speedMult = 0.6 + t * (2.2 - 0.6);
 
   const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedMult);
-  // Jump scales cleanly with Speed so fast Pokémon leap snappier & higher
   const jumpScale = 0.78 + t * 0.55;
   const jumpVelocity = Math.round(310 * jumpScale);
   const jumpGravity = Math.round(880 * (0.85 + t * 0.45));
@@ -74,11 +77,29 @@ export function computeBattleStats(dexNumber: number, level: number): ComputedSt
     spAttack,
     spDefense,
     speed,
+    accuracy,
+    maxDeviationDeg,
     moveSpeed,
     jumpVelocity,
     jumpGravity,
     critChance,
   };
+}
+
+/**
+ * Deviates an aimed 360-degree direction vector by a random angle within
+ * ±(4.6 - ln(level)) degrees so higher-level Pokémon aim more accurately.
+ */
+export function applyAccuracyDeviation(
+  dirX: number,
+  dirY: number,
+  level: number,
+): { x: number; y: number } {
+  const maxDevDeg = Math.max(0, 4.6 - Math.log(Math.max(1, level)));
+  const offsetDeg = (Math.random() * 2 - 1) * maxDevDeg;
+  const baseAngle = Math.atan2(dirY, dirX);
+  const finalAngle = baseAngle + (offsetDeg * Math.PI) / 180;
+  return { x: Math.cos(finalAngle), y: Math.sin(finalAngle) };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { MOVES, MoveDef } from '../data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from '../data/pokemon';
-import { calculateDamage } from '../data/stats';
+import { applyAccuracyDeviation, calculateDamage } from '../data/stats';
 import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
 import { AudioManager } from '../engine/audio';
 import { InputManager } from '../engine/input';
@@ -497,11 +497,7 @@ export class BattleScene {
   }
 
   private getAimDirection(attacker: Fighter, target: Fighter): { x: number; y: number } {
-    const mv = attacker.isEnemy ? { x: 0, y: 0 } : this.input.getMoveVector();
-    if (!attacker.isEnemy && (mv.x !== 0 || mv.y !== 0)) {
-      const len = Math.hypot(mv.x, mv.y) || 1;
-      return { x: mv.x / len, y: mv.y / len };
-    }
+    // Always aim straight at the opponent first before accuracy deviation
     const dx = target.x - attacker.x;
     const dy = target.y - attacker.y;
     const dist = Math.hypot(dx, dy);
@@ -524,7 +520,8 @@ export class BattleScene {
 
     fighter.member.mp -= cost;
     fighter.member.cooldowns[move.id] = move.cooldown;
-    const dir = this.getAimDirection(fighter, target);
+    const rawDir = this.getAimDirection(fighter, target);
+    const dir = applyAccuracyDeviation(rawDir.x, rawDir.y, fighter.member.level);
     fighter.facingX = dir.x;
     fighter.facingY = dir.y;
     fighter.castingMove = move;
@@ -1315,9 +1312,9 @@ export class BattleScene {
         205,
       );
       ctx.fillStyle = '#38bdf8';
-      ctx.font = 'bold 12px ui-monospace, monospace';
+      ctx.font = 'bold 11.5px ui-monospace, monospace';
       ctx.fillText(
-        `HP ${ps.maxHp}  •  ATK ${ps.attack}  •  DEF ${ps.defense}  •  SP.ATK ${ps.spAttack}  •  SP.DEF ${ps.spDefense}  •  SPD ${ps.speed} (${ps.moveSpeed}px/s)`,
+        `HP ${ps.maxHp} • ATK ${ps.attack} • DEF ${ps.defense} • SP.A ${ps.spAttack} • SP.D ${ps.spDefense} • SPD ${ps.speed} • ACC ${ps.accuracy} (±${ps.maxDeviationDeg.toFixed(1)}°)`,
         width / 2,
         238,
       );
