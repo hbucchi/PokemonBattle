@@ -208,8 +208,8 @@ export class AudioManager {
       const src = ctx.createBufferSource();
       const gain = ctx.createGain();
       src.buffer = buf;
-      // Loud, crystal-clear speech gain (way louder than ducked BGM!)
-      gain.gain.value = Math.min(2.6, Math.max(1.2, volume * 2.1));
+      // Clear, comfortable speech gain (clearly louder than ducked BGM without hurting ears!)
+      gain.gain.value = Math.min(1.05, Math.max(0.58, volume * 0.82));
       src.connect(gain);
       gain.connect(ctx.destination);
 

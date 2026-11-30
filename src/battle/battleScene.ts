@@ -497,7 +497,7 @@ export class BattleScene {
       } else {
         id = this.pullFromVoiceBag(this.brockLoseVoiceBag, ['voice_brock_lose_1', 'voice_brock_lose_2']);
       }
-      this.audio.playVoice(id, 1.25);
+      this.audio.playVoice(id, 0.95);
     } else {
       if (phase === 'intro') {
         const pool = Array.from({ length: 16 }, (_, i) => `voice_trainer_f_${String(i + 1).padStart(2, '0')}`);
@@ -517,7 +517,7 @@ export class BattleScene {
           'voice_trainer_f_lose_4',
         ]);
       }
-      this.audio.playVoice(id, 1.25);
+      this.audio.playVoice(id, 0.95);
     }
   }
 
@@ -539,12 +539,25 @@ export class BattleScene {
 
     let finalRoster = roster;
     if (randomTeamCount && randomTeamCount > 0) {
-      // Compute 80% of the average level of the player's Pokémon!
+      // Levels = player average level - 8 (minimum Lv. 1), first-stage Bug & Grass Pokémon only!
       const avgLv =
         this.storyParty.reduce((sum, m) => sum + m.level, 0) /
         Math.max(1, this.storyParty.length);
-      const scaledLv = Math.max(2, Math.round(avgLv * 0.8));
-      const pool = ALL_SPECIES_SORTED.filter((sp) => sp.dexNumber <= 143);
+      const scaledLv = Math.max(1, Math.round(avgLv) - 8);
+      const baseBugPlantIds = [
+        'bulbasaur',
+        'caterpie',
+        'weedle',
+        'oddish',
+        'paras',
+        'venonat',
+        'bellsprout',
+        'exeggcute',
+        'tangela',
+      ];
+      const pool = baseBugPlantIds
+        .map((id) => POKEMON_SPECIES[id])
+        .filter((sp): sp is PokemonSpecies => Boolean(sp));
       const picked: Array<{ speciesId: string; level: number }> = [];
       const used = new Set<string>();
       while (picked.length < randomTeamCount && used.size < pool.length) {

@@ -346,27 +346,9 @@ export class StoryScene {
 
     const map = STORY_MAPS[this.mapId];
 
-    // Clicking / tapping directly on any rustling tall grass tile triggers an encounter!
-    if (this.input.canvasTap.pending) {
-      const worldX = this.input.canvasTap.x + this.lastCamX;
-      const worldY = this.input.canvasTap.y + this.lastCamY;
-      const tx = Math.floor(worldX / TILE);
-      const ty = Math.floor(worldY / TILE);
-      if (map.tiles[ty]?.[tx] === 'tall_grass') {
-        this.triggerWildGrassEncounter();
-        return;
-      }
-    }
-
-    // Interaction check (NPCs, signs, mailboxes, TV, PC, Poké Balls, Tall Grass)
+    // Interaction check (NPCs, signs, mailboxes, TV, PC, Poké Balls — NOT tall grass!)
     if (interactPressed) {
       const target = this.getFacingTile();
-      const curTx = Math.floor(this.px / TILE);
-      const curTy = Math.floor(this.py / TILE);
-      if (map.tiles[target.ty]?.[target.tx] === 'tall_grass' || map.tiles[curTy]?.[curTx] === 'tall_grass') {
-        this.triggerWildGrassEncounter();
-        return;
-      }
       const npc = this.findInteractableNpc(map);
       if (npc) {
         npc.facing =

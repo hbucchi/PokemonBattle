@@ -400,249 +400,271 @@
   {
     "id": "voice_brock_1",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "pNInz6obpgDQGcFmaJgB",
-    "text": "My rock-hard defense will shatter your ambition! Show me what you've got, challenger!",
-    "voice_settings": {
-      "stability": 0.65,
-      "similarity_boost": 0.8,
-      "style": 0.45
-    },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[confidently] My rock-hard defense will shatter your ambition! [chuckles] Show me what you've got, challenger!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_brock_2",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "pNInz6obpgDQGcFmaJgB",
-    "text": "You've come all this way to Pewter Gym... Let's see if your bond can break through solid stone!",
-    "voice_settings": {
-      "stability": 0.65,
-      "similarity_boost": 0.8,
-      "style": 0.45
-    },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[determined] You've come all this way to Pewter Gym... Let's see if your bond can break through solid stone!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_01",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Mmm, well hello there... Let's see if you can handle my team, handsome.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[playfully] Mmm, well hello there... [giggles] Let's see if you can handle my team, handsome.",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_02",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Our eyes met, trainer... and you know what that means. Don't hold back on me.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[teasingly] Our eyes met, trainer... and you know what that means! [chuckles] Don't hold back on me.",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_03",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Ooh, you look like trouble. Come on, show me how strong you really are.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[excited] Ooh, you look like trouble! [laughs] Come on, show me how strong you really are!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_04",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "I've been waiting on Route Two for someone exciting... impress me.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[sighs] I've been waiting on Route Two for someone exciting... [teasingly] Come on, impress me!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_05",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Careful now... my Pokémon love to play rough. Ready for a little thrill?",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[giggles] Careful now... my Pokémon love to play rough! Ready for a little thrill?",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_06",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "You've got a confident look in your eyes. Let's put that fire to the test.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[impressed] You've got such a confident look in your eyes... [playfully] Let's put that fire to the test!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_07",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Don't be shy, step closer... let's make this battle unforgettable.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[teasingly] Don't be shy, step closer... [chuckles] let's make this battle unforgettable!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_08",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Think you're ready for Pewter City? You'll have to get past me first, darling.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[laughs] Think you're ready for Pewter City? You'll have to get past me first, darling!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_09",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "I love a trainer who knows how to command the arena. Show me your best move.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[enthusiastic] I love a trainer who knows how to command the arena! Show me your best move!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_10",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Mmm, I like your style... too bad my team is about to steal the show.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[playfully] Mmm, I like your style... [giggles] too bad my team is about to steal the show!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_11",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "No running away now... let's see if your heart can keep up with my pace.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[teasingly] No running away now! [chuckles] Let's see if your heart can keep up with my pace.",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_12",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Every trainer who walks this trail thinks they're special. Prove it to me.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[confident] Every trainer who walks this trail thinks they're special... [playfully] Prove it to me!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_13",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Ooh, this is going to be fun... try not to fall too hard when I beat you.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[excited] Ooh, this is going to be fun! [giggles] Try not to fall too hard when I beat you!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_14",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "You caught my attention, trainer. Now let's see if you can keep it.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[teasingly] You caught my attention, trainer... [chuckles] Now let's see if you can keep it!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_15",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "My Pokémon are all warmed up and ready to dance. Shall we begin?",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[playfully] My Pokémon are all warmed up and ready to dance! [giggles] Shall we begin?",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_16",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Go ahead, give me everything you've got... I want to feel the heat of a real battle.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[passionate] Go ahead, give me everything you've got! I want to feel the heat of a real battle!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_brock_win_1",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "pNInz6obpgDQGcFmaJgB",
-    "text": "Hah! You're not even close to breaking through my defense! Come back when you've trained harder!",
-    "voice_settings": { "stability": 0.62, "similarity_boost": 0.8, "style": 0.5 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[laughs] Hah! You're not even close to breaking through my defense! Come back when you've trained harder!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_brock_win_2",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "pNInz6obpgDQGcFmaJgB",
-    "text": "Was that really your best? My rocks barely got a scratch! Better luck next time, kid.",
-    "voice_settings": { "stability": 0.62, "similarity_boost": 0.8, "style": 0.5 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[chuckles] Was that really your best? My rocks barely got a scratch! Better luck next time, kid.",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_brock_lose_1",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "pNInz6obpgDQGcFmaJgB",
-    "text": "I can't believe it... you actually shattered my rock-solid defense! Wow, how could you do that?!",
-    "voice_settings": { "stability": 0.55, "similarity_boost": 0.8, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[shocked] I can't believe it... you actually shattered my rock-solid defense! [amazed] Wow, how could you do that?!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_brock_lose_2",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "pNInz6obpgDQGcFmaJgB",
-    "text": "Whoa... unbelievable! How could you pull that off?! Your Pokémon completely overwhelmed mine.",
-    "voice_settings": { "stability": 0.55, "similarity_boost": 0.8, "style": 0.55 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[gasps] Whoa... unbelievable! How could you pull that off?! Your Pokémon completely overwhelmed mine!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_win_1",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Aww, all done already? I thought you could last a little longer than that, darling.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.58 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[laughs] Aww, all done already? [teasingly] I thought you could last a little longer than that, darling!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_win_2",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Haha, better luck next time, sweetie... maybe train up before challenging me again.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.58 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[giggles] Better luck next time, sweetie! [laughs] Maybe train up a bit before challenging me again!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_win_3",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Too much for you to handle? Come back to Route Two when you're ready for a real lesson.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.58 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[laughs] Too much for you to handle? [teasingly] Come back to Route Two when you're ready for a real lesson!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_win_4",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Mmm, that was almost too easy... don't look so defeated, you can always try again.",
-    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.58 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[chuckles] Mmm, that was almost too easy! [giggles] Don't look so defeated, you can always try again!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_lose_1",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "I can't believe it... wow, how could you do that?! You actually beat my whole team!",
-    "voice_settings": { "stability": 0.38, "similarity_boost": 0.78, "style": 0.6 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[gasps] I can't believe it! [amazed] Wow, how could you do that?! You actually beat my whole team!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_lose_2",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Dammit! What will we do now? You completely outplayed me...",
-    "voice_settings": { "stability": 0.38, "similarity_boost": 0.78, "style": 0.6 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[frustrated] Dammit! What will we do now?! [sighs] You completely outplayed me...",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_lose_3",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "Hey, wait! Calm down... what are you doing now?",
-    "voice_settings": { "stability": 0.38, "similarity_boost": 0.78, "style": 0.6 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[panicked] Hey, wait! Calm down... [nervously] what are you doing now?!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   },
   {
     "id": "voice_trainer_f_lose_4",
     "mode": "tts",
+    "model_id": "eleven_v3",
     "voice_id": "EXAVITQu4vr4xnSDxMaL",
-    "text": "No way... I can't believe I lost! Dammit, what will we do now, trainer?",
-    "voice_settings": { "stability": 0.38, "similarity_boost": 0.78, "style": 0.6 },
-    "ffmpeg_filter": "volume=1.18"
+    "text": "[gasps] No way... I can't believe I lost! [flustered] Dammit, what will we do now, trainer?!",
+    "voice_settings": { "stability": 0.5 },
+    "ffmpeg_filter": "volume=0.95"
   }
 ]
