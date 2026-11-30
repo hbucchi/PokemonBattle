@@ -963,19 +963,6 @@ export class StoryScene {
     const img = getStorySprite(spriteId);
     if (!img) return;
 
-    // Single-frame portrait NPC sprites (e.g., Ace Trainer Aria)
-    if (spriteId === 'npc_trainer_female') {
-      const drawH = 42;
-      const drawW = Math.round((img.width / Math.max(1, img.height)) * drawH);
-      ctx.save();
-      ctx.translate(x, y);
-      if (flipX) ctx.scale(-1, 1);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, -drawW / 2, -drawH + 13, drawW, drawH);
-      ctx.restore();
-      return;
-    }
-
     ctx.save();
     ctx.translate(x, y);
     if (flipX) ctx.scale(-1, 1);

@@ -126,7 +126,8 @@ export function renderWildVictoryCutscene(
 
   // Red raising arm in two-finger Victory Pose (1.6m reference height)!
   const redImg = getVictorySprite('red_victory');
-  const redX = width * 0.41;
+  const hasDefeatedTrainer = Boolean(cs.opponentSpriteId);
+  const redX = hasDefeatedTrainer ? width * 0.32 : width * 0.41;
   const bounce = Math.sin(cs.elapsed * 5.2) * 2.5;
   const redDrawH = Math.max(34, Math.round(PLAYER_HEIGHT_M * pxPerMeter));
   if (redImg) {
@@ -139,7 +140,7 @@ export function renderWildVictoryCutscene(
   const metrics = computePokemonScale(cs.winnerSpecies.heightM, cs.winnerSpecies.widthRatio);
   const pokeTargetH = Math.max(22, pokeHeightM * pxPerMeter);
   const pokeScale = pokeTargetH / Math.max(1, metrics.drawHeight);
-  const pokeX = width * 0.61;
+  const pokeX = hasDefeatedTrainer ? width * 0.50 : width * 0.61;
   const pokeAnchorY = podiumY - metrics.hitboxRadius * 0.85 * pokeScale + 4;
   ctx.save();
   ctx.translate(pokeX, pokeAnchorY);
@@ -160,6 +161,20 @@ export function renderWildVictoryCutscene(
     isEnemy: false,
   });
   ctx.restore();
+
+  // If this was a Trainer battle, show the defeated/sad Trainer standing on the right!
+  if (cs.opponentSpriteId) {
+    const oppImg = getVictorySprite(cs.opponentSpriteId);
+    if (oppImg) {
+      const oppDrawH = Math.max(34, Math.round(1.65 * pxPerMeter));
+      const oppDrawW = Math.round((oppImg.width / Math.max(1, oppImg.height)) * oppDrawH);
+      ctx.save();
+      ctx.globalAlpha = fadeIn * 0.94;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(oppImg, width * 0.72 - oppDrawW / 2, podiumY - oppDrawH + 8, oppDrawW, oppDrawH);
+      ctx.restore();
+    }
+  }
 
   // Subtle scale tag beneath podium
   ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
@@ -223,5 +238,64 @@ export function renderWildVictoryCutscene(
     );
   }
 
+  ctx.restore();
+}
+
+/**
+ * Dramatic 5-second Defeat Screen:
+ * Shows Red in his defeated/downcast pose on the left beside the opponent Trainer/Gym Leader
+ * in their triumphant victory/power pose on the right!
+ */
+export function renderDefeatCutscene(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  remainingSec: number,
+  opponentVictorySpriteId: string | null,
+  opponentName: string | null,
+): void {
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.fillRect(0, 76, width, height - 142);
+
+  const podiumY = height * 0.67;
+
+  // Player Red in sad/defeated look (pulling cap brim down)
+  const redDefeat = getVictorySprite('red_defeat');
+  const redX = opponentVictorySpriteId ? width * 0.34 : width * 0.5;
+  if (redDefeat) {
+    const drawH = 180;
+    const drawW = Math.round((redDefeat.width / Math.max(1, redDefeat.height)) * drawH);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(redDefeat, redX - drawW / 2, podiumY - drawH + 8, drawW, drawH);
+  }
+
+  // Opponent Trainer / Gym Leader in triumphant Victory / Power Pose!
+  if (opponentVictorySpriteId) {
+    const oppWin = getVictorySprite(opponentVictorySpriteId);
+    if (oppWin) {
+      const drawH = 192;
+      const drawW = Math.round((oppWin.width / Math.max(1, oppWin.height)) * drawH);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(oppWin, width * 0.66 - drawW / 2, podiumY - drawH + 8, drawW, drawH);
+    }
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f87171';
+  ctx.font = 'bold 26px ui-monospace, monospace';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 4;
+  const heading = opponentName ? `${opponentName.toUpperCase()} WINS!` : 'ALL POKéMON FAINTED!';
+  ctx.strokeText(heading, width / 2, 118);
+  ctx.fillText(heading, width / 2, 118);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 13px ui-monospace, monospace';
+  ctx.fillText(
+    `Returning to Pokémon Center in ${Math.ceil(remainingSec)}s...`,
+    width / 2,
+    height - 84,
+  );
   ctx.restore();
 }

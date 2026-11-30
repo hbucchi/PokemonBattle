@@ -7,16 +7,50 @@ export interface PokeballCutsceneState {
   duration: number;
   ownerLabel?: string;
   isEnemy?: boolean;
+  trainerSpriteId?: string;
 }
 
-export const POKEBALL_CUTSCENE_DURATION = 1.35;
+export const POKEBALL_CUTSCENE_DURATION = 1.85;
+
+const throwSpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
+
+function getThrowSprite(id: string): HTMLImageElement | null {
+  const cached = throwSpriteCache.get(id);
+  if (cached instanceof HTMLImageElement) return cached;
+  if (cached === 'loading' || cached === 'missing') return null;
+
+  throwSpriteCache.set(id, 'loading');
+  const img = new Image();
+  img.onload = () => throwSpriteCache.set(id, img);
+  img.onerror = () => throwSpriteCache.set(id, 'missing');
+
+  const embedded = (window as unknown as { __EMBEDDED_SPRITES__?: Record<string, string> })
+    .__EMBEDDED_SPRITES__?.[id];
+  img.src = embedded ? `data:image/png;base64,${embedded}` : `./sprites/${id}.png`;
+  return null;
+}
+
+export function preloadTrainerBattleSprites(): void {
+  for (const id of [
+    'red_throw_back',
+    'red_defeat',
+    'red_victory',
+    'aria_throw',
+    'aria_victory',
+    'aria_defeat',
+    'brock_throw',
+    'brock_victory',
+    'brock_defeat',
+  ]) {
+    getThrowSprite(id);
+  }
+}
 
 /**
- * Classic Pokémon anime-style Poké Ball throw cut-in:
- * - Cartoonish blue (player) or crimson (opponent trainer) speed-line background
- * - Poké Ball rolls/arcs through the air
- * - Snaps open and shoots a red energy laser beam
- * - Red energy burst materializes into the incoming Pokémon!
+ * Classic Pokémon anime-style Trainer Throw + Poké Ball Cut-in:
+ * - Phase 1 (0..0.28): Trainer (Red back-view on left, or Enemy Trainer on right) appears in throwing pose
+ * - Phase 2 (0.28..0.46): Trainer slides smoothly off-screen to the side as Poké Ball launches!
+ * - Phase 3 (0.46..1.00): Poké Ball snaps open, shoots red laser beam, and materializes the Pokémon!
  */
 export function renderPokeballCutscene(
   ctx: CanvasRenderingContext2D,
@@ -25,7 +59,7 @@ export function renderPokeballCutscene(
   cs: PokeballCutsceneState,
 ): void {
   const t = Math.max(0, Math.min(1, cs.elapsed / cs.duration));
-  const fadeOut = t > 0.88 ? 1 - (t - 0.88) / 0.12 : 1;
+  const fadeOut = t > 0.9 ? 1 - (t - 0.9) / 0.1 : 1;
 
   ctx.save();
   ctx.globalAlpha = fadeOut;
@@ -59,7 +93,7 @@ export function renderPokeballCutscene(
   ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
   for (let i = 0; i < rayCount; i++) {
     const a0 = (Math.PI * 2 * i) / rayCount;
-    const a1 = a0 + Math.PI / rayCount * 0.42;
+    const a1 = a0 + (Math.PI / rayCount) * 0.42;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(Math.cos(a0) * width, Math.sin(a0) * width);
@@ -86,43 +120,79 @@ export function renderPokeballCutscene(
   }
   ctx.restore();
 
-  // Key positions
-  const ballOpenTime = 0.38; // normalized (0..1)
-  const revealStart = 0.55;
-  const ballDestX = width * 0.34;
+  // 1B. Trainer Poké Ball Throwing Pose (slides in, throws, then slides smoothly off to the side!)
+  const trainerId = cs.trainerSpriteId ?? (cs.isEnemy ? 'brock_throw' : 'red_throw_back');
+  const trainerImg = getThrowSprite(trainerId);
+  const throwStart = 0.24;
+  const slideDone = 0.50;
+  if (trainerImg && t < slideDone) {
+    const drawH = 250;
+    const drawW = Math.round((trainerImg.width / Math.max(1, trainerImg.height)) * drawH);
+    const enterP = Math.min(1, t / 0.12);
+    const slideOutP = t > throwStart ? Math.min(1, (t - throwStart) / (slideDone - throwStart)) : 0;
+    const easeIn = 1 - Math.pow(1 - enterP, 2);
+    const easeOut = slideOutP * slideOutP;
+
+    let tx: number;
+    if (cs.isEnemy) {
+      // Enemy trainer stands on the RIGHT, throws left, then slides off to the RIGHT!
+      const restX = width * 0.72;
+      tx = restX + (1 - easeIn) * 220 + easeOut * 340;
+    } else {
+      // Player Red (back view) stands on the LEFT, throws right, then slides off to the LEFT!
+      const restX = width * 0.26;
+      tx = restX - (1 - easeIn) * 220 - easeOut * 340;
+    }
+    const ty = height - drawH - 22;
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut * (1 - easeOut * 0.85);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(trainerImg, tx - drawW / 2, ty, drawW, drawH);
+    ctx.restore();
+  }
+
+  // Key positions for Poké Ball & Pokémon materialize
+  const ballLaunchTime = 0.22;
+  const ballOpenTime = 0.52; // normalized (0..1)
+  const revealStart = 0.65;
+  const ballDestX = cs.isEnemy ? width * 0.62 : width * 0.34;
   const ballDestY = height * 0.32;
-  const pokeX = width * 0.58;
+  const pokeX = cs.isEnemy ? width * 0.44 : width * 0.58;
   const pokeY = height * 0.62;
 
-  // 2. Poké Ball trajectory & spin
+  // 2. Poké Ball trajectory & spin (launches right as trainer throws!)
   let ballX = ballDestX;
   let ballY = ballDestY;
   let ballSpin = 0;
   let openAmt = 0;
+  const showBall = t >= ballLaunchTime;
 
-  if (t < ballOpenTime) {
-    const p = t / ballOpenTime;
+  if (showBall && t < ballOpenTime) {
+    const p = (t - ballLaunchTime) / (ballOpenTime - ballLaunchTime);
     const ease = 1 - Math.pow(1 - p, 2);
-    ballX = -40 + (ballDestX + 40) * ease;
+    const startX = cs.isEnemy ? width * 0.68 : width * 0.32;
+    const startY = height * 0.56;
+    ballX = startX + (ballDestX - startX) * ease;
     // Parabolic high arc
-    ballY = height * 0.78 - Math.sin(p * Math.PI * 0.72) * (height * 0.56);
-    ballSpin = p * Math.PI * 6.5;
+    ballY = startY + (ballDestY - startY) * ease - Math.sin(p * Math.PI) * (height * 0.24);
+    ballSpin = (cs.isEnemy ? -1 : 1) * p * Math.PI * 6.5;
 
     // Motion trail behind rolling Poké Ball
     for (let tr = 1; tr <= 4; tr++) {
-      const tp = Math.max(0, p - tr * 0.045);
+      const tp = Math.max(0, p - tr * 0.055);
       const te = 1 - Math.pow(1 - tp, 2);
-      const tx = -40 + (ballDestX + 40) * te;
-      const ty = height * 0.78 - Math.sin(tp * Math.PI * 0.72) * (height * 0.56);
+      const trx = startX + (ballDestX - startX) * te;
+      const tryY = startY + (ballDestY - startY) * te - Math.sin(tp * Math.PI) * (height * 0.24);
       ctx.save();
       ctx.globalAlpha = fadeOut * (0.28 - tr * 0.06);
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(tx, ty, 22 - tr * 3, 0, Math.PI * 2);
+      ctx.arc(trx, tryY, 20 - tr * 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
-  } else {
+  } else if (showBall) {
     const pOpen = Math.min(1, (t - ballOpenTime) / 0.14);
     openAmt = pOpen;
     ballSpin = Math.PI * 6.5 * (1 - pOpen * 0.15) - 0.35;
@@ -186,8 +256,10 @@ export function renderPokeballCutscene(
     }
   }
 
-  // 4. Draw the Poké Ball (closed rolling or popped open with red-white flash inside)
-  drawAnimePokeball(ctx, ballX, ballY, 28, ballSpin, openAmt);
+  // 4. Draw the Poké Ball once released by the trainer!
+  if (showBall) {
+    drawAnimePokeball(ctx, ballX, ballY, 28, ballSpin, openAmt);
+  }
 
   // 5. Reveal the incoming Pokémon out of the red light!
   if (t >= revealStart) {

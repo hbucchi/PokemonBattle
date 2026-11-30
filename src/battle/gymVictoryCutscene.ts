@@ -75,24 +75,34 @@ export function renderGymVictoryCutscene(
   ctx.fillStyle = '#fde047';
   ctx.fillText(`GYM LEADER ${gv.leaderName.toUpperCase()} DEFEATED!`, cx, 48);
 
-  // 3. Gym Leader Sprite (front-facing frame 0 of 96x36 sheet, scaled crisply!)
-  const leaderImg = getLeaderSprite(gv.leaderSpriteId);
-  const pedestalY = height * 0.56;
+  // 3. Player Red Victory Pose (left) & Defeated Gym Leader Portrait (right) + Badge in Center!
+  const pedestalY = height * 0.64;
   ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
   ctx.beginPath();
-  ctx.ellipse(cx - 88, pedestalY + 6, 48, 13, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx - 175, pedestalY + 4, 52, 13, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + 175, pedestalY + 4, 52, 13, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  if (leaderImg) {
+  const redImg = getLeaderSprite('red_victory');
+  if (redImg) {
+    const drawH = 186;
+    const drawW = Math.round((redImg.width / Math.max(1, redImg.height)) * drawH);
+    const bounce = Math.sin(t * 5.2) * 3;
     ctx.imageSmoothingEnabled = false;
-    const drawW = 104;
-    const drawH = 117;
-    ctx.drawImage(leaderImg, 0, 0, 32, 36, cx - 88 - drawW / 2, pedestalY - drawH + 10, drawW, drawH);
+    ctx.drawImage(redImg, cx - 175 - drawW / 2, pedestalY - drawH + 8 + bounce, drawW, drawH);
   }
 
-  // 4. Gleaming League Insignia Badge Card on the right!
-  const bx = cx + 96;
-  const by = height * 0.4;
+  const leaderImg = getLeaderSprite(gv.leaderSpriteId);
+  if (leaderImg) {
+    ctx.imageSmoothingEnabled = false;
+    const drawH = 186;
+    const drawW = Math.round((leaderImg.width / Math.max(1, leaderImg.height)) * drawH);
+    ctx.drawImage(leaderImg, cx + 175 - drawW / 2, pedestalY - drawH + 8, drawW, drawH);
+  }
+
+  // 4. Gleaming League Insignia Badge Card in the center!
+  const bx = cx;
+  const by = height * 0.39;
   const pulse = 1 + Math.sin(t * 4) * 0.04;
 
   ctx.save();

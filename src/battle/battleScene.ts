@@ -29,6 +29,7 @@ import {
 import {
   POKEBALL_CUTSCENE_DURATION,
   PokeballCutsceneState,
+  preloadTrainerBattleSprites,
   renderPokeballCutscene,
 } from './pokeballCutscene';
 import {
@@ -52,6 +53,7 @@ import {
 } from './gymVictoryCutscene';
 import {
   preloadVictoryCutsceneSprites,
+  renderDefeatCutscene,
   renderWildVictoryCutscene,
   WildVictoryCutsceneState,
 } from './wildVictoryCutscene';
@@ -137,12 +139,15 @@ export class BattleScene {
   private awaitingDraft = true;
   private battleMode: 'arena' | 'story_wild' = 'arena';
   private switchCutscene: PokeballCutsceneState | null = null;
+  private switchCutsceneQueue: PokeballCutsceneState[] = [];
   private fatalityCutscene: FatalityCutsceneState | null = null;
   private evolutionCutscene: EvolutionCutsceneState | null = null;
   private gymVictoryCutscene: GymVictoryCutsceneState | null = null;
   private wildVictoryCutscene: WildVictoryCutsceneState | null = null;
   private captureCutscene: CaptureCutsceneState | null = null;
   private defeatFreezeTimer = 0;
+  private defeatOpponentVictorySpriteId: string | null = null;
+  private defeatOpponentName: string | null = null;
   private pendingDefeatRevertedEvo = false;
   private pendingStoryVictoryChoice: { enemyName: string; pokeballs: number } | null = null;
   private enemyTotalBattleXp = 0;
@@ -221,6 +226,7 @@ export class BattleScene {
     preloadVfxSprites();
     preloadFatalitySprites();
     preloadVictoryCutsceneSprites();
+    preloadTrainerBattleSprites();
     this.setupInitialBackdrop();
   }
 
@@ -575,12 +581,27 @@ export class BattleScene {
     const first = finalRoster[0];
     this.startWildStoryBattle(first.speciesId, first.level, true);
 
-    // Play non-repeating ElevenLabs challenge voice line for Brock or Female Trainer!
+    // Play non-repeating ElevenLabs v3 challenge voice line for Brock or Female Trainer!
     this.playOpponentVoice(leaderInfo.voiceGroup, 'intro');
 
-    // Smooth Pokéball send-out animation for the trainer's lead Pokémon!
+    // Chain BOTH send-out animations: Enemy Trainer throws & slides right -> Red (back view) throws & slides left!
     const leadSpecies = POKEMON_SPECIES[first.speciesId] ?? POKEMON_SPECIES.pidgey;
-    this.triggerSwitchCutscene(leadSpecies, leaderInfo.leaderName, true);
+    const enemyThrowSprite = this.getOpponentPoseSprite(leaderInfo.voiceGroup, 'throw') ?? undefined;
+    this.triggerSwitchCutscene(leadSpecies, leaderInfo.leaderName, true, enemyThrowSprite);
+    this.triggerSwitchCutscene(this.player.member.species, undefined, false, 'red_throw_back');
+  }
+
+  private getOpponentPoseSprite(
+    voiceGroup: 'brock' | 'trainer_female' | undefined,
+    pose: 'throw' | 'victory' | 'defeat',
+  ): string | null {
+    if (voiceGroup === 'trainer_female') {
+      return pose === 'throw' ? 'aria_throw' : pose === 'victory' ? 'aria_victory' : 'aria_defeat';
+    }
+    if (voiceGroup === 'brock') {
+      return pose === 'throw' ? 'brock_throw' : pose === 'victory' ? 'brock_victory' : 'brock_defeat';
+    }
+    return null;
   }
 
   public startWildStoryBattle(speciesId: string, level = 5, isGymBattle = false): void {
@@ -623,12 +644,16 @@ export class BattleScene {
     this.isPaused = false;
     this.menuOpen = false;
     this.awaitingDraft = false;
+    this.switchCutscene = null;
+    this.switchCutsceneQueue = [];
     this.fatalityCutscene = null;
     this.evolutionCutscene = null;
     this.gymVictoryCutscene = null;
     this.wildVictoryCutscene = null;
     this.captureCutscene = null;
     this.defeatFreezeTimer = 0;
+    this.defeatOpponentVictorySpriteId = null;
+    this.defeatOpponentName = null;
     this.pendingStoryVictoryChoice = null;
     const baseXp = calcBattleXpReward(wildSpecies.dexNumber, level, isGymBattle);
     const xpMult = isGymBattle ? 1.0 : this.getSpeciesXpMultiplier(wildSpecies.id);
@@ -656,6 +681,11 @@ export class BattleScene {
         : `Wild ${wildSpecies.name} (Lv.${level}) appeared!${deflatorTag}`,
       2.4,
     );
+
+    // In wild battles, immediately run Red's back-view Poké Ball throw animation!
+    if (!isGymBattle) {
+      this.triggerSwitchCutscene(activeMember.species, undefined, false, 'red_throw_back');
+    }
   }
 
   public healPartyFull(): void {
@@ -855,15 +885,22 @@ export class BattleScene {
     species: PokemonSpecies,
     ownerLabel?: string,
     isEnemy = false,
+    trainerSpriteId?: string,
   ): void {
-    this.audio.play('pokeball_throw', 0.28);
-    this.switchCutscene = {
+    const next: PokeballCutsceneState = {
       species,
       elapsed: 0,
       duration: POKEBALL_CUTSCENE_DURATION,
       ownerLabel,
       isEnemy,
+      trainerSpriteId: trainerSpriteId ?? (isEnemy ? 'brock_throw' : 'red_throw_back'),
     };
+    if (this.switchCutscene) {
+      this.switchCutsceneQueue.push(next);
+      return;
+    }
+    this.audio.play('pokeball_throw', 0.28);
+    this.switchCutscene = next;
   }
 
   public selectPartyMember(index: number): boolean {
@@ -1240,20 +1277,24 @@ export class BattleScene {
       return;
     }
 
-    // Play anime Poké Ball throw cut-in while cleanly pausing battle physics
+    // Play anime Trainer Throw + Poké Ball cut-in while cleanly pausing battle physics
     if (this.switchCutscene) {
       const prev = this.switchCutscene.elapsed;
       this.switchCutscene.elapsed += dt;
-      if (prev < 0.72 && this.switchCutscene.elapsed >= 0.72) {
+      if (prev < 1.0 && this.switchCutscene.elapsed >= 1.0) {
         this.audio.play('switch_pokemon', 0.28);
       }
       const skipRequested =
-        this.switchCutscene.elapsed > 0.35 &&
+        this.switchCutscene.elapsed > 0.45 &&
         (this.input.wasPressed('confirm') ||
           this.input.wasPressed('basicAttack') ||
           this.input.wasPressed('attack'));
       if (this.switchCutscene.elapsed >= this.switchCutscene.duration || skipRequested) {
-        this.switchCutscene = null;
+        const next = this.switchCutsceneQueue.shift() ?? null;
+        this.switchCutscene = next;
+        if (next) {
+          this.audio.play('pokeball_throw', 0.28);
+        }
       }
       return;
     }
@@ -2300,6 +2341,11 @@ export class BattleScene {
           this.audio.setMusicDuck(false);
           this.audio.playMusic('bgm_defeat', 0.28);
           this.playOpponentVoice(this.activeGymInfo?.voiceGroup, 'win');
+          this.defeatOpponentVictorySpriteId = this.getOpponentPoseSprite(
+            this.activeGymInfo?.voiceGroup,
+            'victory',
+          );
+          this.defeatOpponentName = this.activeGymInfo?.leaderName ?? null;
           const revertedEvolution = this.rollbackPartyAfterDefeat();
           if (this.battleMode === 'story_wild') {
             this.defeatFreezeTimer = 5.0; // Freeze battle screen for 5 full seconds with defeat song!
@@ -2381,7 +2427,8 @@ export class BattleScene {
         `${titlePrefix}${this.activeGymInfo.leaderName.toUpperCase()} sent out ${nextSpecies.name} (Lv.${nextEntry.level})!`,
         2.5,
       );
-      this.triggerSwitchCutscene(nextSpecies, this.activeGymInfo.leaderName, true);
+      const throwSprite = this.getOpponentPoseSprite(this.activeGymInfo.voiceGroup, 'throw') ?? undefined;
+      this.triggerSwitchCutscene(nextSpecies, this.activeGymInfo.leaderName, true, throwSprite);
       this.saveStoryState();
       return;
     }
@@ -2394,6 +2441,7 @@ export class BattleScene {
       const info = this.activeGymInfo;
       this.activeGymInfo = null;
       this.playOpponentVoice(info.voiceGroup, 'lose');
+      const defeatSpriteId = this.getOpponentPoseSprite(info.voiceGroup, 'defeat') ?? info.leaderSpriteId;
       if (info.isGym && info.badgeName) {
         if (!this.badges.includes(info.badgeName)) {
           this.badges.push(info.badgeName);
@@ -2404,20 +2452,20 @@ export class BattleScene {
         this.gymVictoryCutscene = {
           elapsed: 0,
           leaderName: info.leaderName,
-          leaderSpriteId: info.leaderSpriteId,
+          leaderSpriteId: defeatSpriteId,
           badgeName: info.badgeName,
           badgeCount: this.badges.length,
           lines: info.victoryLines,
           lineIndex: 0,
         };
       } else {
-        // Repeatable Trainer (e.g. Ace Trainer Aria on Route 2): smooth Red Two-Finger Victory Cutscene + victory song!
+        // Repeatable Trainer (e.g. Ace Trainer Aria on Route 2): Red Victory Pose + Defeated Aria Pose!
         this.saveStoryState();
         this.openWildVictoryCutscene(
           'TRAINER DEFEATED!',
           `YOU BEAT ${info.leaderName.toUpperCase()}!`,
           info.victoryLines,
-          info.leaderSpriteId,
+          defeatSpriteId,
         );
       }
       return;
@@ -2698,24 +2746,14 @@ export class BattleScene {
     this.drawHUD(ctx, width, height);
 
     if (this.defeatFreezeTimer > 0) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
-      ctx.fillRect(0, 76, width, height - 142);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#f87171';
-      ctx.font = 'bold 28px ui-monospace, monospace';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 4;
-      ctx.strokeText('ALL POKéMON FAINTED!', width / 2, height / 2 - 12);
-      ctx.fillText('ALL POKéMON FAINTED!', width / 2, height / 2 - 12);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = 'bold 13px ui-monospace, monospace';
-      ctx.fillText(
-        `Returning to Pokémon Center in ${Math.ceil(this.defeatFreezeTimer)}s...`,
-        width / 2,
-        height / 2 + 18,
+      renderDefeatCutscene(
+        ctx,
+        width,
+        height,
+        this.defeatFreezeTimer,
+        this.defeatOpponentVictorySpriteId,
+        this.defeatOpponentName,
       );
-      ctx.restore();
     }
 
     if (this.switchCutscene) {
