@@ -199,6 +199,41 @@ export class BattleScene {
     this.spawnNextRandomEncounter(false);
   }
 
+  public startWildStoryBattle(speciesId: string, level = 5): void {
+    if (this.party.length === 0 || this.party.every((m) => m.hp <= 0)) {
+      this.party = ['charmander', 'squirtle', 'bulbasaur'].map((id) =>
+        createPartyMember(POKEMON_SPECIES[id], 5),
+      );
+      this.activePartyIndex = 0;
+    }
+    const activeMember = this.party[this.activePartyIndex];
+    activeMember.mp = activeMember.stats.maxMp;
+    activeMember.stamina = activeMember.stats.maxStamina;
+    activeMember.flyEnergy = MAX_FLY_ENERGY;
+
+    const wildSpecies = POKEMON_SPECIES[speciesId] ?? POKEMON_SPECIES.pidgey;
+    this.currentEncounter = {
+      species: wildSpecies,
+      level,
+      isRare: false,
+      arenaTheme: 'grass',
+    };
+
+    this.isPaused = false;
+    this.menuOpen = false;
+    this.awaitingDraft = false;
+    this.onMenuToggle?.(false);
+
+    this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
+    this.enemy = this.makeFighter(createPartyMember(wildSpecies, level), true, 540, 235, -1, 0);
+    this.attacks = [];
+    this.pokeballs = [];
+    this.particles = [];
+    this.floatingTexts = [];
+    this.state = 'fighting';
+    this.showBanner(`Wild ${wildSpecies.name} (Lv.${level}) jumped out of the tall grass!`, 2.6);
+  }
+
   public isMenuOpen(): boolean {
     return this.menuOpen;
   }

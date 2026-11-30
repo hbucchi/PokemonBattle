@@ -138,11 +138,17 @@ function buildPalletTown(): StoryMapDef {
   fillRect(g, w - 2, 0, 2, h, 'tree');
   fillRect(g, 0, h - 2, w, 2, 'tree');
 
-  // North Route 1 exit opening (cols 11-12, rows 0-1) with tall grass
+  // North Route 1 exit opening (cols 11-12, row 0) + reachable tall grass patch inside Pallet Town!
   g[0][11] = 'tall_grass';
   g[0][12] = 'tall_grass';
+  g[1][10] = 'tall_grass';
   g[1][11] = 'tall_grass';
   g[1][12] = 'tall_grass';
+  g[1][13] = 'tall_grass';
+  g[2][9] = 'tall_grass';
+  g[2][10] = 'tall_grass';
+  g[2][13] = 'tall_grass';
+  g[2][14] = 'tall_grass';
 
   // Light dirt/sand walking paths matching FireRed Pallet Town layout
   fillRect(g, 11, 2, 2, 14, 'path'); // Central north-south road
@@ -240,20 +246,18 @@ function buildPalletTown(): StoryMapDef {
     blockedTriggers: [
       {
         x: 11,
-        y: 1,
+        y: 0,
         lines: [
-          "OAK: Hey! Wait! Don't go out!",
-          "It's unsafe! Wild POKéMON live in tall grass!",
-          'Stay in PALLET TOWN for now and explore the houses and my lab!',
+          "OAK: Hey! Wait! Don't go out to Route 1 yet!",
+          'Click the rustling tall grass nearby if you want to battle a wild POKéMON!',
         ],
       },
       {
         x: 12,
-        y: 1,
+        y: 0,
         lines: [
-          "OAK: Hey! Wait! Don't go out!",
-          "It's unsafe! Wild POKéMON live in tall grass!",
-          'Stay in PALLET TOWN for now and explore the houses and my lab!',
+          "OAK: Hey! Wait! Don't go out to Route 1 yet!",
+          'Click the rustling tall grass nearby if you want to battle a wild POKéMON!',
         ],
       },
     ],

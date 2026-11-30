@@ -552,6 +552,11 @@ const handleMenuToggle = (open: boolean) => {
 
 scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
+storyScene.setWildEncounterListener((speciesId, level) => {
+  activeMode = 'battle';
+  scene.startWildStoryBattle(speciesId, level);
+  canvas.focus();
+});
 
 menuBack?.addEventListener('click', () => {
   currentMenuView = 'main';
