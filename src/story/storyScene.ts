@@ -2,7 +2,6 @@ import { AudioManager } from '../engine/audio';
 import { InputManager } from '../engine/input';
 import {
   isTileSolid,
-  NpcDef,
   STORY_MAPS,
   StoryMapDef,
   StoryMapId,
@@ -11,15 +10,36 @@ import {
 } from './palletTownMaps';
 
 const TILE = 32;
-const PLAYER_SPEED = 128; // crisp GBA walking speed (px/sec)
+const PLAYER_SPEED = 196; // Crisp GBA Running Shoes walking speed (px/sec)
+const WILD_GRASS_CHANCE_PER_STEP = 0.10; // 10% chance per tall-grass tile step
 
 const STORY_SPRITE_IDS = [
   'tile_grass',
   'tile_path',
   'tile_tree',
   'tile_water',
+  'tile_floor_wood',
+  'tile_floor_lab',
+  'tile_wall_in',
   'bldg_house',
   'bldg_lab',
+  'prop_tall_grass',
+  'prop_flower',
+  'prop_fence',
+  'prop_sign',
+  'prop_mailbox',
+  'prop_rug_exit',
+  'prop_stairs',
+  'prop_plant',
+  'prop_table',
+  'prop_bed',
+  'prop_pc',
+  'prop_tv',
+  'prop_bookshelf',
+  'prop_pokeball_table',
+  'prop_nes',
+  'prop_map_table',
+  'prop_machine',
   'npc_red',
   'npc_oak',
   'npc_blue',
@@ -46,11 +66,29 @@ function getStorySprite(id: string): HTMLImageElement | null {
   return null;
 }
 
+const PROP_SPRITE_MAP: Partial<Record<TileKind, string>> = {
+  tree: 'tile_tree',
+  fence: 'prop_fence',
+  sign: 'prop_sign',
+  mailbox: 'prop_mailbox',
+  plant: 'prop_plant',
+  table: 'prop_table',
+  bed: 'prop_bed',
+  pc: 'prop_pc',
+  tv: 'prop_tv',
+  bookshelf: 'prop_bookshelf',
+  pokeball_table: 'prop_pokeball_table',
+  nes: 'prop_nes',
+  map_table: 'prop_map_table',
+  machine: 'prop_machine',
+};
+
 export class StoryScene {
   private mapId: StoryMapId = 'pallet_town';
-  // Start right outside Red's House in Pallet Town (classic overview!)
   private px = 5 * TILE + TILE / 2;
   private py = 7 * TILE + TILE / 2;
+  private lastStepTx = 5;
+  private lastStepTy = 7;
   private facing: 'up' | 'down' | 'left' | 'right' = 'down';
   private walkAnim = 0;
   private isMoving = false;
@@ -101,10 +139,12 @@ export class StoryScene {
     this.mapId = 'pallet_town';
     this.px = 5 * TILE + TILE / 2;
     this.py = 7 * TILE + TILE / 2;
+    this.lastStepTx = 5;
+    this.lastStepTy = 7;
     this.facing = 'down';
     this.dialogLines = [
       'Welcome to PALLET TOWN!',
-      'Explore the houses, visit PROF. OAK\'S LAB, or click the rustling tall grass to battle a wild POKéMON!',
+      'Explore the houses, visit PROF. OAK\'S LAB, or walk into the tall grass up north to battle wild POKéMON!',
     ];
     this.dialogIndex = 0;
     this.pendingWarp = null;
@@ -146,6 +186,8 @@ export class StoryScene {
         this.mapId = this.pendingWarp.toMap;
         this.px = this.pendingWarp.toX * TILE + TILE / 2;
         this.py = this.pendingWarp.toY * TILE + TILE / 2;
+        this.lastStepTx = this.pendingWarp.toX;
+        this.lastStepTy = this.pendingWarp.toY;
         this.facing = this.pendingWarp.facing;
         this.pendingWarp = null;
         this.fadeDir = 'in';
@@ -180,7 +222,7 @@ export class StoryScene {
 
     const map = STORY_MAPS[this.mapId];
 
-    // Clicking / tapping directly on any rustling tall grass tile spawns a wild Pokémon!
+    // Clicking / tapping directly on any rustling tall grass tile triggers an encounter!
     if (this.input.canvasTap.pending) {
       const worldX = this.input.canvasTap.x + this.lastCamX;
       const worldY = this.input.canvasTap.y + this.lastCamY;
@@ -203,7 +245,6 @@ export class StoryScene {
       }
       const npc = map.npcs.find((n) => n.x === target.tx && n.y === target.ty);
       if (npc) {
-        // Turn NPC to face Red!
         npc.facing =
           this.facing === 'up'
             ? 'down'
@@ -222,11 +263,11 @@ export class StoryScene {
       }
     }
 
-    // Smooth walking with joystick or WASD/Arrows
+    // Smooth responsive walking with joystick or WASD/Arrows
     const mv = this.input.getMoveVector();
     this.isMoving = Math.hypot(mv.x, mv.y) > 0.12;
     if (this.isMoving) {
-      this.walkAnim += dt * 9;
+      this.walkAnim += dt * 11;
       if (Math.abs(mv.x) > Math.abs(mv.y)) {
         this.facing = mv.x > 0 ? 'right' : 'left';
       } else {
@@ -243,15 +284,30 @@ export class StoryScene {
         this.py = nextY;
       }
 
-      // Check Route 1 exit block trigger (keep player inside Pallet Town!)
       const tx = Math.floor(this.px / TILE);
       const ty = Math.floor(this.py / TILE);
+
+      // Check Route 1 exit block trigger (keep player inside Pallet Town!)
       const blocked = map.blockedTriggers?.find((b) => b.x === tx && b.y === ty);
       if (blocked) {
         this.py = (ty + 1) * TILE + TILE * 0.55;
         this.facing = 'down';
+        this.lastStepTx = tx;
+        this.lastStepTy = ty + 1;
         this.openDialog(blocked.lines);
         return;
+      }
+
+      // 10% wild Pokémon encounter chance every time Red steps onto a new tall_grass tile!
+      if (tx !== this.lastStepTx || ty !== this.lastStepTy) {
+        this.lastStepTx = tx;
+        this.lastStepTy = ty;
+        if (map.tiles[ty]?.[tx] === 'tall_grass') {
+          if (Math.random() < WILD_GRASS_CHANCE_PER_STEP) {
+            this.triggerWildGrassEncounter();
+            return;
+          }
+        }
       }
 
       // Check door / stair / exit mat warps
@@ -305,11 +361,9 @@ export class StoryScene {
     const worldW = map.width * TILE;
     const worldH = map.height * TILE;
 
-    // Clear backdrop (black for interiors, deep forest green for outdoor)
     ctx.fillStyle = map.isOutdoor ? '#14331b' : '#0f172a';
     ctx.fillRect(0, 0, width, height);
 
-    // Camera centered on Red (clamped to map or centered for small interiors)
     let camX = this.px - width / 2;
     let camY = this.py - height / 2;
     if (worldW <= width) {
@@ -328,46 +382,82 @@ export class StoryScene {
 
     ctx.save();
     ctx.translate(-this.lastCamX, -this.lastCamY);
-
-    // Draw all tiles
     ctx.imageSmoothingEnabled = false;
+
+    // LAYER 1: Seamless Base Ground (never cut out by props or buildings!)
     for (let row = 0; row < map.height; row++) {
       for (let col = 0; col < map.width; col++) {
-        this.drawTile(ctx, map.tiles[row][col], col * TILE, row * TILE, col, row);
+        const tile = map.tiles[row][col];
+        this.drawGroundLayer(ctx, map, tile, col * TILE, row * TILE, col, row);
       }
     }
 
-    // Draw crisp AI-generated FireRed buildings over their exact tile footprints in Pallet Town!
+    // LAYER 2: Walkable Ground Overlays (Flowers, Tall Grass, Rugs, Stairs)
+    for (let row = 0; row < map.height; row++) {
+      for (let col = 0; col < map.width; col++) {
+        const tile = map.tiles[row][col];
+        this.drawGroundOverlay(ctx, tile, col * TILE, row * TILE, col, row);
+      }
+    }
+
+    // LAYER 3: Y-Sorted Transparent Objects (Buildings, Props, Trees, Signs, Mailboxes, NPCs, Red)
+    // Overlapping sprites NEVER replace or erase what is behind them!
+    type DepthItem = { sortY: number; draw: () => void };
+    const depthItems: DepthItem[] = [];
+
     if (this.mapId === 'pallet_town') {
       const houseImg = getStorySprite('bldg_house');
       const labImg = getStorySprite('bldg_lab');
       if (houseImg) {
-        // Red's House (5×4 tiles at col 3, row 3)
-        ctx.drawImage(houseImg, 3 * TILE, 3 * TILE, 5 * TILE, 4 * TILE);
-        // Blue's House (5×4 tiles at col 14, row 3)
-        ctx.drawImage(houseImg, 14 * TILE, 3 * TILE, 5 * TILE, 4 * TILE);
+        depthItems.push({
+          sortY: (3 + 4) * TILE - 4,
+          draw: () => ctx.drawImage(houseImg, 3 * TILE, 3 * TILE, 5 * TILE, 4 * TILE),
+        });
+        depthItems.push({
+          sortY: (3 + 4) * TILE - 4,
+          draw: () => ctx.drawImage(houseImg, 14 * TILE, 3 * TILE, 5 * TILE, 4 * TILE),
+        });
       }
       if (labImg) {
-        // Prof. Oak's Research Lab (8×5 tiles at col 12, row 10)
-        ctx.drawImage(labImg, 12 * TILE, 10 * TILE, 8 * TILE, 5 * TILE);
+        depthItems.push({
+          sortY: (10 + 5) * TILE - 4,
+          draw: () => ctx.drawImage(labImg, 12 * TILE, 10 * TILE, 8 * TILE, 5 * TILE),
+        });
       }
-      // Draw mailboxes neatly in front of Red's & Blue's houses
-      this.drawTile(ctx, 'mailbox', 3 * TILE, 6 * TILE, 3, 6);
-      this.drawTile(ctx, 'mailbox', 14 * TILE, 6 * TILE, 14, 6);
     }
 
-    // Y-sort NPCs + Player Red for proper depth
-    type CharDraw = { y: number; draw: () => void };
-    const chars: CharDraw[] = map.npcs.map((npc) => ({
-      y: npc.y * TILE + TILE / 2,
-      draw: () => this.drawNpc(ctx, npc),
-    }));
-    chars.push({
-      y: this.py,
-      draw: () => this.drawPlayerRed(ctx, this.px, this.py),
+    for (let row = 0; row < map.height; row++) {
+      for (let col = 0; col < map.width; col++) {
+        const tile = map.tiles[row][col];
+        const spriteId = PROP_SPRITE_MAP[tile];
+        if (!spriteId) continue;
+        const img = getStorySprite(spriteId);
+        if (!img) continue;
+        const x = col * TILE;
+        const y = row * TILE;
+        // Mailboxes & signs sit slightly in front of house bottom edges
+        const frontBias = tile === 'mailbox' || tile === 'sign' ? 2 : 0;
+        depthItems.push({
+          sortY: (row + 1) * TILE + frontBias,
+          draw: () => ctx.drawImage(img, x, y, TILE, TILE),
+        });
+      }
+    }
+
+    for (const npc of map.npcs) {
+      depthItems.push({
+        sortY: (npc.y + 1) * TILE - 2,
+        draw: () => this.drawCharacterSprite(ctx, this.getNpcSpriteId(npc.id), npc.x * TILE + TILE / 2, npc.y * TILE + TILE / 2, npc.facing, false),
+      });
+    }
+
+    depthItems.push({
+      sortY: this.py + 12,
+      draw: () => this.drawCharacterSprite(ctx, 'npc_red', this.px, this.py, this.facing, this.isMoving),
     });
-    chars.sort((a, b) => a.y - b.y);
-    for (const c of chars) c.draw();
+
+    depthItems.sort((a, b) => a.sortY - b.sortY);
+    for (const item of depthItems) item.draw();
 
     ctx.restore();
 
@@ -384,7 +474,7 @@ export class StoryScene {
     ctx.fillText(map.title, 24, 31);
     ctx.restore();
 
-    // Context prompt if facing an NPC, interactable, or rustling tall grass
+    // Context prompt if facing an NPC, interactable, or tall grass
     if (this.dialogLines.length === 0) {
       const fTile = this.getFacingTile();
       const hasNpc = map.npcs.some((n) => n.x === fTile.tx && n.y === fTile.ty);
@@ -402,7 +492,7 @@ export class StoryScene {
         ctx.font = 'bold 11px ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.fillText(
-          hasGrass ? 'CLICK OR ATK — SEARCH GRASS!' : hasNpc ? 'PRESS ATK TO TALK' : 'PRESS ATK TO READ',
+          hasGrass ? 'WILD GRASS (10% PER STEP)' : hasNpc ? 'PRESS ATK TO TALK' : 'PRESS ATK TO READ',
           width / 2,
           30,
         );
@@ -410,19 +500,73 @@ export class StoryScene {
       }
     }
 
-    // Authentic FireRed Bottom Dialog Box
     if (this.dialogLines.length > 0) {
       this.drawDialogBox(ctx, width, height, this.dialogLines[this.dialogIndex]);
     }
 
-    // Warp fade overlay
     if (this.fadeAlpha > 0.01) {
       ctx.fillStyle = `rgba(0, 0, 0, ${this.fadeAlpha})`;
       ctx.fillRect(0, 0, width, height);
     }
   }
 
-  private drawTile(
+  private drawGroundLayer(
+    ctx: CanvasRenderingContext2D,
+    map: StoryMapDef,
+    tile: TileKind,
+    x: number,
+    y: number,
+    col: number,
+    row: number,
+  ): void {
+    if (map.isOutdoor) {
+      if (tile === 'water') {
+        const waterImg = getStorySprite('tile_water');
+        if (!waterImg) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, TILE, TILE);
+        ctx.clip();
+        const scrollX = (this.worldTime * 14) % TILE;
+        const scrollY = (this.worldTime * 5 + Math.sin(this.worldTime * 1.4) * 2.5) % TILE;
+        const ox = ((scrollX % TILE) + TILE) % TILE;
+        const oy = ((scrollY % TILE) + TILE) % TILE;
+        for (let dx = -1; dx <= 0; dx++) {
+          for (let dy = -1; dy <= 0; dy++) {
+            ctx.drawImage(waterImg, x + ox + dx * TILE, y + oy + dy * TILE, TILE, TILE);
+          }
+        }
+        const waveSheen = 0.06 + 0.07 * Math.sin(this.worldTime * 2.6 - col * 0.65 - row * 0.45);
+        ctx.fillStyle = `rgba(224, 242, 254, ${waveSheen})`;
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.restore();
+        return;
+      }
+
+      if (tile === 'path') {
+        const pathImg = getStorySprite('tile_path');
+        if (pathImg) ctx.drawImage(pathImg, x, y, TILE, TILE);
+        return;
+      }
+
+      const grassImg = getStorySprite('tile_grass');
+      if (grassImg) ctx.drawImage(grassImg, x, y, TILE, TILE);
+      return;
+    }
+
+    // Indoor base floor or wall trim (100% generated image textures!)
+    if (tile === 'wall_in') {
+      const wallImg = getStorySprite('tile_wall_in');
+      if (wallImg) ctx.drawImage(wallImg, x, y, TILE, TILE);
+      return;
+    }
+
+    const floorId = map.id === 'oaks_lab' ? 'tile_floor_lab' : 'tile_floor_wood';
+    const floorImg = getStorySprite(floorId);
+    if (floorImg) ctx.drawImage(floorImg, x, y, TILE, TILE);
+  }
+
+  private drawGroundOverlay(
     ctx: CanvasRenderingContext2D,
     tile: TileKind,
     x: number,
@@ -430,418 +574,42 @@ export class StoryScene {
     col: number,
     row: number,
   ): void {
-    // Base ground
-    const isOutdoorTile =
-      tile === 'grass' ||
-      tile === 'path' ||
-      tile === 'tree' ||
-      tile === 'water' ||
-      tile === 'flower' ||
-      tile === 'fence' ||
-      tile === 'sign' ||
-      tile === 'mailbox' ||
-      tile === 'tall_grass' ||
-      tile === 'roof_red' ||
-      tile === 'wall_house' ||
-      tile === 'window_house' ||
-      tile === 'door' ||
-      tile === 'roof_lab' ||
-      tile === 'wall_lab' ||
-      tile === 'window_lab';
-
-    if (isOutdoorTile) {
-      const grassImg = getStorySprite('tile_grass');
-      if (grassImg) {
-        ctx.drawImage(grassImg, x, y, TILE, TILE);
-      } else {
-        ctx.fillStyle = (col + row) % 2 === 0 ? '#5fc45a' : '#56ba51';
-        ctx.fillRect(x, y, TILE, TILE);
-      }
-    } else if (tile === 'floor_lab') {
-      ctx.fillStyle = (col + row) % 2 === 0 ? '#e2e8f0' : '#cbd5e1';
-      ctx.fillRect(x, y, TILE, TILE);
-    } else {
-      ctx.fillStyle = '#e7c697';
-      ctx.fillRect(x, y, TILE, TILE);
-      ctx.strokeStyle = 'rgba(146, 64, 14, 0.16)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x, y, TILE, TILE / 2);
+    if (tile === 'flower') {
+      const img = getStorySprite('prop_flower');
+      if (!img) return;
+      const sway = Math.sin(this.worldTime * 3.8 + col * 0.9) * 1.4;
+      ctx.drawImage(img, x + sway, y, TILE, TILE);
+      return;
     }
 
-    switch (tile) {
-      case 'path': {
-        const pathImg = getStorySprite('tile_path');
-        if (pathImg) {
-          ctx.drawImage(pathImg, x, y, TILE, TILE);
-        } else {
-          ctx.fillStyle = (col + row) % 2 === 0 ? '#e8d5a8' : '#dfc996';
-          ctx.fillRect(x, y, TILE, TILE);
-        }
-        break;
-      }
+    if (tile === 'tall_grass') {
+      const img = getStorySprite('prop_tall_grass');
+      if (!img) return;
+      const windSkew = Math.sin(this.worldTime * 3.8 + col * 0.75 + row * 0.5) * 0.1;
+      const rustleSlot = Math.floor(this.worldTime / 2.8) % 6;
+      const tileHash = (col * 7 + row * 13) % 6;
+      const rustlePhase = (this.worldTime % 2.8) / 2.8;
+      const isRustling = tileHash === rustleSlot && rustlePhase < 0.45;
+      const shakeX = isRustling ? Math.sin(this.worldTime * 42) * 2.4 : 0;
 
-      case 'tree': {
-        const treeImg = getStorySprite('tile_tree');
-        if (treeImg) {
-          ctx.drawImage(treeImg, x, y, TILE, TILE);
-        } else {
-          ctx.fillStyle = '#14532d';
-          ctx.fillRect(x + 2, y + 6, TILE - 4, TILE - 6);
-          ctx.fillStyle = '#15803d';
-          ctx.beginPath();
-          ctx.arc(x + 16, y + 14, 14, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#22c55e';
-          ctx.beginPath();
-          ctx.arc(x + 14, y + 10, 9, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#78350f';
-          ctx.fillRect(x + 12, y + 25, 8, 7);
-        }
-        break;
-      }
-
-      case 'water': {
-        const waterImg = getStorySprite('tile_water');
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x, y, TILE, TILE);
-        ctx.clip();
-
-        // Continuous world-space drift so side-by-side water tiles flow as one seamless body!
-        const scrollX = (this.worldTime * 14) % TILE;
-        const scrollY = (this.worldTime * 5 + Math.sin(this.worldTime * 1.4) * 2.5) % TILE;
-        const ox = ((scrollX % TILE) + TILE) % TILE;
-        const oy = ((scrollY % TILE) + TILE) % TILE;
-
-        if (waterImg) {
-          for (let dx = -1; dx <= 0; dx++) {
-            for (let dy = -1; dy <= 0; dy++) {
-              ctx.drawImage(waterImg, x + ox + dx * TILE, y + oy + dy * TILE, TILE, TILE);
-            }
-          }
-          // Soft traveling wave sheen synchronized across neighboring columns & rows
-          const waveSheen = 0.06 + 0.07 * Math.sin(this.worldTime * 2.6 - col * 0.65 - row * 0.45);
-          ctx.fillStyle = `rgba(224, 242, 254, ${waveSheen})`;
-          ctx.fillRect(x, y, TILE, TILE);
-        } else {
-          ctx.fillStyle = '#2563eb';
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.fillStyle = '#60a5fa';
-          ctx.fillRect(x + ox - TILE, y + 8, 16, 3);
-          ctx.fillRect(x + ox, y + 8, 16, 3);
-          ctx.fillRect(x + ((ox + 16) % TILE) - TILE, y + 22, 16, 3);
-          ctx.fillRect(x + ((ox + 16) % TILE), y + 22, 16, 3);
-        }
-        ctx.restore();
-        break;
-      }
-
-      case 'flower': {
-        const sway = Math.sin(this.worldTime * 4 + col) * 1.5;
-        for (const [fx, fy, c] of [
-          [8, 10, '#ef4444'],
-          [22, 12, '#facc15'],
-          [14, 24, '#ef4444'],
-        ] as const) {
-          ctx.fillStyle = c;
-          ctx.beginPath();
-          ctx.arc(x + fx + sway, y + fy, 4, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#fef08a';
-          ctx.fillRect(x + fx + sway - 1, y + fy - 1, 2, 2);
-        }
-        break;
-      }
-
-      case 'tall_grass': {
-        // Traveling wind wave bending tall grass tufts + periodic rustle hinting a hiding Pokémon!
-        const wind = Math.sin(this.worldTime * 3.8 + col * 0.75 + row * 0.5) * 3.2;
-        const rustleSlot = Math.floor(this.worldTime / 2.8) % 6;
-        const tileHash = (col * 7 + row * 13) % 6;
-        const rustlePhase = (this.worldTime % 2.8) / 2.8;
-        const isRustling = tileHash === rustleSlot && rustlePhase < 0.45;
-        const shake = isRustling ? Math.sin(this.worldTime * 42) * 3.2 : 0;
-
-        // Back row of dark-emerald tall grass blades
-        ctx.strokeStyle = '#14532d';
-        ctx.lineWidth = 3.5;
-        ctx.lineCap = 'round';
-        for (let i = 0; i < 4; i++) {
-          const bx = x + 4 + i * 8;
-          ctx.beginPath();
-          ctx.moveTo(bx, y + 26);
-          ctx.quadraticCurveTo(bx + (wind + shake) * 0.5, y + 15, bx + wind + shake, y + 6);
-          ctx.stroke();
-        }
-
-        // Front row of bright-green swaying blades
-        ctx.strokeStyle = isRustling ? '#4ade80' : '#22c55e';
-        ctx.lineWidth = 2.6;
-        for (let i = 0; i < 4; i++) {
-          const bx = x + 6 + i * 7.5;
-          ctx.beginPath();
-          ctx.moveTo(bx, y + 29);
-          ctx.quadraticCurveTo(bx + (wind + shake) * 0.6, y + 18, bx + wind * 1.15 + shake, y + 10);
-          ctx.stroke();
-        }
-
-        // Fluttering leaf motes rising when a Pokémon rustles inside the grass!
-        if (isRustling) {
-          const lift = (rustlePhase / 0.45) * 14;
-          ctx.fillStyle = '#86efac';
-          ctx.fillRect(x + 8 + Math.sin(this.worldTime * 22) * 5, y + 14 - lift, 4, 3);
-          ctx.fillRect(x + 20 - Math.cos(this.worldTime * 20) * 5, y + 18 - lift * 0.8, 3, 3);
-        }
-        break;
-      }
-
-      case 'fence':
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(x + 2, y + 8, 6, 20);
-        ctx.fillRect(x + 13, y + 8, 6, 20);
-        ctx.fillRect(x + 24, y + 8, 6, 20);
-        ctx.fillRect(x, y + 12, TILE, 5);
-        ctx.fillRect(x, y + 21, TILE, 4);
-        ctx.strokeStyle = '#94a3b8';
-        ctx.strokeRect(x, y + 12, TILE, 5);
-        break;
-
-      case 'sign':
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(x + 13, y + 18, 6, 12);
-        ctx.fillStyle = '#d97706';
-        ctx.fillRect(x + 4, y + 5, 24, 16);
-        ctx.strokeStyle = '#451a03';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x + 4, y + 5, 24, 16);
-        ctx.fillStyle = '#fef3c7';
-        ctx.fillRect(x + 7, y + 9, 18, 2);
-        ctx.fillRect(x + 7, y + 14, 14, 2);
-        break;
-
-      case 'mailbox':
-        ctx.fillStyle = '#64748b';
-        ctx.fillRect(x + 13, y + 16, 6, 14);
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(x + 7, y + 7, 18, 12);
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(x + 10, y + 11, 12, 4);
-        break;
-
-      case 'roof_red':
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = '#b91c1c';
-        ctx.fillRect(x, y + 14, TILE, 4);
-        ctx.fillRect(x, y + 28, TILE, 4);
-        break;
-
-      case 'wall_house':
-        ctx.fillStyle = '#f1f5f9';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(x, y + 26, TILE, 6);
-        break;
-
-      case 'window_house':
-        ctx.fillStyle = '#f1f5f9';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(x + 5, y + 5, 22, 20);
-        ctx.strokeStyle = '#1e3a8a';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x + 5, y + 5, 22, 20);
-        ctx.fillStyle = '#e0f2fe';
-        ctx.fillRect(x + 7, y + 7, 6, 6);
-        break;
-
-      case 'roof_lab':
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = '#64748b';
-        ctx.fillRect(x, y + 15, TILE, 3);
-        ctx.fillRect(x, y + 28, TILE, 4);
-        break;
-
-      case 'wall_lab':
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(x, y + 27, TILE, 5);
-        break;
-
-      case 'window_lab':
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = '#0ea5e9';
-        ctx.fillRect(x + 3, y + 6, 26, 18);
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x + 3, y + 6, 26, 18);
-        break;
-
-      case 'door':
-        ctx.fillStyle = '#f1f5f9';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(x + 5, y + 2, 22, 30);
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        ctx.arc(x + 22, y + 18, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-
-      case 'wall_in':
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(x, y + 22, TILE, 10);
-        break;
-
-      case 'rug_exit':
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(x + 2, y + 6, TILE - 4, TILE - 8);
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x + 4, y + 8, TILE - 8, TILE - 12);
-        break;
-
-      case 'stairs_up':
-      case 'stairs_down':
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
-        ctx.fillStyle = '#b45309';
-        for (let s = 0; s < 4; s++) {
-          ctx.fillRect(x + 4, y + 4 + s * 6, TILE - 8, 4);
-        }
-        break;
-
-      case 'table':
-      case 'map_table':
-      case 'pokeball_table':
-        ctx.fillStyle = '#b45309';
-        ctx.fillRect(x + 1, y + 2, TILE - 2, TILE - 4);
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x + 1, y + 2, TILE - 2, TILE - 4);
-        if (tile === 'map_table') {
-          ctx.fillStyle = '#86efac';
-          ctx.fillRect(x + 6, y + 6, 20, 18);
-          ctx.fillStyle = '#38bdf8';
-          ctx.fillRect(x + 6, y + 18, 12, 6);
-        } else if (tile === 'pokeball_table') {
-          // Iconic starter Poké Ball sitting on Oak's lab table!
-          ctx.fillStyle = '#ef4444';
-          ctx.beginPath();
-          ctx.arc(x + 16, y + 14, 7, Math.PI, 0);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(x + 16, y + 14, 7, 0, Math.PI);
-          ctx.fill();
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.arc(x + 16, y + 14, 7, 0, Math.PI * 2);
-          ctx.moveTo(x + 9, y + 14);
-          ctx.lineTo(x + 23, y + 14);
-          ctx.stroke();
-        }
-        break;
-
-      case 'bed':
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(x + 3, y + 2, TILE - 6, TILE - 4);
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(x + 5, y + 4, TILE - 10, 10);
-        break;
-
-      case 'pc':
-      case 'machine':
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(x + 3, y + 2, TILE - 6, TILE - 4);
-        ctx.fillStyle = tile === 'pc' ? '#38bdf8' : '#22c55e';
-        ctx.fillRect(x + 6, y + 6, TILE - 12, 12);
-        break;
-
-      case 'tv':
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(x + 3, y + 4, TILE - 6, TILE - 6);
-        ctx.fillStyle = '#60a5fa';
-        ctx.fillRect(x + 6, y + 7, TILE - 12, 13);
-        break;
-
-      case 'nes':
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(x + 7, y + 9, 18, 14);
-        ctx.fillStyle = '#7c3aed';
-        ctx.fillRect(x + 11, y + 13, 10, 5);
-        break;
-
-      case 'bookshelf':
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(x + 5, y + 6, 5, 8);
-        ctx.fillStyle = '#3b82f6';
-        ctx.fillRect(x + 11, y + 6, 5, 8);
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(x + 17, y + 6, 5, 8);
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(x + 5, y + 18, 8, 8);
-        ctx.fillStyle = '#a855f7';
-        ctx.fillRect(x + 15, y + 18, 9, 8);
-        break;
-
-      case 'plant':
-        ctx.fillStyle = '#b45309';
-        ctx.fillRect(x + 9, y + 18, 14, 11);
-        ctx.fillStyle = '#16a34a';
-        ctx.beginPath();
-        ctx.arc(x + 16, y + 13, 10, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-    }
-  }
-
-  private drawPlayerRed(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    const bob = this.isMoving ? Math.abs(Math.sin(this.walkAnim)) * -3.5 : 0;
-    const tilt = this.isMoving ? Math.sin(this.walkAnim) * 0.08 : 0;
-
-    ctx.save();
-    ctx.translate(x, y);
-
-    // Ground shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(0, 11, 10, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const redImg = getStorySprite('npc_red');
-    if (redImg) {
       ctx.save();
-      ctx.translate(0, bob);
-      ctx.rotate(tilt);
-      if (this.facing === 'left') ctx.scale(-1, 1);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(redImg, -16, -24, 32, 36);
-      ctx.restore();
+      ctx.translate(x + TILE / 2 + shakeX, y + TILE);
+      ctx.transform(1, 0, windSkew, 1, 0, 0);
+      ctx.drawImage(img, -TILE / 2, -TILE, TILE, TILE);
       ctx.restore();
       return;
     }
 
-    const stride = this.isMoving ? Math.sin(this.walkAnim) * 3 : 0;
-    ctx.fillStyle = '#1d4ed8';
-    ctx.fillRect(-6, 2 + stride * 0.5, 5, 9);
-    ctx.fillRect(1, 2 - stride * 0.5, 5, 9);
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(-8, -7 + bob, 16, 11);
-    ctx.fillStyle = '#fed7aa';
-    ctx.beginPath();
-    ctx.arc(0, -13 + bob, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    if (tile === 'rug_exit') {
+      const img = getStorySprite('prop_rug_exit');
+      if (img) ctx.drawImage(img, x, y, TILE, TILE);
+      return;
+    }
+
+    if (tile === 'stairs_up' || tile === 'stairs_down') {
+      const img = getStorySprite('prop_stairs');
+      if (img) ctx.drawImage(img, x, y, TILE, TILE);
+    }
   }
 
   private getNpcSpriteId(npcId: string): string {
@@ -860,44 +628,32 @@ export class StoryScene {
     }
   }
 
-  private drawNpc(ctx: CanvasRenderingContext2D, npc: NpcDef): void {
-    const x = npc.x * TILE + TILE / 2;
-    const y = npc.y * TILE + TILE / 2;
+  /**
+   * Renders a 3-direction AI-generated character sheet (96×36 = 3 frames of 32×36:
+   *   frame 0 = front/down, frame 1 = back/up, frame 2 = right side [mirrored for left])
+   */
+  private drawCharacterSprite(
+    ctx: CanvasRenderingContext2D,
+    spriteId: string,
+    x: number,
+    y: number,
+    facing: 'up' | 'down' | 'left' | 'right',
+    moving: boolean,
+  ): void {
+    const img = getStorySprite(spriteId);
+    if (!img) return;
+
+    const frame = facing === 'down' ? 0 : facing === 'up' ? 1 : 2;
+    const flipX = facing === 'left';
+    const bob = moving ? Math.abs(Math.sin(this.walkAnim)) * -3.5 : 0;
+    const tilt = moving ? Math.sin(this.walkAnim) * 0.07 : 0;
 
     ctx.save();
-    ctx.translate(x, y);
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
-    ctx.beginPath();
-    ctx.ellipse(0, 11, 10, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const img = getStorySprite(this.getNpcSpriteId(npc.id));
-    if (img) {
-      ctx.save();
-      if (npc.facing === 'left') ctx.scale(-1, 1);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, -16, -24, 32, 36);
-      ctx.restore();
-      ctx.restore();
-      return;
-    }
-
-    // Fallback geometric sprite
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(-6, 2, 5, 9);
-    ctx.fillRect(1, 2, 5, 9);
-    ctx.fillStyle = npc.shirtColor;
-    ctx.fillRect(-8, -7, 16, npc.isLabCoat ? 14 : 11);
-    ctx.fillStyle = '#fed7aa';
-    ctx.beginPath();
-    ctx.arc(0, -13, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = npc.hairColor;
-    ctx.beginPath();
-    ctx.arc(0, -15, 8.2, Math.PI, 0);
-    ctx.fill();
-
+    ctx.translate(x, y + bob);
+    ctx.rotate(tilt);
+    if (flipX) ctx.scale(-1, 1);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, frame * 32, 0, 32, 36, -16, -24, 32, 36);
     ctx.restore();
   }
 
@@ -917,7 +673,6 @@ export class StoryScene {
     ctx.lineWidth = 2;
     ctx.strokeRect(bx + 4, by + 4, bw - 8, bh - 8);
 
-    // Word-wrap text neatly inside FireRed dialog box
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 15px sans-serif';
     ctx.textAlign = 'left';
@@ -939,7 +694,6 @@ export class StoryScene {
       ctx.fillText(ln, bx + 20, by + 30 + idx * 22);
     });
 
-    // Blinking red FireRed continue arrow
     if (Math.floor(this.worldTime * 3) % 2 === 0) {
       ctx.fillStyle = '#ef4444';
       ctx.font = 'bold 14px sans-serif';
