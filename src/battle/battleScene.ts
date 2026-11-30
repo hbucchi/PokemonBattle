@@ -46,12 +46,14 @@ export interface BattleUiSnapshot {
 
 const ARENA = {
   left: 24,
-  top: 72,
+  top: 78,
   right: 696,
   bottom: 408,
 };
 
 const PASSIVE_MP_PER_SEC = 1.0;
+const PASSIVE_STAMINA_PER_SEC = 2.5;
+const JUMP_STAMINA_COST = 8;
 const MAX_FLY_ENERGY = 100;
 const FLY_DRAIN_PER_SEC = 4.0;
 const FLY_REGEN_PER_SEC = 1.0;
@@ -341,6 +343,7 @@ export class BattleScene {
   private spawnNextRandomEncounter(silent: boolean): void {
     const activeMember = this.party[this.activePartyIndex];
     activeMember.mp = activeMember.stats.maxMp;
+    activeMember.stamina = activeMember.stats.maxStamina;
     activeMember.flyEnergy = MAX_FLY_ENERGY;
 
     const enc = pickRandomArenaEnemy(activeMember.level);
@@ -473,6 +476,7 @@ export class BattleScene {
               const maxHp = this.getMaxHp(m);
               m.hp = Math.min(maxHp, m.hp + Math.round(maxHp * 0.4));
               m.mp = m.stats.maxMp;
+              m.stamina = m.stats.maxStamina;
               m.flyEnergy = MAX_FLY_ENERGY;
             }
           }
@@ -539,7 +543,7 @@ export class BattleScene {
       }
     }
 
-    // Hold CHARGE (upper button) to speed up Energy recovery (2/s at Lv1 -> 25/s at Lv70)
+    // Hold CHARGE (upper button) to speed up Energy & Stamina recovery
     const wantsCharge = this.input.isHeld('charge') && !f.castingMove && f.z <= 0.5 && f.dashTimer <= 0;
     f.isCharging = wantsCharge;
     if (f.isCharging) {
@@ -547,6 +551,7 @@ export class BattleScene {
       f.vy *= 0.75;
       const chargeRate = getChargeMpPerSec(f.member.level);
       f.member.mp = Math.min(f.member.stats.maxMp, f.member.mp + chargeRate * dt);
+      f.member.stamina = Math.min(f.member.stats.maxStamina, f.member.stamina + chargeRate * 1.15 * dt);
       if (Math.random() < 0.55) {
         this.particles.push({
           x: f.x + (Math.random() - 0.5) * 32,
@@ -554,34 +559,40 @@ export class BattleScene {
           vx: (Math.random() - 0.5) * 14,
           vy: -80 - Math.random() * 65,
           radius: 2.5 + Math.random() * 2,
-          color: Math.random() < 0.5 ? '#38bdf8' : '#fde047',
+          color: Math.random() < 0.5 ? '#38bdf8' : '#fb923c',
           life: 0.35,
           maxLife: 0.35,
         });
       }
     }
 
-    // JUMP / FLY (lower button — Flying-types hold JMP to hover & attack in midair!)
+    // JUMP / FLY (lower button — spends Stamina on jump; Flying-types hold JMP to hover!)
     const move = this.input.getMoveVector();
     const isFlyingType = f.member.species.types.includes('flying');
     const holdingJump = this.input.isHeld('jump');
 
     if (this.input.wasPressed('jump') && f.z <= 0.5 && !f.castingMove) {
-      f.vz = f.member.stats.jumpVelocity;
-      f.isCharging = false;
-      this.audio.play('dash_tackle', 0.16);
-      this.spawnBurst(f.x, f.y + 10, '#e2e8f0', 7);
-      if (move.x !== 0 || move.y !== 0) {
-        f.vx = move.x * f.member.stats.moveSpeed * 1.25;
-        f.vy = move.y * f.member.stats.moveSpeed * 1.25;
-        f.facingX = move.x;
-        f.facingY = move.y;
+      if (f.member.stamina < JUMP_STAMINA_COST) {
+        this.spawnText(f.x, f.y - 26, 'LOW STAMINA!', '#fb923c', 0.85);
+      } else {
+        f.member.stamina -= JUMP_STAMINA_COST;
+        f.vz = f.member.stats.jumpVelocity;
+        f.isCharging = false;
+        this.audio.play('dash_tackle', 0.16);
+        this.spawnBurst(f.x, f.y + 10, '#e2e8f0', 7);
+        if (move.x !== 0 || move.y !== 0) {
+          f.vx = move.x * f.member.stats.moveSpeed * 1.25;
+          f.vy = move.y * f.member.stats.moveSpeed * 1.25;
+          f.facingX = move.x;
+          f.facingY = move.y;
+        }
       }
     }
 
     if (isFlyingType && holdingJump && f.member.flyEnergy > 0) {
       // Take off if already holding on ground, or lock into hover once airborne
-      if (f.z <= 0.5 && !f.castingMove && f.vz <= 0) {
+      if (f.z <= 0.5 && !f.castingMove && f.vz <= 0 && f.member.stamina >= JUMP_STAMINA_COST) {
+        f.member.stamina -= JUMP_STAMINA_COST;
         f.vz = f.member.stats.jumpVelocity;
       }
       if (f.z >= FLY_HOVER_Z - 6 || (f.z > 12 && f.vz <= 0)) {
@@ -604,7 +615,7 @@ export class BattleScene {
       }
     }
 
-    // BASIC ATTACK (left button) — fires Slot 0 basic physical attack (0 EN)
+    // BASIC ATTACK (left button) — fires Slot 0 basic physical attack (free)
     if (this.input.wasPressed('basicAttack') && !f.castingMove) {
       f.isCharging = false;
       const basicId = f.member.species.moves[0];
@@ -630,9 +641,16 @@ export class BattleScene {
     }
   }
 
-  private getEffectiveMpCost(move: MoveDef, slotIndex: number): number {
-    // Slot 0 is every Pokémon's basic physical attack (0 EN); slots 1–3 always cost EN.
-    return slotIndex === 0 ? 0 : Math.max(6, move.mpCost);
+  private getMoveCosts(move: MoveDef, slotIndex: number): { en: number; st: number } {
+    // Slot 0 is every Pokémon's basic attack (0 EN / 0 ST so never soft-locked)
+    if (slotIndex === 0) return { en: 0, st: 0 };
+    const base = Math.max(6, move.mpCost);
+    if (move.category === 'physical') {
+      // Physical abilities spend heavy Stamina + light Energy
+      return { en: Math.max(4, Math.round(base * 0.3)), st: base };
+    }
+    // Special abilities spend heavy Energy + light Stamina
+    return { en: base, st: Math.max(3, Math.round(base * 0.2)) };
   }
 
   private getAimDirection(attacker: Fighter, target: Fighter): { x: number; y: number } {
@@ -661,15 +679,22 @@ export class BattleScene {
     const cd = fighter.member.cooldowns[move.id] ?? 0;
     if (cd > 0) return false;
 
-    const cost = this.getEffectiveMpCost(move, slotIndex);
-    if (fighter.member.mp < cost) {
+    const costs = this.getMoveCosts(move, slotIndex);
+    if (fighter.member.mp < costs.en) {
       if (!fighter.isEnemy) {
         this.spawnText(fighter.x, fighter.y - 28, 'HOLD CHG FOR EN!', '#93c5fd', 0.85);
       }
       return false;
     }
+    if (fighter.member.stamina < costs.st) {
+      if (!fighter.isEnemy) {
+        this.spawnText(fighter.x, fighter.y - 28, 'LOW STAMINA!', '#fb923c', 0.85);
+      }
+      return false;
+    }
 
-    fighter.member.mp -= cost;
+    fighter.member.mp -= costs.en;
+    fighter.member.stamina -= costs.st;
     fighter.member.cooldowns[move.id] = this.getMoveCooldown(move);
     const rawDir = this.getAimDirection(fighter, target);
     const dir = applyAccuracyDeviation(rawDir.x, rawDir.y, fighter.member.level);
@@ -823,7 +848,8 @@ export class BattleScene {
           if (!m) return false;
           if (!isMoveUnlocked(m.id, entry.idx, e.member.level)) return false;
           if ((e.member.cooldowns[m.id] ?? 0) > 0) return false;
-          if (e.member.mp < this.getEffectiveMpCost(m, entry.idx)) return false;
+          const costs = this.getMoveCosts(m, entry.idx);
+          if (e.member.mp < costs.en || e.member.stamina < costs.st) return false;
           if (m.archetype === 'teleport') return true;
           if (m.archetype === 'aoe') return dist < m.radius * 1.15;
           if (m.archetype === 'melee') return dist < m.range + 30;
@@ -866,8 +892,12 @@ export class BattleScene {
     if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt);
     if (f.basicCooldown > 0) f.basicCooldown = Math.max(0, f.basicCooldown - dt);
 
-    // Slow passive Energy recovery (~1 EN/sec); hold CHG to speed up!
+    // Slow passive Energy & Stamina recovery; hold CHG to speed up both!
     f.member.mp = Math.min(f.member.stats.maxMp, f.member.mp + PASSIVE_MP_PER_SEC * dt);
+    f.member.stamina = Math.min(
+      f.member.stats.maxStamina,
+      f.member.stamina + PASSIVE_STAMINA_PER_SEC * dt,
+    );
 
     // Speed-scaled cooldown recovery (faster Pokémon recover abilities faster!)
     const cdStep = dt * f.member.stats.cooldownRecoveryRate;
@@ -1561,12 +1591,12 @@ export class BattleScene {
 
   private drawHUD(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     ctx.fillStyle = '#111827';
-    ctx.fillRect(0, 0, width, 68);
+    ctx.fillRect(0, 0, width, 76);
     ctx.fillStyle = '#1f2937';
-    ctx.fillRect(0, 66, width, 2);
+    ctx.fillRect(0, 74, width, 2);
 
-    this.drawFighterBar(ctx, this.player.member, 16, 7, 270, false);
-    this.drawFighterBar(ctx, this.enemy.member, width - 286, 7, 270, true);
+    this.drawFighterBar(ctx, this.player.member, 16, 4, 270, false);
+    this.drawFighterBar(ctx, this.enemy.member, width - 286, 4, 270, true);
 
     ctx.textAlign = 'center';
     ctx.font = 'bold 10.5px ui-monospace, monospace';
@@ -1577,10 +1607,10 @@ export class BattleScene {
       20,
     );
     ctx.fillStyle = '#38bdf8';
-    ctx.fillText(`WINS: ${this.winStreak}`, width / 2, 36);
+    ctx.fillText(`WINS: ${this.winStreak}`, width / 2, 37);
     if (this.caughtNames.length > 0) {
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`CAUGHT: ${this.caughtNames.length}`, width / 2, 52);
+      ctx.fillText(`CAUGHT: ${this.caughtNames.length}`, width / 2, 54);
     }
 
     // Bottom Move Selector Tray (compact 66px height for extra arena room)
@@ -1604,15 +1634,15 @@ export class BattleScene {
       const unlocked = isMoveUnlocked(move.id, i, this.player.member.level);
       const reqLv = getMoveUnlockLevel(move.id, i);
       const cd = this.player.member.cooldowns[move.id] ?? 0;
-      const effCost = this.getEffectiveMpCost(move, i);
-      const hasMp = this.player.member.mp >= effCost;
+      const costs = this.getMoveCosts(move, i);
+      const canAfford = this.player.member.mp >= costs.en && this.player.member.stamina >= costs.st;
       const isArmedSpecial = unlocked && i === resolvedSpec;
 
       ctx.fillStyle = !unlocked
         ? '#090e1a'
         : isArmedSpecial
           ? '#273552'
-          : hasMp && cd <= 0
+          : canAfford && cd <= 0
             ? '#1e293b'
             : '#0f172a';
       ctx.strokeStyle = !unlocked
@@ -1647,7 +1677,7 @@ export class BattleScene {
         slotY + 13,
       );
 
-      ctx.fillStyle = !unlocked ? '#475569' : hasMp ? '#f8fafc' : '#64748b';
+      ctx.fillStyle = !unlocked ? '#475569' : canAfford ? '#f8fafc' : '#64748b';
       ctx.font = 'bold 12px sans-serif';
       ctx.fillText(move.name, sx + 7, slotY + 29);
 
@@ -1656,9 +1686,19 @@ export class BattleScene {
         ctx.font = 'bold 10.5px ui-monospace, monospace';
         ctx.fillText(`UNLOCKS LV.${reqLv}`, sx + 7, slotY + 43);
       } else {
-        ctx.fillStyle = effCost === 0 ? '#4ade80' : hasMp ? '#38bdf8' : '#ef4444';
-        ctx.font = 'bold 10.5px ui-monospace, monospace';
-        ctx.fillText(effCost === 0 ? 'BASIC • 0 EN' : `${effCost} EN`, sx + 7, slotY + 43);
+        const isPhys = move.category === 'physical';
+        ctx.fillStyle =
+          i === 0 ? '#4ade80' : !canAfford ? '#ef4444' : isPhys ? '#fb923c' : '#38bdf8';
+        ctx.font = 'bold 9.5px ui-monospace, monospace';
+        ctx.fillText(
+          i === 0
+            ? 'BASIC • FREE'
+            : isPhys
+              ? `${costs.st} ST • ${costs.en} EN`
+              : `${costs.en} EN • ${costs.st} ST`,
+          sx + 7,
+          slotY + 43,
+        );
 
         if (cd > 0) {
           const realSec = cd / Math.max(0.1, this.player.member.stats.cooldownRecoveryRate);
@@ -1742,48 +1782,62 @@ export class BattleScene {
     const maxHp = this.getMaxHp(member);
     const hpRatio = Math.max(0, member.hp / maxHp);
     const mpRatio = Math.max(0, member.mp / member.stats.maxMp);
+    const stRatio = Math.max(0, member.stamina / member.stats.maxStamina);
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 12px sans-serif';
+    ctx.font = 'bold 11.5px sans-serif';
     ctx.fillText(
       `Lv.${member.level} ${member.species.name} (${member.species.heightM.toFixed(1)}m)`,
       x,
-      y + 12,
+      y + 11,
     );
 
     const primaryType = member.species.types[0];
     ctx.fillStyle = TYPE_COLORS[primaryType];
-    ctx.fillRect(x + w - 58, y, 58, 14);
+    ctx.fillRect(x + w - 56, y, 56, 13);
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 9.5px ui-monospace, monospace';
+    ctx.font = 'bold 9px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(primaryType.toUpperCase(), x + w - 29, y + 10.5);
+    ctx.fillText(primaryType.toUpperCase(), x + w - 28, y + 10);
 
-    const barY = y + 17;
+    const barY = y + 15;
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(x, barY, w, 11);
+    ctx.fillRect(x, barY, w, 10);
     ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.22 ? '#facc15' : '#ef4444';
-    ctx.fillRect(x + 1, barY + 1, (w - 2) * hpRatio, 9);
+    ctx.fillRect(x + 1, barY + 1, (w - 2) * hpRatio, 8);
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 8.5px ui-monospace, monospace';
+    ctx.font = 'bold 8px ui-monospace, monospace';
     ctx.textAlign = isEnemy ? 'right' : 'left';
-    ctx.fillText(`HP ${member.hp}/${maxHp}`, isEnemy ? x + w - 4 : x + 4, barY + 8.5);
+    ctx.fillText(`HP ${member.hp}/${maxHp}`, isEnemy ? x + w - 4 : x + 4, barY + 8);
 
-    const mpY = y + 30;
+    const mpY = y + 27;
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(x, mpY, w, 10);
+    ctx.fillRect(x, mpY, w, 9);
     ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(x + 1, mpY + 1, (w - 2) * mpRatio, 8);
+    ctx.fillRect(x + 1, mpY + 1, (w - 2) * mpRatio, 7);
     ctx.fillStyle = '#e0f2fe';
-    ctx.font = 'bold 8.5px ui-monospace, monospace';
+    ctx.font = 'bold 8px ui-monospace, monospace';
     ctx.fillText(
       `EN ${Math.floor(member.mp)}/${member.stats.maxMp}`,
       isEnemy ? x + w - 4 : x + 4,
-      mpY + 8,
+      mpY + 7.5,
     );
 
-    let nextY = y + 42;
+    const stY = y + 38;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(x, stY, w, 9);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(x + 1, stY + 1, (w - 2) * stRatio, 7);
+    ctx.fillStyle = '#fff7ed';
+    ctx.font = 'bold 8px ui-monospace, monospace';
+    ctx.fillText(
+      `ST ${Math.floor(member.stamina)}/${member.stats.maxStamina}`,
+      isEnemy ? x + w - 4 : x + 4,
+      stY + 7.5,
+    );
+
+    let nextY = y + 49;
     if (member.species.types.includes('flying')) {
       const flyRatio = Math.max(0, member.flyEnergy / MAX_FLY_ENERGY);
       ctx.fillStyle = '#0f172a';
@@ -1808,9 +1862,9 @@ export class BattleScene {
           ? 1
           : Math.max(0, Math.min(1, (member.xp - curLvXp) / Math.max(1, nextLvXp - curLvXp)));
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(x, nextY, w, 6);
+      ctx.fillRect(x, nextY, w, 5);
       ctx.fillStyle = '#facc15';
-      ctx.fillRect(x + 1, nextY + 1, (w - 2) * xpRatio, 4);
+      ctx.fillRect(x + 1, nextY + 1, (w - 2) * xpRatio, 3);
     }
   }
 }

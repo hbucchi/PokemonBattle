@@ -1,0 +1,784 @@
+import { AudioManager } from '../engine/audio';
+import { InputManager } from '../engine/input';
+import {
+  isTileSolid,
+  NpcDef,
+  STORY_MAPS,
+  StoryMapDef,
+  StoryMapId,
+  TileKind,
+  WarpDef,
+} from './palletTownMaps';
+
+const TILE = 32;
+const PLAYER_SPEED = 128; // crisp GBA walking speed (px/sec)
+
+export class StoryScene {
+  private mapId: StoryMapId = 'pallet_town';
+  // Start right outside Red's House in Pallet Town (classic overview!)
+  private px = 5 * TILE + TILE / 2;
+  private py = 7 * TILE + TILE / 2;
+  private facing: 'up' | 'down' | 'left' | 'right' = 'down';
+  private walkAnim = 0;
+  private isMoving = false;
+  private worldTime = 0;
+
+  // Dialog state
+  private dialogLines: string[] = [];
+  private dialogIndex = 0;
+
+  // Quick GBA black fade warp transition
+  private pendingWarp: WarpDef | null = null;
+  private fadeAlpha = 0;
+  private fadeDir: 'none' | 'out' | 'in' = 'none';
+  private warpCooldown = 0;
+
+  private menuOpen = false;
+  private onMenuToggle?: (open: boolean) => void;
+
+  constructor(
+    private readonly input: InputManager,
+    private readonly audio: AudioManager,
+  ) {}
+
+  public setMenuToggleListener(cb: (open: boolean) => void): void {
+    this.onMenuToggle = cb;
+  }
+
+  public closeMenu(): void {
+    if (!this.menuOpen) return;
+    this.menuOpen = false;
+    this.onMenuToggle?.(false);
+  }
+
+  public isMenuOpen(): boolean {
+    return this.menuOpen;
+  }
+
+  public resetToPalletTown(): void {
+    this.mapId = 'pallet_town';
+    this.px = 5 * TILE + TILE / 2;
+    this.py = 7 * TILE + TILE / 2;
+    this.facing = 'down';
+    this.dialogLines = [
+      'Welcome to PALLET TOWN!',
+      'Explore the houses, visit PROF. OAK\'S LAB, and talk to everyone. Press SELECT anytime for the Menu!',
+    ];
+    this.dialogIndex = 0;
+    this.pendingWarp = null;
+    this.fadeAlpha = 0;
+    this.fadeDir = 'none';
+  }
+
+  public getCurrentMapTitle(): string {
+    return STORY_MAPS[this.mapId].title;
+  }
+
+  public hasActiveDialog(): boolean {
+    return this.dialogLines.length > 0;
+  }
+
+  public update(dt: number): void {
+    this.worldTime += dt;
+    if (this.warpCooldown > 0) this.warpCooldown = Math.max(0, this.warpCooldown - dt);
+
+    if (this.input.wasPressed('select')) {
+      this.menuOpen = !this.menuOpen;
+      this.onMenuToggle?.(this.menuOpen);
+      return;
+    }
+
+    if (this.menuOpen) return;
+
+    // Handle quick GBA warp fade transition
+    if (this.fadeDir === 'out') {
+      this.fadeAlpha = Math.min(1, this.fadeAlpha + dt * 5.2);
+      if (this.fadeAlpha >= 1 && this.pendingWarp) {
+        this.mapId = this.pendingWarp.toMap;
+        this.px = this.pendingWarp.toX * TILE + TILE / 2;
+        this.py = this.pendingWarp.toY * TILE + TILE / 2;
+        this.facing = this.pendingWarp.facing;
+        this.pendingWarp = null;
+        this.fadeDir = 'in';
+        this.warpCooldown = 0.4;
+      }
+      return;
+    }
+    if (this.fadeDir === 'in') {
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 5.2);
+      if (this.fadeAlpha <= 0) this.fadeDir = 'none';
+      return;
+    }
+
+    const interactPressed =
+      this.input.wasPressed('basicAttack') ||
+      this.input.wasPressed('attack') ||
+      this.input.wasPressed('confirm') ||
+      this.input.wasPressed('jump') ||
+      (this.input.canvasTap.pending && this.dialogLines.length > 0);
+
+    if (this.dialogLines.length > 0) {
+      if (interactPressed) {
+        this.audio.play('switch_pokemon', 0.16);
+        this.dialogIndex += 1;
+        if (this.dialogIndex >= this.dialogLines.length) {
+          this.dialogLines = [];
+          this.dialogIndex = 0;
+        }
+      }
+      return;
+    }
+
+    const map = STORY_MAPS[this.mapId];
+
+    // Interaction check (NPCs, signs, mailboxes, TV, PC, Poké Balls, Town Map)
+    if (interactPressed) {
+      const target = this.getFacingTile();
+      const npc = map.npcs.find((n) => n.x === target.tx && n.y === target.ty);
+      if (npc) {
+        // Turn NPC to face Red!
+        npc.facing =
+          this.facing === 'up'
+            ? 'down'
+            : this.facing === 'down'
+              ? 'up'
+              : this.facing === 'left'
+                ? 'right'
+                : 'left';
+        this.openDialog(npc.lines);
+        return;
+      }
+      const inter = map.interactables.find((it) => it.x === target.tx && it.y === target.ty);
+      if (inter) {
+        this.openDialog(inter.lines);
+        return;
+      }
+    }
+
+    // Smooth walking with joystick or WASD/Arrows
+    const mv = this.input.getMoveVector();
+    this.isMoving = Math.hypot(mv.x, mv.y) > 0.12;
+    if (this.isMoving) {
+      this.walkAnim += dt * 9;
+      if (Math.abs(mv.x) > Math.abs(mv.y)) {
+        this.facing = mv.x > 0 ? 'right' : 'left';
+      } else {
+        this.facing = mv.y > 0 ? 'down' : 'up';
+      }
+
+      const nextX = this.px + mv.x * PLAYER_SPEED * dt;
+      const nextY = this.py + mv.y * PLAYER_SPEED * dt;
+
+      if (!this.isBlockedAt(map, nextX, this.py)) {
+        this.px = nextX;
+      }
+      if (!this.isBlockedAt(map, this.px, nextY)) {
+        this.py = nextY;
+      }
+
+      // Check Route 1 exit block trigger (keep player inside Pallet Town!)
+      const tx = Math.floor(this.px / TILE);
+      const ty = Math.floor(this.py / TILE);
+      const blocked = map.blockedTriggers?.find((b) => b.x === tx && b.y === ty);
+      if (blocked) {
+        this.py = (ty + 1) * TILE + TILE * 0.55;
+        this.facing = 'down';
+        this.openDialog(blocked.lines);
+        return;
+      }
+
+      // Check door / stair / exit mat warps
+      if (this.warpCooldown <= 0) {
+        const warp = map.warps.find((w) => w.x === tx && w.y === ty);
+        if (warp) {
+          this.audio.play('switch_pokemon', 0.2);
+          this.pendingWarp = warp;
+          this.fadeDir = 'out';
+        }
+      }
+    }
+  }
+
+  private openDialog(lines: string[]): void {
+    this.audio.play('switch_pokemon', 0.16);
+    this.dialogLines = lines;
+    this.dialogIndex = 0;
+  }
+
+  private getFacingTile(): { tx: number; ty: number } {
+    const cx = Math.floor(this.px / TILE);
+    const cy = Math.floor(this.py / TILE);
+    if (this.facing === 'up') return { tx: cx, ty: cy - 1 };
+    if (this.facing === 'down') return { tx: cx, ty: cy + 1 };
+    if (this.facing === 'left') return { tx: cx - 1, ty: cy };
+    return { tx: cx + 1, ty: cy };
+  }
+
+  private isBlockedAt(map: StoryMapDef, x: number, y: number): boolean {
+    const r = 9;
+    const pts = [
+      { x: x - r, y: y - r },
+      { x: x + r, y: y - r },
+      { x: x - r, y: y + r },
+      { x: x + r, y: y + r },
+    ];
+    for (const p of pts) {
+      const tx = Math.floor(p.x / TILE);
+      const ty = Math.floor(p.y / TILE);
+      if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return true;
+      const tile = map.tiles[ty][tx];
+      if (isTileSolid(tile)) return true;
+      if (map.npcs.some((n) => n.x === tx && n.y === ty)) return true;
+    }
+    return false;
+  }
+
+  public render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    const map = STORY_MAPS[this.mapId];
+    const worldW = map.width * TILE;
+    const worldH = map.height * TILE;
+
+    // Clear backdrop (black for interiors, deep forest green for outdoor)
+    ctx.fillStyle = map.isOutdoor ? '#14331b' : '#0f172a';
+    ctx.fillRect(0, 0, width, height);
+
+    // Camera centered on Red (clamped to map or centered for small interiors)
+    let camX = this.px - width / 2;
+    let camY = this.py - height / 2;
+    if (worldW <= width) {
+      camX = -(width - worldW) / 2;
+    } else {
+      camX = Math.max(0, Math.min(worldW - width, camX));
+    }
+    if (worldH <= height) {
+      camY = -(height - worldH) / 2;
+    } else {
+      camY = Math.max(0, Math.min(worldH - height, camY));
+    }
+
+    ctx.save();
+    ctx.translate(-Math.round(camX), -Math.round(camY));
+
+    // Draw all tiles
+    for (let row = 0; row < map.height; row++) {
+      for (let col = 0; col < map.width; col++) {
+        this.drawTile(ctx, map.tiles[row][col], col * TILE, row * TILE, col, row);
+      }
+    }
+
+    // Y-sort NPCs + Player Red for proper depth
+    type CharDraw = { y: number; draw: () => void };
+    const chars: CharDraw[] = map.npcs.map((npc) => ({
+      y: npc.y * TILE + TILE / 2,
+      draw: () => this.drawNpc(ctx, npc),
+    }));
+    chars.push({
+      y: this.py,
+      draw: () => this.drawPlayerRed(ctx, this.px, this.py),
+    });
+    chars.sort((a, b) => a.y - b.y);
+    for (const c of chars) c.draw();
+
+    ctx.restore();
+
+    // Top-left FireRed Location Sign Banner
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.strokeStyle = '#60a5fa';
+    ctx.lineWidth = 2;
+    ctx.fillRect(14, 12, 186, 30);
+    ctx.strokeRect(14, 12, 186, 30);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(map.title, 24, 31);
+    ctx.restore();
+
+    // Context prompt if facing an NPC or interactable
+    if (this.dialogLines.length === 0) {
+      const fTile = this.getFacingTile();
+      const hasNpc = map.npcs.some((n) => n.x === fTile.tx && n.y === fTile.ty);
+      const hasObj = map.interactables.some((it) => it.x === fTile.tx && it.y === fTile.ty);
+      if (hasNpc || hasObj) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        const bw = 178;
+        ctx.fillRect((width - bw) / 2, 12, bw, 28);
+        ctx.strokeRect((width - bw) / 2, 12, bw, 28);
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 11px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(hasNpc ? 'PRESS ATK TO TALK' : 'PRESS ATK TO READ', width / 2, 30);
+        ctx.restore();
+      }
+    }
+
+    // Authentic FireRed Bottom Dialog Box
+    if (this.dialogLines.length > 0) {
+      this.drawDialogBox(ctx, width, height, this.dialogLines[this.dialogIndex]);
+    }
+
+    // Warp fade overlay
+    if (this.fadeAlpha > 0.01) {
+      ctx.fillStyle = `rgba(0, 0, 0, ${this.fadeAlpha})`;
+      ctx.fillRect(0, 0, width, height);
+    }
+  }
+
+  private drawTile(
+    ctx: CanvasRenderingContext2D,
+    tile: TileKind,
+    x: number,
+    y: number,
+    col: number,
+    row: number,
+  ): void {
+    // Base ground
+    const isOutdoorTile =
+      tile === 'grass' ||
+      tile === 'path' ||
+      tile === 'tree' ||
+      tile === 'water' ||
+      tile === 'flower' ||
+      tile === 'fence' ||
+      tile === 'sign' ||
+      tile === 'mailbox' ||
+      tile === 'tall_grass' ||
+      tile === 'roof_red' ||
+      tile === 'wall_house' ||
+      tile === 'window_house' ||
+      tile === 'door' ||
+      tile === 'roof_lab' ||
+      tile === 'wall_lab' ||
+      tile === 'window_lab';
+
+    if (isOutdoorTile) {
+      ctx.fillStyle = (col + row) % 2 === 0 ? '#5fc45a' : '#56ba51';
+      ctx.fillRect(x, y, TILE, TILE);
+    } else if (tile === 'floor_lab') {
+      ctx.fillStyle = (col + row) % 2 === 0 ? '#e2e8f0' : '#cbd5e1';
+      ctx.fillRect(x, y, TILE, TILE);
+    } else {
+      ctx.fillStyle = '#e7c697';
+      ctx.fillRect(x, y, TILE, TILE);
+      ctx.strokeStyle = 'rgba(146, 64, 14, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, TILE, TILE / 2);
+    }
+
+    switch (tile) {
+      case 'path':
+        ctx.fillStyle = (col + row) % 2 === 0 ? '#e8d5a8' : '#dfc996';
+        ctx.fillRect(x, y, TILE, TILE);
+        break;
+
+      case 'tree':
+        // FireRed lush evergreen tree
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(x + 2, y + 6, TILE - 4, TILE - 6);
+        ctx.fillStyle = '#15803d';
+        ctx.beginPath();
+        ctx.arc(x + 16, y + 14, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.arc(x + 14, y + 10, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(x + 12, y + 25, 8, 7);
+        break;
+
+      case 'water': {
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(x, y, TILE, TILE);
+        const wave = Math.sin(this.worldTime * 3.5 + col + row) * 3;
+        ctx.fillStyle = '#60a5fa';
+        ctx.fillRect(x + 4 + wave, y + 8, 12, 3);
+        ctx.fillRect(x + 14 - wave, y + 20, 12, 3);
+        break;
+      }
+
+      case 'flower': {
+        const sway = Math.sin(this.worldTime * 4 + col) * 1.5;
+        for (const [fx, fy, c] of [
+          [8, 10, '#ef4444'],
+          [22, 12, '#facc15'],
+          [14, 24, '#ef4444'],
+        ] as const) {
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.arc(x + fx + sway, y + fy, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(x + fx + sway - 1, y + fy - 1, 2, 2);
+        }
+        break;
+      }
+
+      case 'tall_grass':
+        ctx.fillStyle = '#15803d';
+        for (let i = 0; i < 4; i++) {
+          ctx.fillRect(x + 3 + i * 7, y + 6, 4, 20);
+        }
+        ctx.fillStyle = '#22c55e';
+        for (let i = 0; i < 4; i++) {
+          ctx.fillRect(x + 4 + i * 7, y + 4, 3, 14);
+        }
+        break;
+
+      case 'fence':
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(x + 2, y + 8, 6, 20);
+        ctx.fillRect(x + 13, y + 8, 6, 20);
+        ctx.fillRect(x + 24, y + 8, 6, 20);
+        ctx.fillRect(x, y + 12, TILE, 5);
+        ctx.fillRect(x, y + 21, TILE, 4);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.strokeRect(x, y + 12, TILE, 5);
+        break;
+
+      case 'sign':
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(x + 13, y + 18, 6, 12);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(x + 4, y + 5, 24, 16);
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 4, y + 5, 24, 16);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(x + 7, y + 9, 18, 2);
+        ctx.fillRect(x + 7, y + 14, 14, 2);
+        break;
+
+      case 'mailbox':
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(x + 13, y + 16, 6, 14);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(x + 7, y + 7, 18, 12);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(x + 10, y + 11, 12, 4);
+        break;
+
+      case 'roof_red':
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(x, y + 14, TILE, 4);
+        ctx.fillRect(x, y + 28, TILE, 4);
+        break;
+
+      case 'wall_house':
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(x, y + 26, TILE, 6);
+        break;
+
+      case 'window_house':
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(x + 5, y + 5, 22, 20);
+        ctx.strokeStyle = '#1e3a8a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 5, y + 5, 22, 20);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(x + 7, y + 7, 6, 6);
+        break;
+
+      case 'roof_lab':
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(x, y + 15, TILE, 3);
+        ctx.fillRect(x, y + 28, TILE, 4);
+        break;
+
+      case 'wall_lab':
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(x, y + 27, TILE, 5);
+        break;
+
+      case 'window_lab':
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(x + 3, y + 6, 26, 18);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 3, y + 6, 26, 18);
+        break;
+
+      case 'door':
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(x + 5, y + 2, 22, 30);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(x + 22, y + 18, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+
+      case 'wall_in':
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(x, y + 22, TILE, 10);
+        break;
+
+      case 'rug_exit':
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(x + 2, y + 6, TILE - 4, TILE - 8);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 4, y + 8, TILE - 8, TILE - 12);
+        break;
+
+      case 'stairs_up':
+      case 'stairs_down':
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+        ctx.fillStyle = '#b45309';
+        for (let s = 0; s < 4; s++) {
+          ctx.fillRect(x + 4, y + 4 + s * 6, TILE - 8, 4);
+        }
+        break;
+
+      case 'table':
+      case 'map_table':
+      case 'pokeball_table':
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(x + 1, y + 2, TILE - 2, TILE - 4);
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 2, TILE - 2, TILE - 4);
+        if (tile === 'map_table') {
+          ctx.fillStyle = '#86efac';
+          ctx.fillRect(x + 6, y + 6, 20, 18);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(x + 6, y + 18, 12, 6);
+        } else if (tile === 'pokeball_table') {
+          // Iconic starter Poké Ball sitting on Oak's lab table!
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(x + 16, y + 14, 7, Math.PI, 0);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(x + 16, y + 14, 7, 0, Math.PI);
+          ctx.fill();
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(x + 16, y + 14, 7, 0, Math.PI * 2);
+          ctx.moveTo(x + 9, y + 14);
+          ctx.lineTo(x + 23, y + 14);
+          ctx.stroke();
+        }
+        break;
+
+      case 'bed':
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(x + 3, y + 2, TILE - 6, TILE - 4);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(x + 5, y + 4, TILE - 10, 10);
+        break;
+
+      case 'pc':
+      case 'machine':
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(x + 3, y + 2, TILE - 6, TILE - 4);
+        ctx.fillStyle = tile === 'pc' ? '#38bdf8' : '#22c55e';
+        ctx.fillRect(x + 6, y + 6, TILE - 12, 12);
+        break;
+
+      case 'tv':
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(x + 3, y + 4, TILE - 6, TILE - 6);
+        ctx.fillStyle = '#60a5fa';
+        ctx.fillRect(x + 6, y + 7, TILE - 12, 13);
+        break;
+
+      case 'nes':
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(x + 7, y + 9, 18, 14);
+        ctx.fillStyle = '#7c3aed';
+        ctx.fillRect(x + 11, y + 13, 10, 5);
+        break;
+
+      case 'bookshelf':
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(x + 5, y + 6, 5, 8);
+        ctx.fillStyle = '#3b82f6';
+        ctx.fillRect(x + 11, y + 6, 5, 8);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(x + 17, y + 6, 5, 8);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(x + 5, y + 18, 8, 8);
+        ctx.fillStyle = '#a855f7';
+        ctx.fillRect(x + 15, y + 18, 9, 8);
+        break;
+
+      case 'plant':
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(x + 9, y + 18, 14, 11);
+        ctx.fillStyle = '#16a34a';
+        ctx.beginPath();
+        ctx.arc(x + 16, y + 13, 10, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+    }
+  }
+
+  private drawPlayerRed(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const bob = this.isMoving ? Math.sin(this.walkAnim) * 2.5 : 0;
+    const stride = this.isMoving ? Math.sin(this.walkAnim) * 3 : 0;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0, 11, 10, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Legs (blue jeans)
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(-6, 2 + stride * 0.5, 5, 9);
+    ctx.fillRect(1, 2 - stride * 0.5, 5, 9);
+
+    // Red FireRed Jacket
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(-8, -7 + bob, 16, 11);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-2, -7 + bob, 4, 11);
+
+    // Head
+    ctx.fillStyle = '#fed7aa';
+    ctx.beginPath();
+    ctx.arc(0, -13 + bob, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Iconic Red Cap + White Front Patch
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(0, -15 + bob, 8.5, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-4, -18 + bob, 8, 3);
+
+    // Eyes (directional)
+    if (this.facing !== 'up') {
+      ctx.fillStyle = '#0f172a';
+      const ex = this.facing === 'left' ? -3 : this.facing === 'right' ? 3 : 0;
+      ctx.fillRect(-3.5 + ex, -13 + bob, 2, 3);
+      ctx.fillRect(1.5 + ex, -13 + bob, 2, 3);
+    }
+
+    ctx.restore();
+  }
+
+  private drawNpc(ctx: CanvasRenderingContext2D, npc: NpcDef): void {
+    const x = npc.x * TILE + TILE / 2;
+    const y = npc.y * TILE + TILE / 2;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(0, 11, 10, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Legs
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-6, 2, 5, 9);
+    ctx.fillRect(1, 2, 5, 9);
+
+    // Torso / Lab Coat
+    ctx.fillStyle = npc.shirtColor;
+    ctx.fillRect(-8, -7, 16, npc.isLabCoat ? 14 : 11);
+    if (npc.isLabCoat) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(-1, -6, 2, 13);
+    }
+
+    // Head
+    ctx.fillStyle = '#fed7aa';
+    ctx.beginPath();
+    ctx.arc(0, -13, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair
+    ctx.fillStyle = npc.hairColor;
+    ctx.beginPath();
+    ctx.arc(0, -15, 8.2, Math.PI, 0);
+    ctx.fill();
+
+    if (npc.facing !== 'up') {
+      ctx.fillStyle = '#0f172a';
+      const ex = npc.facing === 'left' ? -3 : npc.facing === 'right' ? 3 : 0;
+      ctx.fillRect(-3.5 + ex, -13, 2, 3);
+      ctx.fillRect(1.5 + ex, -13, 2, 3);
+    }
+
+    ctx.restore();
+  }
+
+  private drawDialogBox(ctx: CanvasRenderingContext2D, width: number, height: number, text: string): void {
+    const bx = 20;
+    const bw = width - 40;
+    const bh = 88;
+    const by = height - bh - 14;
+
+    ctx.save();
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#1e3a8a';
+    ctx.lineWidth = 4;
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.strokeStyle = '#93c5fd';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx + 4, by + 4, bw - 8, bh - 8);
+
+    // Word-wrap text neatly inside FireRed dialog box
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'left';
+    const words = text.split(' ');
+    const lines: string[] = [];
+    let cur = '';
+    for (const word of words) {
+      const test = cur ? `${cur} ${word}` : word;
+      if (ctx.measureText(test).width > bw - 48) {
+        lines.push(cur);
+        cur = word;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) lines.push(cur);
+
+    lines.slice(0, 3).forEach((ln, idx) => {
+      ctx.fillText(ln, bx + 20, by + 30 + idx * 22);
+    });
+
+    // Blinking red FireRed continue arrow
+    if (Math.floor(this.worldTime * 3) % 2 === 0) {
+      ctx.fillStyle = '#ef4444';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('▼', bx + bw - 16, by + bh - 14);
+    }
+
+    ctx.restore();
+  }
+}

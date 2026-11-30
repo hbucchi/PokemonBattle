@@ -1,0 +1,581 @@
+export type StoryMapId =
+  | 'pallet_town'
+  | 'reds_house_1f'
+  | 'reds_house_2f'
+  | 'blues_house'
+  | 'oaks_lab';
+
+export type TileKind =
+  | 'grass'
+  | 'path'
+  | 'tree'
+  | 'water'
+  | 'flower'
+  | 'fence'
+  | 'sign'
+  | 'mailbox'
+  | 'tall_grass'
+  | 'roof_red'
+  | 'wall_house'
+  | 'window_house'
+  | 'door'
+  | 'roof_lab'
+  | 'wall_lab'
+  | 'window_lab'
+  | 'floor_wood'
+  | 'floor_lab'
+  | 'wall_in'
+  | 'rug_exit'
+  | 'stairs_up'
+  | 'stairs_down'
+  | 'table'
+  | 'bed'
+  | 'pc'
+  | 'tv'
+  | 'bookshelf'
+  | 'plant'
+  | 'nes'
+  | 'pokeball_table'
+  | 'map_table'
+  | 'machine';
+
+export interface WarpDef {
+  x: number;
+  y: number;
+  toMap: StoryMapId;
+  toX: number;
+  toY: number;
+  facing: 'up' | 'down' | 'left' | 'right';
+}
+
+export interface InteractableDef {
+  x: number;
+  y: number;
+  lines: string[];
+}
+
+export interface NpcDef {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  facing: 'up' | 'down' | 'left' | 'right';
+  shirtColor: string;
+  hairColor: string;
+  isLabCoat?: boolean;
+  lines: string[];
+}
+
+export interface StoryMapDef {
+  id: StoryMapId;
+  title: string;
+  width: number;
+  height: number;
+  isOutdoor: boolean;
+  tiles: TileKind[][];
+  warps: WarpDef[];
+  interactables: InteractableDef[];
+  npcs: NpcDef[];
+  blockedTriggers?: Array<{ x: number; y: number; lines: string[] }>;
+}
+
+const SOLID_TILES = new Set<TileKind>([
+  'tree',
+  'water',
+  'fence',
+  'sign',
+  'mailbox',
+  'roof_red',
+  'wall_house',
+  'window_house',
+  'roof_lab',
+  'wall_lab',
+  'window_lab',
+  'wall_in',
+  'table',
+  'bed',
+  'pc',
+  'tv',
+  'bookshelf',
+  'plant',
+  'nes',
+  'pokeball_table',
+  'map_table',
+  'machine',
+]);
+
+export function isTileSolid(tile: TileKind): boolean {
+  return SOLID_TILES.has(tile);
+}
+
+function makeGrid(w: number, h: number, fill: TileKind): TileKind[][] {
+  return Array.from({ length: h }, () => Array.from({ length: w }, () => fill));
+}
+
+function fillRect(grid: TileKind[][], x: number, y: number, w: number, h: number, tile: TileKind): void {
+  for (let row = y; row < y + h; row++) {
+    for (let col = x; col < x + w; col++) {
+      if (grid[row]?.[col] !== undefined) grid[row][col] = tile;
+    }
+  }
+}
+
+/**
+ * Builds the exact Pokémon FireRed Pallet Town exterior (24×20 tiles):
+ * - North trees with Route 1 tall grass opening (blocked with Prof. Oak warning)
+ * - Red's House (NW), Blue's House (NE), Prof. Oak's Lab (SE)
+ * - White picket fences, town sign, lab sign, swaying flowers, Route 21 water bay (SW)
+ * - Authentic FireRed Pallet Town NPCs
+ */
+function buildPalletTown(): StoryMapDef {
+  const w = 24;
+  const h = 20;
+  const g = makeGrid(w, h, 'grass');
+
+  // Outer evergreen tree border
+  fillRect(g, 0, 0, w, 2, 'tree');
+  fillRect(g, 0, 0, 2, h, 'tree');
+  fillRect(g, w - 2, 0, 2, h, 'tree');
+  fillRect(g, 0, h - 2, w, 2, 'tree');
+
+  // North Route 1 exit opening (cols 11-12, rows 0-1) with tall grass
+  g[0][11] = 'tall_grass';
+  g[0][12] = 'tall_grass';
+  g[1][11] = 'tall_grass';
+  g[1][12] = 'tall_grass';
+
+  // Light dirt/sand walking paths matching FireRed Pallet Town layout
+  fillRect(g, 11, 2, 2, 14, 'path'); // Central north-south road
+  fillRect(g, 4, 7, 15, 2, 'path'); // Upper east-west lane in front of Red's & Blue's houses
+  fillRect(g, 10, 15, 9, 1, 'path'); // Path in front of Oak's Lab
+
+  // RED'S HOUSE (NW: cols 3..7, rows 3..6)
+  fillRect(g, 3, 3, 5, 2, 'roof_red');
+  fillRect(g, 3, 5, 5, 2, 'wall_house');
+  g[5][4] = 'window_house';
+  g[5][6] = 'window_house';
+  g[6][5] = 'door';
+  g[6][3] = 'mailbox';
+
+  // BLUE'S HOUSE (NE: cols 14..18, rows 3..6)
+  fillRect(g, 14, 3, 5, 2, 'roof_red');
+  fillRect(g, 14, 5, 5, 2, 'wall_house');
+  g[5][15] = 'window_house';
+  g[5][17] = 'window_house';
+  g[6][16] = 'door';
+  g[6][14] = 'mailbox';
+
+  // Center-Left White Picket Fence + Pallet Town Sign (row 9)
+  fillRect(g, 4, 9, 5, 1, 'fence');
+  g[9][9] = 'sign';
+
+  // PROF. OAK'S RESEARCH LAB (SE: cols 12..19, rows 10..14)
+  fillRect(g, 12, 10, 8, 2, 'roof_lab');
+  fillRect(g, 12, 12, 8, 3, 'wall_lab');
+  g[12][13] = 'window_lab';
+  g[12][14] = 'window_lab';
+  g[12][17] = 'window_lab';
+  g[12][18] = 'window_lab';
+  g[13][13] = 'window_lab';
+  g[13][18] = 'window_lab';
+  g[14][15] = 'door';
+
+  // Lower-Right White Picket Fence + Oak's Lab Sign (row 16)
+  fillRect(g, 13, 16, 3, 1, 'fence');
+  g[16][16] = 'sign';
+  fillRect(g, 17, 16, 2, 1, 'fence');
+
+  // Lower-Left FireRed Flower Patches (cols 4..7, rows 13..14)
+  fillRect(g, 4, 13, 4, 2, 'flower');
+
+  // South Water Bay (Route 21 shoreline: cols 4..8, rows 16..19)
+  fillRect(g, 4, 16, 5, 4, 'water');
+
+  return {
+    id: 'pallet_town',
+    title: 'PALLET TOWN',
+    width: w,
+    height: h,
+    isOutdoor: true,
+    tiles: g,
+    warps: [
+      { x: 5, y: 6, toMap: 'reds_house_1f', toX: 4, toY: 7, facing: 'up' },
+      { x: 16, y: 6, toMap: 'blues_house', toX: 4, toY: 7, facing: 'up' },
+      { x: 15, y: 14, toMap: 'oaks_lab', toX: 6, toY: 10, facing: 'up' },
+    ],
+    interactables: [
+      { x: 3, y: 6, lines: ["RED's house."] },
+      { x: 14, y: 6, lines: ["BLUE's house."] },
+      { x: 9, y: 9, lines: ['PALLET TOWN', 'Shades of your journey await!'] },
+      { x: 16, y: 16, lines: ['OAK POKéMON RESEARCH LAB'] },
+    ],
+    npcs: [
+      {
+        id: 'pallet_girl',
+        name: 'GIRL',
+        x: 6,
+        y: 11,
+        facing: 'down',
+        shirtColor: '#ec4899',
+        hairColor: '#92400e',
+        lines: [
+          "I'm raising POKéMON, too!",
+          'When they get strong, they can protect me!',
+        ],
+      },
+      {
+        id: 'tech_guy',
+        name: 'AIDE',
+        x: 11,
+        y: 16,
+        facing: 'right',
+        shirtColor: '#16a34a',
+        hairColor: '#1e293b',
+        lines: [
+          'Technology is incredible!',
+          'You can now store and recall items and POKéMON as data via PC!',
+        ],
+      },
+    ],
+    blockedTriggers: [
+      {
+        x: 11,
+        y: 1,
+        lines: [
+          "OAK: Hey! Wait! Don't go out!",
+          "It's unsafe! Wild POKéMON live in tall grass!",
+          'Stay in PALLET TOWN for now and explore the houses and my lab!',
+        ],
+      },
+      {
+        x: 12,
+        y: 1,
+        lines: [
+          "OAK: Hey! Wait! Don't go out!",
+          "It's unsafe! Wild POKéMON live in tall grass!",
+          'Stay in PALLET TOWN for now and explore the houses and my lab!',
+        ],
+      },
+    ],
+  };
+}
+
+function buildRedsHouse1F(): StoryMapDef {
+  const w = 11;
+  const h = 9;
+  const g = makeGrid(w, h, 'floor_wood');
+  fillRect(g, 0, 0, w, 2, 'wall_in');
+  fillRect(g, 0, 0, 1, h, 'wall_in');
+  fillRect(g, w - 1, 0, 1, h, 'wall_in');
+  fillRect(g, 0, h - 1, w, 1, 'wall_in');
+
+  // Interior furniture
+  g[1][2] = 'bookshelf';
+  g[1][3] = 'bookshelf';
+  g[1][5] = 'tv';
+  g[2][9] = 'stairs_up';
+  fillRect(g, 5, 4, 2, 2, 'table');
+  g[7][1] = 'plant';
+  g[7][9] = 'plant';
+
+  // Exit mat
+  g[8][4] = 'rug_exit';
+  g[8][5] = 'rug_exit';
+
+  return {
+    id: 'reds_house_1f',
+    title: "RED'S HOUSE 1F",
+    width: w,
+    height: h,
+    isOutdoor: false,
+    tiles: g,
+    warps: [
+      { x: 4, y: 8, toMap: 'pallet_town', toX: 5, toY: 7, facing: 'down' },
+      { x: 5, y: 8, toMap: 'pallet_town', toX: 5, toY: 7, facing: 'down' },
+      { x: 9, y: 2, toMap: 'reds_house_2f', toX: 8, toY: 2, facing: 'left' },
+    ],
+    interactables: [
+      {
+        x: 5,
+        y: 1,
+        lines: [
+          "There's a movie on TV. Four boys are walking on railroad tracks.",
+          '...I better go, too.',
+        ],
+      },
+      { x: 2, y: 1, lines: ['Crammed full of POKéMON books!'] },
+      { x: 3, y: 1, lines: ['Crammed full of POKéMON books!'] },
+    ],
+    npcs: [
+      {
+        id: 'mom',
+        name: 'MOM',
+        x: 7,
+        y: 4,
+        facing: 'left',
+        shirtColor: '#f43f5e',
+        hairColor: '#78350f',
+        lines: [
+          'MOM: Right. All boys leave home someday. It said so on TV.',
+          'PROF. OAK, next door, is looking for you!',
+        ],
+      },
+    ],
+  };
+}
+
+function buildRedsHouse2F(): StoryMapDef {
+  const w = 11;
+  const h = 9;
+  const g = makeGrid(w, h, 'floor_wood');
+  fillRect(g, 0, 0, w, 2, 'wall_in');
+  fillRect(g, 0, 0, 1, h, 'wall_in');
+  fillRect(g, w - 1, 0, 1, h, 'wall_in');
+  fillRect(g, 0, h - 1, w, 1, 'wall_in');
+
+  g[2][1] = 'pc';
+  g[1][2] = 'bookshelf';
+  g[1][5] = 'tv';
+  g[4][5] = 'nes';
+  g[6][1] = 'bed';
+  g[7][1] = 'bed';
+  g[2][9] = 'stairs_down';
+  g[7][9] = 'plant';
+
+  return {
+    id: 'reds_house_2f',
+    title: "RED'S HOUSE 2F",
+    width: w,
+    height: h,
+    isOutdoor: false,
+    tiles: g,
+    warps: [{ x: 9, y: 2, toMap: 'reds_house_1f', toX: 8, toY: 2, facing: 'left' }],
+    interactables: [
+      {
+        x: 1,
+        y: 2,
+        lines: [
+          'RED booted up the PC!',
+          "New mail from PROF. OAK: 'Come visit my Research Lab in PALLET TOWN!'",
+        ],
+      },
+      {
+        x: 5,
+        y: 4,
+        lines: ['RED is playing the SNES!', "...Okay! It's time to go!"],
+      },
+      {
+        x: 1,
+        y: 6,
+        lines: ["It's RED's bed. No time to sleep — adventure awaits!"],
+      },
+      {
+        x: 1,
+        y: 7,
+        lines: ["It's RED's bed. No time to sleep — adventure awaits!"],
+      },
+    ],
+    npcs: [],
+  };
+}
+
+function buildBluesHouse(): StoryMapDef {
+  const w = 11;
+  const h = 9;
+  const g = makeGrid(w, h, 'floor_wood');
+  fillRect(g, 0, 0, w, 2, 'wall_in');
+  fillRect(g, 0, 0, 1, h, 'wall_in');
+  fillRect(g, w - 1, 0, 1, h, 'wall_in');
+  fillRect(g, 0, h - 1, w, 1, 'wall_in');
+
+  g[1][2] = 'bookshelf';
+  g[1][3] = 'bookshelf';
+  g[1][8] = 'bookshelf';
+  fillRect(g, 4, 4, 2, 2, 'table');
+  g[4][5] = 'map_table';
+  g[7][1] = 'plant';
+  g[7][9] = 'plant';
+
+  g[8][4] = 'rug_exit';
+  g[8][5] = 'rug_exit';
+
+  return {
+    id: 'blues_house',
+    title: "BLUE'S HOUSE",
+    width: w,
+    height: h,
+    isOutdoor: false,
+    tiles: g,
+    warps: [
+      { x: 4, y: 8, toMap: 'pallet_town', toX: 16, toY: 7, facing: 'down' },
+      { x: 5, y: 8, toMap: 'pallet_town', toX: 16, toY: 7, facing: 'down' },
+    ],
+    interactables: [
+      {
+        x: 5,
+        y: 4,
+        lines: [
+          "It's a big TOWN MAP of the KANTO region!",
+          'PALLET TOWN sits right at the southwest coast.',
+        ],
+      },
+    ],
+    npcs: [
+      {
+        id: 'daisy',
+        name: 'DAISY',
+        x: 6,
+        y: 4,
+        facing: 'left',
+        shirtColor: '#f59e0b',
+        hairColor: '#92400e',
+        lines: [
+          'DAISY: Hi RED! BLUE is out at Grandpa\'s lab right now.',
+          'Feel free to check out the TOWN MAP on the table!',
+        ],
+      },
+    ],
+  };
+}
+
+function buildOaksLab(): StoryMapDef {
+  const w = 13;
+  const h = 12;
+  const g = makeGrid(w, h, 'floor_lab');
+  fillRect(g, 0, 0, w, 2, 'wall_in');
+  fillRect(g, 0, 0, 1, h, 'wall_in');
+  fillRect(g, w - 1, 0, 1, h, 'wall_in');
+  fillRect(g, 0, h - 1, w, 1, 'wall_in');
+
+  // Research machines & PC on upper-left
+  g[2][1] = 'pc';
+  g[2][2] = 'machine';
+  g[2][3] = 'machine';
+
+  // Bookshelves along side walls
+  fillRect(g, 1, 6, 4, 1, 'bookshelf');
+  fillRect(g, 8, 6, 4, 1, 'bookshelf');
+
+  // Oak's Table with 3 Starter Poké Balls (upper-right)
+  g[3][8] = 'pokeball_table';
+  g[3][9] = 'pokeball_table';
+  g[3][10] = 'pokeball_table';
+
+  g[10][1] = 'plant';
+  g[10][11] = 'plant';
+
+  // Exit mat
+  g[11][5] = 'rug_exit';
+  g[11][6] = 'rug_exit';
+  g[11][7] = 'rug_exit';
+
+  return {
+    id: 'oaks_lab',
+    title: "PROF. OAK'S LAB",
+    width: w,
+    height: h,
+    isOutdoor: false,
+    tiles: g,
+    warps: [
+      { x: 5, y: 11, toMap: 'pallet_town', toX: 15, toY: 15, facing: 'down' },
+      { x: 6, y: 11, toMap: 'pallet_town', toX: 15, toY: 15, facing: 'down' },
+      { x: 7, y: 11, toMap: 'pallet_town', toX: 15, toY: 15, facing: 'down' },
+    ],
+    interactables: [
+      {
+        x: 8,
+        y: 3,
+        lines: [
+          'A POKé BALL sits on the table!',
+          'Inside is BULBASAUR, the Grass/Poison POKéMON!',
+        ],
+      },
+      {
+        x: 9,
+        y: 3,
+        lines: [
+          'A POKé BALL sits on the table!',
+          'Inside is CHARMANDER, the Fire POKéMON!',
+        ],
+      },
+      {
+        x: 10,
+        y: 3,
+        lines: [
+          'A POKé BALL sits on the table!',
+          'Inside is SQUIRTLE, the Water POKéMON!',
+        ],
+      },
+      {
+        x: 1,
+        y: 2,
+        lines: [
+          "PROF. OAK's PC: 'POKéMON RESEARCH LOG — 151 KANTO SPECIES CATALOGED!'",
+        ],
+      },
+    ],
+    npcs: [
+      {
+        id: 'prof_oak',
+        name: 'PROF. OAK',
+        x: 6,
+        y: 3,
+        facing: 'down',
+        shirtColor: '#e2e8f0',
+        hairColor: '#94a3b8',
+        isLabCoat: true,
+        lines: [
+          'OAK: Welcome, RED! This is my POKéMON Research Lab.',
+          'Those 3 POKé BALLS on the table hold BULBASAUR, CHARMANDER, and SQUIRTLE.',
+          'Press SELECT anytime if you want to jump into Random Arena battles!',
+        ],
+      },
+      {
+        id: 'rival_blue',
+        name: 'BLUE',
+        x: 4,
+        y: 4,
+        facing: 'down',
+        shirtColor: '#2563eb',
+        hairColor: '#92400e',
+        lines: [
+          "BLUE: Yo, RED! Gramps isn't letting us head out to Route 1 just yet.",
+          "Don't fall behind once we start our journey!",
+        ],
+      },
+      {
+        id: 'aide_1',
+        name: 'AIDE',
+        x: 2,
+        y: 8,
+        facing: 'right',
+        shirtColor: '#f8fafc',
+        hairColor: '#334155',
+        isLabCoat: true,
+        lines: ["I study POKéMON as PROF. OAK's AIDE."],
+      },
+      {
+        id: 'aide_2',
+        name: 'AIDE',
+        x: 10,
+        y: 8,
+        facing: 'left',
+        shirtColor: '#f8fafc',
+        hairColor: '#475569',
+        isLabCoat: true,
+        lines: [
+          'PROF. OAK is the authority on POKéMON!',
+          'Many POKéMON trainers hold him in high regard.',
+        ],
+      },
+    ],
+  };
+}
+
+export const STORY_MAPS: Record<StoryMapId, StoryMapDef> = {
+  pallet_town: buildPalletTown(),
+  reds_house_1f: buildRedsHouse1F(),
+  reds_house_2f: buildRedsHouse2F(),
+  blues_house: buildBluesHouse(),
+  oaks_lab: buildOaksLab(),
+};

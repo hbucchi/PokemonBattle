@@ -3,6 +3,7 @@ import { BaseStats, GEN1_BASE_STATS } from './gen1BaseStats';
 export interface ComputedStats {
   maxHp: number;
   maxMp: number;
+  maxStamina: number;
   attack: number;
   defense: number;
   spAttack: number;
@@ -69,7 +70,7 @@ export function calcBattleXpReward(enemyDexNumber: number, enemyLevel: number, i
 }
 
 /**
- * Official FireRed/Gen 3 level scaling + Action RPG Speed/Weight/Energy/Accuracy mapping.
+ * Official FireRed/Gen 3 level scaling + Action RPG Speed/Weight/Energy/Stamina/Accuracy mapping.
  */
 export function computeBattleStats(dexNumber: number, level: number, weightKg = 20): ComputedStats {
   const b = getBaseStats(dexNumber);
@@ -82,8 +83,9 @@ export function computeBattleStats(dexNumber: number, level: number, weightKg = 
   const spDefense = Math.floor((2 * b.spDefense * lv) / 100) + 5;
   const speed = Math.floor((2 * b.speed * lv) / 100) + 5;
 
-  // Max Energy grows with Level + Base Sp.Attack just like HP grows with Level
+  // Max Energy (Special) & Max Stamina (Physical/Jump) share the same level scale
   const maxMp = Math.floor((2 * b.spAttack * lv) / 100) + lv * 2 + 65;
+  const maxStamina = Math.floor((2 * b.attack * lv) / 100) + lv * 2 + 65;
 
   // Level-dependent Accuracy (1..100) & angular deviation: (4.6 - ln(lv))^2 degrees
   const baseSpread = Math.max(0, 4.6 - Math.log(lv));
@@ -107,6 +109,7 @@ export function computeBattleStats(dexNumber: number, level: number, weightKg = 
   return {
     maxHp,
     maxMp,
+    maxStamina,
     attack,
     defense,
     spAttack,

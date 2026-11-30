@@ -4,6 +4,7 @@ import { getLv1DraftableSpecies } from './data/evolutions';
 import { POKEMON_SPECIES } from './data/pokemon';
 import { AudioManager } from './engine/audio';
 import { ActionName, InputManager } from './engine/input';
+import { StoryScene } from './story/storyScene';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d');
@@ -15,6 +16,9 @@ if (!ctx) {
 const input = new InputManager(canvas);
 const audio = new AudioManager();
 const scene = new BattleScene(input, audio);
+const storyScene = new StoryScene(input, audio);
+let activeMode: 'story' | 'battle' = 'story';
+storyScene.resetToPalletTown();
 
 // Fullscreen toggle button
 const fsBtn = document.getElementById('btn-fullscreen') as HTMLButtonElement | null;
@@ -315,6 +319,15 @@ function openDraftModal(): void {
   renderDraftModal();
 }
 
+const draftStoryBtn = document.getElementById('draft-story-btn') as HTMLButtonElement | null;
+
+draftStoryBtn?.addEventListener('click', () => {
+  draftModal?.classList.add('hidden');
+  activeMode = 'story';
+  storyScene.closeMenu();
+  canvas.focus();
+});
+
 draftSearch?.addEventListener('keydown', (e) => e.stopPropagation());
 draftSearch?.addEventListener('input', () => renderDraftModal());
 
@@ -332,6 +345,7 @@ draftRandomBtn?.addEventListener('click', () => {
 draftStartBtn?.addEventListener('click', () => {
   if (selectedDraftIds.length !== 3) return;
   draftModal?.classList.add('hidden');
+  activeMode = 'battle';
   scene.startArenaWithTeam(selectedDraftIds);
   canvas.focus();
 });
@@ -340,17 +354,26 @@ scene.setDraftRequestListener(() => {
   openDraftModal();
 });
 
+function closeActiveMenu(): void {
+  scene.closeMenu();
+  storyScene.closeMenu();
+  menuEl?.classList.add('hidden');
+}
+
 function renderMenu(): void {
   if (!menuEl || !menuTitle || !menuBody || !menuBack) return;
 
   if (currentMenuView === 'main') {
-    menuTitle.textContent = 'PAUSE MENU';
+    menuTitle.textContent = activeMode === 'story' ? 'STORY MENU — PALLET TOWN' : 'PAUSE MENU';
     menuBack.classList.add('hidden');
     const party = scene.getParty();
     const inv = scene.getInventory();
 
     menuBody.innerHTML = `
       <div class="menu-main-list">
+        ${
+          activeMode === 'battle'
+            ? `
         <button type="button" class="menu-main-btn" data-nav="pokemon">
           <span>▶ POKéMON TEAM</span>
           <span class="menu-main-sub">${party.length} in party</span>
@@ -359,18 +382,36 @@ function renderMenu(): void {
           <span>▶ BAG (INVENTORY)</span>
           <span class="menu-main-sub">Potions ×${inv.potions} • Ethers ×${inv.ethers} • Balls ×${inv.pokeballs}</span>
         </button>
+        <button type="button" class="menu-main-btn" data-nav="story">
+          <span>▶ STORY MODE (PALLET TOWN)</span>
+          <span class="menu-main-sub">Explore FireRed Pallet Town</span>
+        </button>
+        `
+            : `
+        <button type="button" class="menu-main-btn" data-nav="close">
+          <span>▶ RESUME PALLET TOWN</span>
+          <span class="menu-main-sub">${storyScene.getCurrentMapTitle()}</span>
+        </button>
+        `
+        }
         <button type="button" class="menu-main-btn" data-nav="draft">
-          <span>▶ NEW 3-POKéMON LV.5 DRAFT</span>
-          <span class="menu-main-sub">Start fresh Random Arena run</span>
+          <span>▶ RANDOM ARENA (3-POKéMON LV.5 DRAFT)</span>
+          <span class="menu-main-sub">Pick 3 Lv.5 Pokémon &amp; battle!</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="sandbox">
           <span>▶ SANDBOX: ALL 151 POKéMON</span>
           <span class="menu-main-sub">Free-play test mode (Lv.14)</span>
         </button>
+        ${
+          activeMode === 'battle'
+            ? `
         <button type="button" class="menu-main-btn" data-nav="close">
           <span>▶ RESUME BATTLE</span>
           <span class="menu-main-sub">Back to arena</span>
         </button>
+        `
+            : ''
+        }
       </div>
     `;
 
@@ -384,13 +425,22 @@ function renderMenu(): void {
           currentMenuView = 'bag';
           bagFeedback = '';
           renderMenu();
+        } else if (nav === 'story') {
+          closeActiveMenu();
+          activeMode = 'story';
+          canvas.focus();
         } else if (nav === 'draft') {
+          closeActiveMenu();
+          activeMode = 'battle';
           scene.requestNewDraft();
         } else if (nav === 'sandbox') {
+          closeActiveMenu();
           draftModal?.classList.add('hidden');
+          activeMode = 'battle';
           scene.startSandboxAll151();
+          canvas.focus();
         } else {
-          scene.closeMenu();
+          closeActiveMenu();
         }
       });
     });
@@ -488,7 +538,7 @@ function renderMenu(): void {
   });
 }
 
-scene.setMenuToggleListener((open) => {
+const handleMenuToggle = (open: boolean) => {
   if (!menuEl) return;
   if (open) {
     currentMenuView = 'main';
@@ -498,7 +548,10 @@ scene.setMenuToggleListener((open) => {
   } else {
     menuEl.classList.add('hidden');
   }
-});
+};
+
+scene.setMenuToggleListener(handleMenuToggle);
+storyScene.setMenuToggleListener(handleMenuToggle);
 
 menuBack?.addEventListener('click', () => {
   currentMenuView = 'main';
@@ -506,11 +559,10 @@ menuBack?.addEventListener('click', () => {
 });
 
 menuClose?.addEventListener('click', () => {
-  scene.closeMenu();
+  closeActiveMenu();
 });
 
-// Show 3-Pokémon Lv.1 Draft modal on initial launch
-openDraftModal();
+// Start directly in Story Mode (Pallet Town)!
 canvas.focus();
 
 let lastTime = performance.now();
@@ -519,12 +571,18 @@ function loop(now: number): void {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
-  scene.update(dt);
-  scene.render(ctx!, canvas.width, canvas.height);
-
-  const ui = scene.getUiSnapshot();
-  if (basicSub) basicSub.textContent = ui.canAdvance ? 'Next ▶' : ui.basicMoveName;
-  if (atkSub) atkSub.textContent = ui.canAdvance ? 'Next ▶' : ui.selectedMoveName;
+  if (activeMode === 'story') {
+    storyScene.update(dt);
+    storyScene.render(ctx!, canvas.width, canvas.height);
+    if (basicSub) basicSub.textContent = storyScene.hasActiveDialog() ? 'Next ▼' : 'Talk/Read';
+    if (atkSub) atkSub.textContent = storyScene.hasActiveDialog() ? 'Next ▼' : 'Interact';
+  } else {
+    scene.update(dt);
+    scene.render(ctx!, canvas.width, canvas.height);
+    const ui = scene.getUiSnapshot();
+    if (basicSub) basicSub.textContent = ui.canAdvance ? 'Next ▶' : ui.basicMoveName;
+    if (atkSub) atkSub.textContent = ui.canAdvance ? 'Next ▶' : ui.selectedMoveName;
+  }
 
   input.endFrame();
   requestAnimationFrame(loop);

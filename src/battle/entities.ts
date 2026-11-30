@@ -6,6 +6,7 @@ export interface PartyMember {
   species: PokemonSpecies;
   hp: number;
   mp: number;
+  stamina: number;
   flyEnergy: number; // 0..100 for Flying-type Pokémon
   level: number;
   xp: number;
@@ -105,6 +106,7 @@ export function createPartyMember(species: PokemonSpecies, level = 5): PartyMemb
     species,
     hp: stats.maxHp,
     mp: stats.maxMp,
+    stamina: stats.maxStamina,
     flyEnergy: 100,
     level,
     xp: xpRequiredForLevel(level),
