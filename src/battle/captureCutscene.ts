@@ -180,7 +180,7 @@ export function renderCaptureCutscene(
         ctx.save();
         ctx.fillStyle = 'rgba(251, 191, 36, 0.75)';
         ctx.beginPath();
-        ctx.arc(targetBaseX - 74, targetBaseY - 18, 36 * (1 - p * 2.5), 0, Math.PI * 2);
+        ctx.arc(targetBaseX - 74, targetBaseY - 18, Math.max(0.5, 36 * (1 - p * 2.5)), 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }

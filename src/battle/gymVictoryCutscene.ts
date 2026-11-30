@@ -12,7 +12,7 @@ const leaderSpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missin
 
 function getLeaderSprite(id: string): HTMLImageElement | null {
   const cached = leaderSpriteCache.get(id);
-  if (cached instanceof HTMLImageElement) return cached;
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
   if (cached === 'loading' || cached === 'missing') return null;
 
   leaderSpriteCache.set(id, 'loading');
@@ -95,9 +95,14 @@ export function renderGymVictoryCutscene(
   const leaderImg = getLeaderSprite(gv.leaderSpriteId);
   if (leaderImg) {
     ctx.imageSmoothingEnabled = false;
-    const drawH = 186;
-    const drawW = Math.round((leaderImg.width / Math.max(1, leaderImg.height)) * drawH);
-    ctx.drawImage(leaderImg, cx + 175 - drawW / 2, pedestalY - drawH + 8, drawW, drawH);
+    const isLyingFlat = leaderImg.width > leaderImg.height * 1.4;
+    const maxW = isLyingFlat ? 210 : 165;
+    const maxH = isLyingFlat ? 110 : 148;
+    const fit = Math.min(maxW / Math.max(1, leaderImg.width), maxH / Math.max(1, leaderImg.height));
+    const drawW = Math.max(20, Math.round(leaderImg.width * fit));
+    const drawH = Math.max(20, Math.round(leaderImg.height * fit));
+    const leaderCenterX = isLyingFlat ? cx + 188 : cx + 175;
+    ctx.drawImage(leaderImg, leaderCenterX - drawW / 2, pedestalY - drawH + 8, drawW, drawH);
   }
 
   // 4. Gleaming League Insignia Badge Card in the center!

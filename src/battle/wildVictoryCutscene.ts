@@ -18,7 +18,7 @@ const victorySpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missi
 
 function getVictorySprite(id: string): HTMLImageElement | null {
   const cached = victorySpriteCache.get(id);
-  if (cached instanceof HTMLImageElement) return cached;
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
   if (cached === 'loading' || cached === 'missing') return null;
 
   victorySpriteCache.set(id, 'loading');
@@ -33,8 +33,18 @@ function getVictorySprite(id: string): HTMLImageElement | null {
 }
 
 export function preloadVictoryCutsceneSprites(): void {
-  getVictorySprite('red_victory');
-  getVictorySprite('npc_trainer_female');
+  for (const id of [
+    'red_victory',
+    'red_defeat',
+    'aria_victory',
+    'aria_defeat',
+    'dancer_victory',
+    'dancer_defeat',
+    'brock_victory',
+    'brock_defeat',
+  ]) {
+    getVictorySprite(id);
+  }
 }
 
 /**
@@ -162,16 +172,21 @@ export function renderWildVictoryCutscene(
   });
   ctx.restore();
 
-  // If this was a Trainer battle, show the defeated/sad Trainer standing on the right!
+  // If this was a Trainer battle, show the defeated Trainer on the ground (kneeling, crouched, or lying flat) on the right!
   if (cs.opponentSpriteId) {
     const oppImg = getVictorySprite(cs.opponentSpriteId);
     if (oppImg) {
-      const oppDrawH = Math.max(34, Math.round(1.65 * pxPerMeter));
-      const oppDrawW = Math.round((oppImg.width / Math.max(1, oppImg.height)) * oppDrawH);
+      // Crouched/kneeling trainers are ~1.05m tall on the ground; lying-flat poses span ~1.65m horizontally!
+      const isLyingFlat = oppImg.width > oppImg.height * 1.4;
+      const targetMaxH = Math.max(26, Math.round((isLyingFlat ? 0.62 : 1.06) * pxPerMeter));
+      const targetMaxW = Math.max(40, Math.round((isLyingFlat ? 1.68 : 1.35) * pxPerMeter));
+      const fit = Math.min(targetMaxH / Math.max(1, oppImg.height), targetMaxW / Math.max(1, oppImg.width));
+      const oppDrawW = Math.max(16, Math.round(oppImg.width * fit));
+      const oppDrawH = Math.max(16, Math.round(oppImg.height * fit));
       ctx.save();
-      ctx.globalAlpha = fadeIn * 0.94;
+      ctx.globalAlpha = fadeIn * 0.96;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(oppImg, width * 0.72 - oppDrawW / 2, podiumY - oppDrawH + 8, oppDrawW, oppDrawH);
+      ctx.drawImage(oppImg, width * 0.74 - oppDrawW / 2, podiumY - oppDrawH + 8, oppDrawW, oppDrawH);
       ctx.restore();
     }
   }
@@ -260,11 +275,11 @@ export function renderDefeatCutscene(
 
   const podiumY = height * 0.67;
 
-  // Player Red in sad/defeated look (pulling cap brim down)
+  // Player Red kneeling on the ground in defeat (cap pulled low over eyes)
   const redDefeat = getVictorySprite('red_defeat');
   const redX = opponentVictorySpriteId ? width * 0.34 : width * 0.5;
   if (redDefeat) {
-    const drawH = 180;
+    const drawH = 134;
     const drawW = Math.round((redDefeat.width / Math.max(1, redDefeat.height)) * drawH);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(redDefeat, redX - drawW / 2, podiumY - drawH + 8, drawW, drawH);

@@ -16,7 +16,7 @@ const throwSpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing
 
 function getThrowSprite(id: string): HTMLImageElement | null {
   const cached = throwSpriteCache.get(id);
-  if (cached instanceof HTMLImageElement) return cached;
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
   if (cached === 'loading' || cached === 'missing') return null;
 
   throwSpriteCache.set(id, 'loading');
@@ -41,6 +41,9 @@ export function preloadTrainerBattleSprites(): void {
     'brock_throw',
     'brock_victory',
     'brock_defeat',
+    'dancer_throw',
+    'dancer_victory',
+    'dancer_defeat',
   ]) {
     getThrowSprite(id);
   }
@@ -58,7 +61,8 @@ export function renderPokeballCutscene(
   height: number,
   cs: PokeballCutsceneState,
 ): void {
-  const t = Math.max(0, Math.min(1, cs.elapsed / cs.duration));
+  const safeDur = Number.isFinite(cs.duration) && cs.duration > 0 ? cs.duration : POKEBALL_CUTSCENE_DURATION;
+  const t = Math.max(0, Math.min(1, (cs.elapsed || 0) / safeDur));
   const fadeOut = t > 0.9 ? 1 - (t - 0.9) / 0.1 : 1;
 
   ctx.save();
@@ -125,7 +129,7 @@ export function renderPokeballCutscene(
   const trainerImg = getThrowSprite(trainerId);
   const throwStart = 0.24;
   const slideDone = 0.50;
-  if (trainerImg && t < slideDone) {
+  if (trainerImg && trainerImg.naturalWidth > 0 && trainerImg.naturalHeight > 0 && t < slideDone) {
     const drawH = 250;
     const drawW = Math.round((trainerImg.width / Math.max(1, trainerImg.height)) * drawH);
     const enterP = Math.min(1, t / 0.12);
@@ -185,10 +189,10 @@ export function renderPokeballCutscene(
       const trx = startX + (ballDestX - startX) * te;
       const tryY = startY + (ballDestY - startY) * te - Math.sin(tp * Math.PI) * (height * 0.24);
       ctx.save();
-      ctx.globalAlpha = fadeOut * (0.28 - tr * 0.06);
+      ctx.globalAlpha = Math.max(0, fadeOut * (0.28 - tr * 0.06));
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(trx, tryY, 20 - tr * 3, 0, Math.PI * 2);
+      ctx.arc(trx, tryY, Math.max(0.5, 20 - tr * 3), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -242,7 +246,7 @@ export function renderPokeballCutscene(
       ctx.stroke();
 
       // Impact red energy orb where laser lands
-      const orbR = 26 + beamP * 54 + Math.sin(cs.elapsed * 45) * 6;
+      const orbR = Math.max(8, 26 + beamP * 54 + Math.sin(cs.elapsed * 45) * 6);
       const orbGrad = ctx.createRadialGradient(endX, endY, 6, endX, endY, orbR);
       orbGrad.addColorStop(0, '#ffffff');
       orbGrad.addColorStop(0.45, '#f87171');

@@ -250,6 +250,18 @@ function buildPalletTown(): StoryMapDef {
           'You can now store and recall items and POKéMON as data via PC!',
         ],
       },
+      {
+        id: 'trainer_pallet_dancer',
+        name: 'DANCER CARMEN',
+        x: 10,
+        y: 11,
+        facing: 'right',
+        shirtColor: '#be123c',
+        hairColor: '#7c2d12',
+        lines: [
+          'DANCER CARMEN: Care for a graceful 2-on-2 dance right here in PALLET TOWN, darling?',
+        ],
+      },
     ],
   };
 }

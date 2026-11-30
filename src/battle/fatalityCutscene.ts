@@ -95,7 +95,7 @@ const spriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
 
 function getFatalitySprite(id: string): HTMLImageElement | null {
   const cached = spriteCache.get(id);
-  if (cached instanceof HTMLImageElement) return cached;
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
   if (cached === 'loading' || cached === 'missing') return null;
 
   spriteCache.set(id, 'loading');

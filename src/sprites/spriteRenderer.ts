@@ -21,9 +21,33 @@ export interface SpriteDrawParams {
 const FRAME_SIZE = 64;
 const spriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
 
+const flashCache = new Map<string, HTMLCanvasElement | HTMLImageElement>();
+
+/** White hit-flash silhouette of a sprite sheet, baked once (no per-frame ctx.filter). */
+function getFlashSheet(speciesId: string, sheet: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+  const cached = flashCache.get(speciesId);
+  if (cached) return cached;
+  try {
+    const c = document.createElement('canvas');
+    c.width = sheet.naturalWidth;
+    c.height = sheet.naturalHeight;
+    const g = c.getContext('2d');
+    if (!g) throw new Error('no 2d ctx');
+    g.drawImage(sheet, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    g.fillRect(0, 0, c.width, c.height);
+    flashCache.set(speciesId, c);
+    return c;
+  } catch {
+    flashCache.set(speciesId, sheet);
+    return sheet;
+  }
+}
+
 function getSpriteSheet(speciesId: string): HTMLImageElement | null {
   const cached = spriteCache.get(speciesId);
-  if (cached instanceof HTMLImageElement) return cached;
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
   if (cached === 'loading' || cached === 'missing') return null;
 
   spriteCache.set(speciesId, 'loading');
@@ -139,21 +163,23 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
     if (flipX) ctx.scale(-1, 1);
 
     ctx.imageSmoothingEnabled = false;
-    if (hitFlashTimer > 0) {
-      ctx.filter = 'brightness(2.8) saturate(0.2)';
+    // NOTE: ctx.filter ('brightness(...)') was removed — on many GPUs/browsers it forces a slow
+    // software path for every frame of a zoomed Poké Ball/switch cut-in and could stall the game.
+    // We use a pre-baked white silhouette sheet instead (cheap, cached once per species).
+    const src = hitFlashTimer > 0 ? getFlashSheet(species.id, sheet) : sheet;
+    if (metrics.drawWidth > 0 && metrics.drawHeight > 0) {
+      ctx.drawImage(
+        src,
+        sx,
+        0,
+        FRAME_SIZE,
+        FRAME_SIZE,
+        -metrics.drawWidth / 2,
+        -metrics.drawHeight + 4,
+        metrics.drawWidth,
+        metrics.drawHeight,
+      );
     }
-
-    ctx.drawImage(
-      sheet,
-      sx,
-      0,
-      FRAME_SIZE,
-      FRAME_SIZE,
-      -metrics.drawWidth / 2,
-      -metrics.drawHeight + 4,
-      metrics.drawWidth,
-      metrics.drawHeight,
-    );
 
     ctx.restore();
   } else {

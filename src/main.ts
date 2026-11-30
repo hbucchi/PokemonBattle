@@ -682,25 +682,44 @@ canvas.focus();
 
 let lastTime = performance.now();
 
+let loopErrorCount = 0;
+
 function loop(now: number): void {
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  // Always schedule the next frame FIRST so a single thrown exception can never freeze the game.
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000) || 0);
   lastTime = now;
 
-  if (activeMode === 'story') {
-    storyScene.update(dt);
-    storyScene.render(ctx!, canvas.width, canvas.height);
-    if (basicSub) basicSub.textContent = storyScene.hasActiveDialog() ? 'Next ▼' : 'Talk/Read';
-    if (atkSub) atkSub.textContent = storyScene.hasActiveDialog() ? 'Next ▼' : 'Interact';
-  } else {
-    scene.update(dt);
-    scene.render(ctx!, canvas.width, canvas.height);
-    const ui = scene.getUiSnapshot();
-    if (basicSub) basicSub.textContent = ui.canAdvance ? 'Next ▶' : ui.basicMoveName;
-    if (atkSub) atkSub.textContent = ui.canAdvance ? 'Next ▶' : ui.selectedMoveName;
+  try {
+    if (activeMode === 'story') {
+      storyScene.update(dt);
+      storyScene.render(ctx!, canvas.width, canvas.height);
+      if (basicSub) basicSub.textContent = storyScene.hasActiveDialog() ? 'Next ▼' : 'Talk/Read';
+      if (atkSub) atkSub.textContent = storyScene.hasActiveDialog() ? 'Next ▼' : 'Interact';
+    } else {
+      scene.update(dt);
+      scene.render(ctx!, canvas.width, canvas.height);
+      const ui = scene.getUiSnapshot();
+      if (basicSub) basicSub.textContent = ui.canAdvance ? 'Next ▶' : ui.basicMoveName;
+      if (atkSub) atkSub.textContent = ui.canAdvance ? 'Next ▶' : ui.selectedMoveName;
+    }
+  } catch (err) {
+    loopErrorCount += 1;
+    if (loopErrorCount <= 5) console.error('[PokemonBattle] frame error (recovered):', err);
+    // Reset any half-applied canvas state so the next frame renders cleanly
+    try {
+      for (let i = 0; i < 64; i++) ctx!.restore(); // unwind any leaked save() calls (no-op when empty)
+      ctx!.setTransform(1, 0, 0, 1, 0, 0);
+      ctx!.globalAlpha = 1;
+      ctx!.globalCompositeOperation = 'source-over';
+      ctx!.filter = 'none';
+    } catch {
+      // ignore
+    }
+    if (activeMode !== 'story') scene.recoverFromFrameError();
   }
 
   input.endFrame();
-  requestAnimationFrame(loop);
 }
 
 requestAnimationFrame(loop);

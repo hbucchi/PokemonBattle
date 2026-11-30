@@ -101,6 +101,8 @@ function getChargeMpPerSec(level: number): number {
   return 2 + ((clamped - 1) / 69) * 23;
 }
 
+export type VoiceGroup = 'brock' | 'aria_young' | 'trainer_female';
+
 export class BattleScene {
   private party: PartyMember[] = [];
   private activePartyIndex = 0;
@@ -145,6 +147,7 @@ export class BattleScene {
   private gymVictoryCutscene: GymVictoryCutsceneState | null = null;
   private wildVictoryCutscene: WildVictoryCutsceneState | null = null;
   private captureCutscene: CaptureCutsceneState | null = null;
+  private frameErrorStreak = 0;
   private defeatFreezeTimer = 0;
   private defeatOpponentVictorySpriteId: string | null = null;
   private defeatOpponentName: string | null = null;
@@ -162,13 +165,17 @@ export class BattleScene {
   private trainerFemaleVoiceBag: string[] = [];
   private trainerFemaleWinVoiceBag: string[] = [];
   private trainerFemaleLoseVoiceBag: string[] = [];
+  private ariaVoiceBag: string[] = [];
+  private ariaWinVoiceBag: string[] = [];
+  private ariaLoseVoiceBag: string[] = [];
   private activeGymRoster: Array<{ speciesId: string; level: number }> = [];
   private activeGymInfo: {
     leaderName: string;
     leaderSpriteId: string;
     badgeName?: string;
     isGym: boolean;
-    voiceGroup?: 'brock' | 'trainer_female';
+    voiceGroup?: VoiceGroup;
+    posePrefix?: string;
     victoryLines: string[];
   } | null = null;
   private preBattlePartySnapshot: Array<{
@@ -219,6 +226,9 @@ export class BattleScene {
       'voice_trainer_f_lose_2',
       'voice_trainer_f_lose_3',
       'voice_trainer_f_lose_4',
+      ...Array.from({ length: 16 }, (_, i) => `voice_aria_${String(i + 1).padStart(2, '0')}`),
+      ...[1, 2, 3, 4].map((i) => `voice_aria_win_${i}`),
+      ...[1, 2, 3, 4].map((i) => `voice_aria_lose_${i}`),
       ...ALL_SCREAM_IDS,
       ...VOICE_WINS_IDS,
     ]);
@@ -489,10 +499,7 @@ export class BattleScene {
     return bag.pop()!;
   }
 
-  private playOpponentVoice(
-    group: 'brock' | 'trainer_female' | undefined,
-    phase: 'intro' | 'win' | 'lose',
-  ): void {
+  private playOpponentVoice(group: VoiceGroup | undefined, phase: 'intro' | 'win' | 'lose'): void {
     if (!group) return;
     let id: string;
     if (group === 'brock') {
@@ -503,28 +510,23 @@ export class BattleScene {
       } else {
         id = this.pullFromVoiceBag(this.brockLoseVoiceBag, ['voice_brock_lose_1', 'voice_brock_lose_2']);
       }
-      this.audio.playVoice(id, 0.95);
     } else {
+      // 'aria_young' = Aria's younger ElevenLabs v3 voice; 'trainer_female' = mature voice (Dancer & future NPCs)
+      const pre = group === 'aria_young' ? 'voice_aria' : 'voice_trainer_f';
+      const bags =
+        group === 'aria_young'
+          ? [this.ariaVoiceBag, this.ariaWinVoiceBag, this.ariaLoseVoiceBag]
+          : [this.trainerFemaleVoiceBag, this.trainerFemaleWinVoiceBag, this.trainerFemaleLoseVoiceBag];
       if (phase === 'intro') {
-        const pool = Array.from({ length: 16 }, (_, i) => `voice_trainer_f_${String(i + 1).padStart(2, '0')}`);
-        id = this.pullFromVoiceBag(this.trainerFemaleVoiceBag, pool);
+        const pool = Array.from({ length: 16 }, (_, i) => `${pre}_${String(i + 1).padStart(2, '0')}`);
+        id = this.pullFromVoiceBag(bags[0], pool);
       } else if (phase === 'win') {
-        id = this.pullFromVoiceBag(this.trainerFemaleWinVoiceBag, [
-          'voice_trainer_f_win_1',
-          'voice_trainer_f_win_2',
-          'voice_trainer_f_win_3',
-          'voice_trainer_f_win_4',
-        ]);
+        id = this.pullFromVoiceBag(bags[1], [1, 2, 3, 4].map((i) => `${pre}_win_${i}`));
       } else {
-        id = this.pullFromVoiceBag(this.trainerFemaleLoseVoiceBag, [
-          'voice_trainer_f_lose_1',
-          'voice_trainer_f_lose_2',
-          'voice_trainer_f_lose_3',
-          'voice_trainer_f_lose_4',
-        ]);
+        id = this.pullFromVoiceBag(bags[2], [1, 2, 3, 4].map((i) => `${pre}_lose_${i}`));
       }
-      this.audio.playVoice(id, 0.95);
     }
+    this.audio.playVoice(id, 0.95);
   }
 
   public startGymBattle(
@@ -533,7 +535,8 @@ export class BattleScene {
       leaderSpriteId: string;
       badgeName?: string;
       isGym: boolean;
-      voiceGroup?: 'brock' | 'trainer_female';
+      voiceGroup?: VoiceGroup;
+    posePrefix?: string;
       victoryLines: string[];
     },
     roster: Array<{ speciesId: string; level: number }>,
@@ -586,22 +589,20 @@ export class BattleScene {
 
     // Chain BOTH send-out animations: Enemy Trainer throws & slides right -> Red (back view) throws & slides left!
     const leadSpecies = POKEMON_SPECIES[first.speciesId] ?? POKEMON_SPECIES.pidgey;
-    const enemyThrowSprite = this.getOpponentPoseSprite(leaderInfo.voiceGroup, 'throw') ?? undefined;
+    const enemyThrowSprite = this.getOpponentPoseSprite(leaderInfo, 'throw') ?? undefined;
     this.triggerSwitchCutscene(leadSpecies, leaderInfo.leaderName, true, enemyThrowSprite);
     this.triggerSwitchCutscene(this.player.member.species, undefined, false, 'red_throw_back');
   }
 
   private getOpponentPoseSprite(
-    voiceGroup: 'brock' | 'trainer_female' | undefined,
+    info: { voiceGroup?: VoiceGroup; posePrefix?: string } | null | undefined,
     pose: 'throw' | 'victory' | 'defeat',
   ): string | null {
-    if (voiceGroup === 'trainer_female') {
-      return pose === 'throw' ? 'aria_throw' : pose === 'victory' ? 'aria_victory' : 'aria_defeat';
-    }
-    if (voiceGroup === 'brock') {
-      return pose === 'throw' ? 'brock_throw' : pose === 'victory' ? 'brock_victory' : 'brock_defeat';
-    }
-    return null;
+    if (!info) return null;
+    const prefix =
+      info.posePrefix ??
+      (info.voiceGroup === 'brock' ? 'brock' : info.voiceGroup ? 'aria' : null);
+    return prefix ? `${prefix}_${pose}` : null;
   }
 
   public startWildStoryBattle(speciesId: string, level = 5, isGymBattle = false): void {
@@ -887,6 +888,7 @@ export class BattleScene {
     isEnemy = false,
     trainerSpriteId?: string,
   ): void {
+    if (!species) return;
     const next: PokeballCutsceneState = {
       species,
       elapsed: 0,
@@ -896,11 +898,26 @@ export class BattleScene {
       trainerSpriteId: trainerSpriteId ?? (isEnemy ? 'brock_throw' : 'red_throw_back'),
     };
     if (this.switchCutscene) {
+      // Never let cut-ins pile up (rapid switches / double faints): keep at most 2 queued.
+      if (this.switchCutsceneQueue.length >= 2) this.switchCutsceneQueue.shift();
       this.switchCutsceneQueue.push(next);
       return;
     }
     this.audio.play('pokeball_throw', 0.28);
     this.switchCutscene = next;
+  }
+
+  /** Called by the main loop if a frame threw: drop whatever cut-in was drawing so play resumes. */
+  public recoverFromFrameError(): void {
+    this.frameErrorStreak += 1;
+    if (this.frameErrorStreak >= 2) {
+      this.switchCutscene = null;
+      this.switchCutsceneQueue = [];
+      if (this.evolutionCutscene) this.evolutionCutscene.elapsed = this.evolutionCutscene.duration;
+      if (this.captureCutscene) this.captureCutscene.elapsed = this.captureCutscene.duration;
+      this.audio.setMusicDuck(false);
+      this.frameErrorStreak = 0;
+    }
   }
 
   public selectPartyMember(index: number): boolean {
@@ -1289,7 +1306,11 @@ export class BattleScene {
         (this.input.wasPressed('confirm') ||
           this.input.wasPressed('basicAttack') ||
           this.input.wasPressed('attack'));
-      if (this.switchCutscene.elapsed >= this.switchCutscene.duration || skipRequested) {
+      const dur = Number.isFinite(this.switchCutscene.duration) && this.switchCutscene.duration > 0
+        ? this.switchCutscene.duration
+        : POKEBALL_CUTSCENE_DURATION;
+      // Watchdog: a cut-in can never last more than 4s, no matter what.
+      if (this.switchCutscene.elapsed >= dur || this.switchCutscene.elapsed > 4 || skipRequested) {
         const next = this.switchCutsceneQueue.shift() ?? null;
         this.switchCutscene = next;
         if (next) {
@@ -2341,10 +2362,7 @@ export class BattleScene {
           this.audio.setMusicDuck(false);
           this.audio.playMusic('bgm_defeat', 0.28);
           this.playOpponentVoice(this.activeGymInfo?.voiceGroup, 'win');
-          this.defeatOpponentVictorySpriteId = this.getOpponentPoseSprite(
-            this.activeGymInfo?.voiceGroup,
-            'victory',
-          );
+          this.defeatOpponentVictorySpriteId = this.getOpponentPoseSprite(this.activeGymInfo, 'victory');
           this.defeatOpponentName = this.activeGymInfo?.leaderName ?? null;
           const revertedEvolution = this.rollbackPartyAfterDefeat();
           if (this.battleMode === 'story_wild') {
@@ -2427,7 +2445,7 @@ export class BattleScene {
         `${titlePrefix}${this.activeGymInfo.leaderName.toUpperCase()} sent out ${nextSpecies.name} (Lv.${nextEntry.level})!`,
         2.5,
       );
-      const throwSprite = this.getOpponentPoseSprite(this.activeGymInfo.voiceGroup, 'throw') ?? undefined;
+      const throwSprite = this.getOpponentPoseSprite(this.activeGymInfo, 'throw') ?? undefined;
       this.triggerSwitchCutscene(nextSpecies, this.activeGymInfo.leaderName, true, throwSprite);
       this.saveStoryState();
       return;
@@ -2441,7 +2459,7 @@ export class BattleScene {
       const info = this.activeGymInfo;
       this.activeGymInfo = null;
       this.playOpponentVoice(info.voiceGroup, 'lose');
-      const defeatSpriteId = this.getOpponentPoseSprite(info.voiceGroup, 'defeat') ?? info.leaderSpriteId;
+      const defeatSpriteId = this.getOpponentPoseSprite(info, 'defeat') ?? info.leaderSpriteId;
       if (info.isGym && info.badgeName) {
         if (!this.badges.includes(info.badgeName)) {
           this.badges.push(info.badgeName);

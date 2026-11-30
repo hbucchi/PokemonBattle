@@ -1,4 +1,5 @@
 import { AudioManager } from '../engine/audio';
+import type { VoiceGroup } from '../battle/battleScene';
 import { InputManager } from '../engine/input';
 import {
   isTileSolid,
@@ -49,13 +50,14 @@ const STORY_SPRITE_IDS = [
   'npc_aide',
   'npc_nurse',
   'npc_trainer_female',
+  'npc_dancer',
 ] as const;
 
 const storySpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
 
 function getStorySprite(id: string): HTMLImageElement | null {
   const cached = storySpriteCache.get(id);
-  if (cached instanceof HTMLImageElement) return cached;
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
   if (cached === 'loading' || cached === 'missing') return null;
 
   storySpriteCache.set(id, 'loading');
@@ -118,7 +120,8 @@ export class StoryScene {
       leaderSpriteId: string;
       badgeName?: string;
       isGym: boolean;
-      voiceGroup?: 'brock' | 'trainer_female';
+      voiceGroup?: VoiceGroup;
+    posePrefix?: string;
       victoryLines: string[];
     },
     roster: Array<{ speciesId: string; level: number }>,
@@ -150,7 +153,8 @@ export class StoryScene {
         leaderSpriteId: string;
         badgeName?: string;
         isGym: boolean;
-        voiceGroup?: 'brock' | 'trainer_female';
+        voiceGroup?: VoiceGroup;
+    posePrefix?: string;
         victoryLines: string[];
       },
       roster: Array<{ speciesId: string; level: number }>,
@@ -230,7 +234,8 @@ export class StoryScene {
       leaderSpriteId: string;
       badgeName?: string;
       isGym: boolean;
-      voiceGroup?: 'brock' | 'trainer_female';
+      voiceGroup?: VoiceGroup;
+    posePrefix?: string;
       victoryLines: string[];
     };
     roster: Array<{ speciesId: string; level: number }>;
@@ -377,7 +382,8 @@ export class StoryScene {
               leaderName: 'Ace Trainer Aria',
               leaderSpriteId: 'npc_trainer_female',
               isGym: false,
-              voiceGroup: 'trainer_female',
+              voiceGroup: 'aria_young',
+              posePrefix: 'aria',
               victoryLines: [
                 'ARIA: Mmm, impressive! You really know how to handle your POKéMON, trainer.',
                 'ARIA: Talk to me anytime on ROUTE 2 if you want another round!',
@@ -388,6 +394,29 @@ export class StoryScene {
           };
           this.openDialog([
             'ACE TRAINER ARIA: Oh, hello trainer... Care for a thrilling 3-on-3 battle right here on ROUTE 2?',
+          ]);
+          return;
+        }
+        if (npc.id === 'trainer_pallet_dancer') {
+          this.pendingGymChallenge = {
+            leaderInfo: {
+              leaderName: 'Dancer Carmen',
+              leaderSpriteId: 'npc_dancer',
+              isGym: false,
+              voiceGroup: 'trainer_female',
+              posePrefix: 'dancer',
+              victoryLines: [
+                'CARMEN: Ahh... you led that dance beautifully, darling. I lost my rhythm.',
+                'CARMEN: Come find me in PALLET TOWN whenever you want another dance!',
+              ],
+            },
+            roster: [
+              { speciesId: 'rattata', level: 5 },
+              { speciesId: 'machoke', level: 5 },
+            ],
+          };
+          this.openDialog([
+            'DANCER CARMEN: Mmm, a new face in PALLET TOWN... Shall we dance, darling? My RATTATA and MACHOKE lead!',
           ]);
           return;
         }
@@ -918,6 +947,8 @@ export class StoryScene {
         return 'npc_nurse';
       case 'trainer_route2':
         return 'npc_trainer_female';
+      case 'trainer_pallet_dancer':
+        return 'npc_dancer';
       case 'daisy':
       case 'pallet_girl':
       case 'pewter_girl':

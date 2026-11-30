@@ -6,7 +6,7 @@ const vfxCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
 
 function getVfxSheet(id: string): HTMLImageElement | null {
   const cached = vfxCache.get(id);
-  if (cached instanceof HTMLImageElement) return cached;
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
   if (cached === 'loading' || cached === 'missing') return null;
 
   vfxCache.set(id, 'loading');

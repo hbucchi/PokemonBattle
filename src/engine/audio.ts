@@ -213,21 +213,32 @@ export class AudioManager {
       src.connect(gain);
       gain.connect(ctx.destination);
 
-      this.voiceDuckCount += 1;
-      this.applyMusicGain();
-
       src.onended = () => {
         if (this.activeVoiceNode === src) this.activeVoiceNode = null;
         this.voiceDuckCount = Math.max(0, this.voiceDuckCount - 1);
         this.applyMusicGain();
       };
 
+      try {
+        src.start();
+      } catch {
+        return;
+      }
       this.activeVoiceNode = src;
-      src.start();
-    })();
+      this.voiceDuckCount += 1;
+      this.applyMusicGain();
+    })().catch(() => undefined);
   }
 
   public play(sfxId: string, volume = 0.25): void {
+    try {
+      this.playUnsafe(sfxId, Number.isFinite(volume) ? volume : 0.25);
+    } catch (err) {
+      console.warn('[audio] play failed', sfxId, err);
+    }
+  }
+
+  private playUnsafe(sfxId: string, volume: number): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -251,7 +262,7 @@ export class AudioManager {
 
     // Trigger background load so next play uses the real MP3
     void this.tryLoadAudioFile(sfxId);
-    this.playSynthFallback(ctx, sfxId, volume);
+    this.playSynthFallback(ctx, sfxId, Math.max(0.001, volume));
   }
 
   public playWinnerAnnouncement(speciesId: string, speciesName: string, volume = 0.44): void {

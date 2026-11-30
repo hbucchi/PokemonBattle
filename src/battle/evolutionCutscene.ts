@@ -16,7 +16,7 @@ let silhouetteCanvas: HTMLCanvasElement | null = null;
 
 function getEvoSprite(id: string): HTMLImageElement | null {
   const cached = evoSpriteCache.get(id);
-  if (cached instanceof HTMLImageElement) return cached;
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
   if (cached === 'loading' || cached === 'missing') return null;
 
   evoSpriteCache.set(id, 'loading');
