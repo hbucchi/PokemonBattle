@@ -631,7 +631,10 @@ scene.setStoryBattleListeners(
 wildBtnCapture?.addEventListener('click', () => {
   const res = scene.captureDefeatedWild();
   if (wildBallsSub) wildBallsSub.textContent = `Poké Balls left: ×${res.pokeballs}`;
-  if (!res.caught && wildChoiceFeedback) {
+  if (res.caught) {
+    wildChoiceModal?.classList.add('hidden');
+    canvas.focus();
+  } else if (wildChoiceFeedback) {
     wildChoiceFeedback.textContent = res.message;
     wildChoiceFeedback.classList.remove('hidden');
   }
@@ -652,10 +655,10 @@ scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
 storyScene.setHealPartyListener(() => scene.healPartyFull());
 storyScene.setBadgeChecker((badgeName) => scene.hasBadge(badgeName));
-storyScene.setGymChallengeListener((leaderInfo, roster) => {
+storyScene.setGymChallengeListener((leaderInfo, roster, randomTeamCount) => {
   wildChoiceModal?.classList.add('hidden');
   activeMode = 'battle';
-  scene.startGymBattle(leaderInfo, roster);
+  scene.startGymBattle(leaderInfo, roster, randomTeamCount);
   canvas.focus();
 });
 storyScene.setWildEncounterListener((speciesId, level, isGymBattle) => {

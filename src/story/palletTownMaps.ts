@@ -825,6 +825,18 @@ function buildRoute2(): StoryMapDef {
     ],
     npcs: [
       {
+        id: 'trainer_route2',
+        name: 'ACE TRAINER ARIA',
+        x: 15,
+        y: 31,
+        facing: 'left',
+        shirtColor: '#dc2626',
+        hairColor: '#1e1b4b',
+        lines: [
+          'ARIA: Looking for a real challenge on ROUTE 2? Talk to me anytime for a 3-on-3 battle!',
+        ],
+      },
+      {
         id: 'route2_guide',
         name: 'CAMPER',
         x: 15,

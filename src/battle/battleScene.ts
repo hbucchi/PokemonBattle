@@ -50,6 +50,11 @@ import {
   GymVictoryCutsceneState,
   renderGymVictoryCutscene,
 } from './gymVictoryCutscene';
+import {
+  preloadVictoryCutsceneSprites,
+  renderWildVictoryCutscene,
+  WildVictoryCutsceneState,
+} from './wildVictoryCutscene';
 
 export type ItemKind = 'potion' | 'pokeball';
 
@@ -129,6 +134,7 @@ export class BattleScene {
   private fatalityCutscene: FatalityCutsceneState | null = null;
   private evolutionCutscene: EvolutionCutsceneState | null = null;
   private gymVictoryCutscene: GymVictoryCutsceneState | null = null;
+  private wildVictoryCutscene: WildVictoryCutsceneState | null = null;
   private defeatFreezeTimer = 0;
   private pendingDefeatRevertedEvo = false;
   private pendingStoryVictoryChoice: { enemyName: string; pokeballs: number } | null = null;
@@ -138,11 +144,15 @@ export class BattleScene {
   private badges: string[] = [];
   private wildTrackBag: number[] = [];
   private gymTrackBag: number[] = [];
+  private brockVoiceBag: string[] = [];
+  private trainerFemaleVoiceBag: string[] = [];
   private activeGymRoster: Array<{ speciesId: string; level: number }> = [];
   private activeGymInfo: {
     leaderName: string;
     leaderSpriteId: string;
-    badgeName: string;
+    badgeName?: string;
+    isGym: boolean;
+    voiceGroup?: 'brock' | 'trainer_female';
     victoryLines: string[];
   } | null = null;
   private preBattlePartySnapshot: Array<{
@@ -178,12 +188,15 @@ export class BattleScene {
       'switch_pokemon',
       'voice_finish_him',
       'voice_fatality',
+      'voice_brock_1',
+      'voice_brock_2',
       ...ALL_SCREAM_IDS,
       ...VOICE_WINS_IDS,
     ]);
     preloadPokemonSprites(Object.keys(POKEMON_SPECIES));
     preloadVfxSprites();
     preloadFatalitySprites();
+    preloadVictoryCutsceneSprites();
     this.setupInitialBackdrop();
   }
 
@@ -435,20 +448,82 @@ export class BattleScene {
     };
   }
 
+  private nextBrockVoiceId(): string {
+    if (this.brockVoiceBag.length === 0) {
+      this.brockVoiceBag = ['voice_brock_1', 'voice_brock_2'];
+      if (Math.random() < 0.5) this.brockVoiceBag.reverse();
+    }
+    return this.brockVoiceBag.pop()!;
+  }
+
+  private nextTrainerFemaleVoiceId(): string {
+    if (this.trainerFemaleVoiceBag.length === 0) {
+      this.trainerFemaleVoiceBag = Array.from(
+        { length: 16 },
+        (_, i) => `voice_trainer_f_${String(i + 1).padStart(2, '0')}`,
+      );
+      for (let i = this.trainerFemaleVoiceBag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.trainerFemaleVoiceBag[i], this.trainerFemaleVoiceBag[j]] = [
+          this.trainerFemaleVoiceBag[j],
+          this.trainerFemaleVoiceBag[i],
+        ];
+      }
+    }
+    return this.trainerFemaleVoiceBag.pop()!;
+  }
+
   public startGymBattle(
     leaderInfo: {
       leaderName: string;
       leaderSpriteId: string;
-      badgeName: string;
+      badgeName?: string;
+      isGym: boolean;
+      voiceGroup?: 'brock' | 'trainer_female';
       victoryLines: string[];
     },
     roster: Array<{ speciesId: string; level: number }>,
+    randomTeamCount?: number,
   ): void {
-    if (roster.length === 0) return;
+    if (this.storyParty.length === 0) {
+      this.loadStoryState();
+    }
+
+    let finalRoster = roster;
+    if (randomTeamCount && randomTeamCount > 0) {
+      // Compute 80% of the average level of the player's Pokémon!
+      const avgLv =
+        this.storyParty.reduce((sum, m) => sum + m.level, 0) /
+        Math.max(1, this.storyParty.length);
+      const scaledLv = Math.max(2, Math.round(avgLv * 0.8));
+      const pool = ALL_SPECIES_SORTED.filter((sp) => sp.dexNumber <= 143);
+      const picked: Array<{ speciesId: string; level: number }> = [];
+      const used = new Set<string>();
+      while (picked.length < randomTeamCount && used.size < pool.length) {
+        const candidate = pool[Math.floor(Math.random() * pool.length)];
+        if (used.has(candidate.id)) continue;
+        used.add(candidate.id);
+        picked.push({ speciesId: candidate.id, level: scaledLv });
+      }
+      finalRoster = picked;
+    }
+
+    if (finalRoster.length === 0) return;
     this.activeGymInfo = leaderInfo;
-    this.activeGymRoster = roster.slice(1);
-    const first = roster[0];
+    this.activeGymRoster = finalRoster.slice(1);
+    const first = finalRoster[0];
     this.startWildStoryBattle(first.speciesId, first.level, true);
+
+    // Play non-repeating ElevenLabs challenge voice line for Brock or Female Trainer!
+    if (leaderInfo.voiceGroup === 'brock') {
+      this.audio.play(this.nextBrockVoiceId(), 0.72);
+    } else if (leaderInfo.voiceGroup === 'trainer_female') {
+      this.audio.play(this.nextTrainerFemaleVoiceId(), 0.76);
+    }
+
+    // Smooth Pokéball send-out animation for the trainer's lead Pokémon!
+    const leadSpecies = POKEMON_SPECIES[first.speciesId] ?? POKEMON_SPECIES.pidgey;
+    this.triggerSwitchCutscene(leadSpecies, leaderInfo.leaderName, true);
   }
 
   public startWildStoryBattle(speciesId: string, level = 5, isGymBattle = false): void {
@@ -480,11 +555,12 @@ export class BattleScene {
     activeMember.flyEnergy = MAX_FLY_ENERGY;
 
     const wildSpecies = POKEMON_SPECIES[speciesId] ?? POKEMON_SPECIES.pidgey;
+    const isGymArena = Boolean(this.activeGymInfo?.isGym);
     this.currentEncounter = {
       species: wildSpecies,
       level,
       isRare: false,
-      arenaTheme: isGymBattle ? 'gym' : 'grass',
+      arenaTheme: isGymArena ? 'gym' : 'grass',
     };
 
     this.isPaused = false;
@@ -493,6 +569,7 @@ export class BattleScene {
     this.fatalityCutscene = null;
     this.evolutionCutscene = null;
     this.gymVictoryCutscene = null;
+    this.wildVictoryCutscene = null;
     this.defeatFreezeTimer = 0;
     this.pendingStoryVictoryChoice = null;
     const baseXp = calcBattleXpReward(wildSpecies.dexNumber, level, isGymBattle);
@@ -514,9 +591,10 @@ export class BattleScene {
     this.state = 'fighting';
     const deflatorTag = !isGymBattle && xpMult < 0.995 ? ` (XP ${Math.round(xpMult * 100)}%)` : '';
     const leaderName = this.activeGymInfo?.leaderName ?? 'BROCK';
+    const titlePrefix = this.activeGymInfo?.isGym ? 'GYM LEADER ' : '';
     this.showBanner(
       isGymBattle
-        ? `GYM LEADER ${leaderName.toUpperCase()} sent out ${wildSpecies.name} (Lv.${level})!`
+        ? `${titlePrefix}${leaderName.toUpperCase()} sent out ${wildSpecies.name} (Lv.${level})!`
         : `Wild ${wildSpecies.name} (Lv.${level}) appeared!${deflatorTag}`,
       2.4,
     );
@@ -579,6 +657,25 @@ export class BattleScene {
     return revertedEvolution;
   }
 
+  private openWildVictoryCutscene(
+    title: string,
+    subtitle: string,
+    lines: string[],
+    opponentSpriteId?: string,
+  ): void {
+    this.audio.setMusicDuck(false);
+    this.audio.playMusic('bgm_wild_victory', 0.28);
+    this.wildVictoryCutscene = {
+      title,
+      subtitle,
+      winnerSpecies: this.player.member.species,
+      opponentSpriteId,
+      lines,
+      lineIndex: 0,
+      elapsed: 0,
+    };
+  }
+
   public captureDefeatedWild(): { caught: boolean; message: string; pokeballs: number } {
     if (this.pokeballCount <= 0) {
       return { caught: false, message: 'No Poké Balls left!', pokeballs: 0 };
@@ -595,7 +692,14 @@ export class BattleScene {
         this.party.push(createPartyMember(sp, this.enemy.member.level));
       }
       if (this.party === this.storyParty) this.saveStoryState();
-      this.onStoryBattleExit?.();
+      this.openWildVictoryCutscene(
+        'GOTCHA! VICTORY!',
+        `${sp.name.toUpperCase()} WAS CAUGHT!`,
+        [
+          `All right! ${sp.name} (Lv.${this.enemy.member.level}) was caught!`,
+          `${this.player.member.species.name} and RED celebrate the victory!`,
+        ],
+      );
       return {
         caught: true,
         message: `Gotcha! ${sp.name} was caught!`,
@@ -611,7 +715,7 @@ export class BattleScene {
     };
   }
 
-  public leaveWildBattle(): void {
+  public leaveWildBattle(showVictoryCutscene = true): void {
     for (const m of this.party) {
       if (m.hp > 0) {
         // Energy (MP) does NOT refill between battles!
@@ -620,6 +724,18 @@ export class BattleScene {
       }
     }
     if (this.party === this.storyParty) this.saveStoryState();
+    if (showVictoryCutscene && this.battleMode === 'story_wild' && !this.wildVictoryCutscene) {
+      const foeName = this.enemy.member.species.name;
+      this.openWildVictoryCutscene(
+        'VICTORY!',
+        `${this.player.member.species.name.toUpperCase()} WINS!`,
+        [
+          `Wild ${foeName} was defeated!`,
+          `${this.player.member.species.name} (Lv.${this.player.member.level}) gained +${this.enemyTotalBattleXp} XP!`,
+        ],
+      );
+      return;
+    }
     this.onStoryBattleExit?.();
   }
 
@@ -677,12 +793,18 @@ export class BattleScene {
     return this.getMaxHp(member);
   }
 
-  private triggerSwitchCutscene(species: PokemonSpecies): void {
+  private triggerSwitchCutscene(
+    species: PokemonSpecies,
+    ownerLabel?: string,
+    isEnemy = false,
+  ): void {
     this.audio.play('pokeball_throw', 0.28);
     this.switchCutscene = {
       species,
       elapsed: 0,
       duration: POKEBALL_CUTSCENE_DURATION,
+      ownerLabel,
+      isEnemy,
     };
   }
 
@@ -905,7 +1027,29 @@ export class BattleScene {
           this.gymVictoryCutscene = null;
           this.activeGymInfo = null;
           this.activeGymRoster = [];
-          this.leaveWildBattle();
+          this.leaveWildBattle(false);
+        }
+      }
+      return;
+    }
+
+    // Smooth Wild / Trainer Victory Cutscene (Red raising arm in two-finger victory pose!)
+    if (this.wildVictoryCutscene) {
+      this.wildVictoryCutscene.elapsed += dt;
+      const advance =
+        this.wildVictoryCutscene.elapsed > 0.4 &&
+        (this.input.wasPressed('confirm') ||
+          this.input.wasPressed('basicAttack') ||
+          this.input.wasPressed('attack') ||
+          this.input.canvasTap.pending);
+      if (advance) {
+        this.audio.play('switch_pokemon', 0.18);
+        this.wildVictoryCutscene.lineIndex += 1;
+        if (this.wildVictoryCutscene.lineIndex >= this.wildVictoryCutscene.lines.length) {
+          this.wildVictoryCutscene = null;
+          this.activeGymInfo = null;
+          this.activeGymRoster = [];
+          this.leaveWildBattle(false);
         }
       }
       return;
@@ -2106,7 +2250,7 @@ export class BattleScene {
       }
     });
 
-    // Multi-Pokémon Gym Leader Battle: send out the leader's next Pokémon!
+    // Multi-Pokémon Gym Leader / Trainer Battle: send out the opponent's next Pokémon with Pokéball animation!
     if (this.activeGymInfo && this.activeGymRoster.length > 0) {
       const nextEntry = this.activeGymRoster.shift()!;
       const nextSpecies = POKEMON_SPECIES[nextEntry.speciesId] ?? POKEMON_SPECIES.onix;
@@ -2114,7 +2258,7 @@ export class BattleScene {
         species: nextSpecies,
         level: nextEntry.level,
         isRare: false,
-        arenaTheme: 'gym',
+        arenaTheme: this.activeGymInfo.isGym ? 'gym' : 'grass',
       };
       this.enemyTotalBattleXp = Math.max(
         1,
@@ -2126,12 +2270,13 @@ export class BattleScene {
       this.attacks = [];
       this.pokeballs = [];
       this.state = 'fighting';
-      this.audio.play('switch_pokemon', 0.28);
       this.spawnBurst(this.enemy.x, this.enemy.y, '#fde047', 22);
+      const titlePrefix = this.activeGymInfo.isGym ? 'GYM LEADER ' : '';
       this.showBanner(
-        `GYM LEADER ${this.activeGymInfo.leaderName.toUpperCase()} sent out ${nextSpecies.name} (Lv.${nextEntry.level})!`,
+        `${titlePrefix}${this.activeGymInfo.leaderName.toUpperCase()} sent out ${nextSpecies.name} (Lv.${nextEntry.level})!`,
         2.5,
       );
+      this.triggerSwitchCutscene(nextSpecies, this.activeGymInfo.leaderName, true);
       this.saveStoryState();
       return;
     }
@@ -2139,25 +2284,36 @@ export class BattleScene {
     this.state = 'victory';
     this.winStreak += 1;
 
-    // Gym Leader fully defeated -> Award Insignia (X / 8), play Victory Theme & open GBA Portrait Dialog!
+    // Gym Leader OR Trainer fully defeated!
     if (this.activeGymInfo) {
       const info = this.activeGymInfo;
       this.activeGymInfo = null;
-      if (!this.badges.includes(info.badgeName)) {
-        this.badges.push(info.badgeName);
+      if (info.isGym && info.badgeName) {
+        if (!this.badges.includes(info.badgeName)) {
+          this.badges.push(info.badgeName);
+        }
+        this.saveStoryState();
+        this.audio.setMusicDuck(false);
+        this.audio.playMusic('bgm_gym_victory', 0.30);
+        this.gymVictoryCutscene = {
+          elapsed: 0,
+          leaderName: info.leaderName,
+          leaderSpriteId: info.leaderSpriteId,
+          badgeName: info.badgeName,
+          badgeCount: this.badges.length,
+          lines: info.victoryLines,
+          lineIndex: 0,
+        };
+      } else {
+        // Repeatable Trainer (e.g. Ace Trainer Aria on Route 2): smooth Red Two-Finger Victory Cutscene + victory song!
+        this.saveStoryState();
+        this.openWildVictoryCutscene(
+          'TRAINER DEFEATED!',
+          `YOU BEAT ${info.leaderName.toUpperCase()}!`,
+          info.victoryLines,
+          info.leaderSpriteId,
+        );
       }
-      this.saveStoryState();
-      this.audio.setMusicDuck(false);
-      this.audio.playMusic('bgm_gym_victory', 0.30);
-      this.gymVictoryCutscene = {
-        elapsed: 0,
-        leaderName: info.leaderName,
-        leaderSpriteId: info.leaderSpriteId,
-        badgeName: info.badgeName,
-        badgeCount: this.badges.length,
-        lines: info.victoryLines,
-        lineIndex: 0,
-      };
       return;
     }
 
@@ -2470,6 +2626,10 @@ export class BattleScene {
 
     if (this.gymVictoryCutscene) {
       renderGymVictoryCutscene(ctx, width, height, this.gymVictoryCutscene);
+    }
+
+    if (this.wildVictoryCutscene) {
+      renderWildVictoryCutscene(ctx, width, height, this.wildVictoryCutscene);
     }
   }
 

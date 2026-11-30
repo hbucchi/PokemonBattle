@@ -390,5 +390,163 @@
     "prompt": "Original instrumental 16-bit Game Boy Advance RPG triumphant Gym Leader victory fanfare music, celebratory heroic brass horns, joyous upbeat snare march and sparkling chiptune victory melody, no vocals",
     "duration_seconds": 14.0,
     "ffmpeg_filter": "afade=t=in:st=0:d=0.2,afade=t=out:st=13.3:d=0.7,volume=0.92"
+  },
+  {
+    "id": "bgm_wild_victory",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG upbeat wild monster battle victory fanfare loop, bright cheerful brass, playful chiptune lead, bouncy triumphant percussion, classic handheld adventure victory jingle, no vocals",
+    "duration_seconds": 12.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.15,afade=t=out:st=11.3:d=0.7,volume=0.92"
+  },
+  {
+    "id": "voice_brock_1",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "My rock-hard defense will shatter your ambition! Show me what you've got, challenger!",
+    "voice_settings": {
+      "stability": 0.65,
+      "similarity_boost": 0.8,
+      "style": 0.45
+    },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_brock_2",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "You've come all this way to Pewter Gym... Let's see if your bond can break through solid stone!",
+    "voice_settings": {
+      "stability": 0.65,
+      "similarity_boost": 0.8,
+      "style": 0.45
+    },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_01",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Mmm, well hello there... Let's see if you can handle my team, handsome.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_02",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Our eyes met, trainer... and you know what that means. Don't hold back on me.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_03",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Ooh, you look like trouble. Come on, show me how strong you really are.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_04",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "I've been waiting on Route Two for someone exciting... impress me.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_05",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Careful now... my Pokémon love to play rough. Ready for a little thrill?",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_06",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "You've got a confident look in your eyes. Let's put that fire to the test.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_07",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Don't be shy, step closer... let's make this battle unforgettable.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_08",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Think you're ready for Pewter City? You'll have to get past me first, darling.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_09",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "I love a trainer who knows how to command the arena. Show me your best move.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_10",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Mmm, I like your style... too bad my team is about to steal the show.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_11",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "No running away now... let's see if your heart can keep up with my pace.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_12",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Every trainer who walks this trail thinks they're special. Prove it to me.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_13",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Ooh, this is going to be fun... try not to fall too hard when I beat you.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_14",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "You caught my attention, trainer. Now let's see if you can keep it.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_15",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "My Pokémon are all warmed up and ready to dance. Shall we begin?",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_16",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Go ahead, give me everything you've got... I want to feel the heat of a real battle.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
   }
 ]

@@ -5,13 +5,15 @@ export interface PokeballCutsceneState {
   species: PokemonSpecies;
   elapsed: number;
   duration: number;
+  ownerLabel?: string;
+  isEnemy?: boolean;
 }
 
 export const POKEBALL_CUTSCENE_DURATION = 1.35;
 
 /**
  * Classic Pokémon anime-style Poké Ball throw cut-in:
- * - Cartoonish blue speed-line background
+ * - Cartoonish blue (player) or crimson (opponent trainer) speed-line background
  * - Poké Ball rolls/arcs through the air
  * - Snaps open and shoots a red energy laser beam
  * - Red energy burst materializes into the incoming Pokémon!
@@ -28,7 +30,7 @@ export function renderPokeballCutscene(
   ctx.save();
   ctx.globalAlpha = fadeOut;
 
-  // 1. Cartoonish Anime Blue Background with radial burst + animated speed lines
+  // 1. Cartoonish Anime Background with radial burst + animated speed lines
   const bgGrad = ctx.createRadialGradient(
     width * 0.52,
     height * 0.48,
@@ -37,9 +39,15 @@ export function renderPokeballCutscene(
     height * 0.48,
     width * 0.72,
   );
-  bgGrad.addColorStop(0, '#60a5fa');
-  bgGrad.addColorStop(0.45, '#2563eb');
-  bgGrad.addColorStop(1, '#1d4ed8');
+  if (cs.isEnemy) {
+    bgGrad.addColorStop(0, '#f87171');
+    bgGrad.addColorStop(0.45, '#dc2626');
+    bgGrad.addColorStop(1, '#7f1d1d');
+  } else {
+    bgGrad.addColorStop(0, '#60a5fa');
+    bgGrad.addColorStop(0.45, '#2563eb');
+    bgGrad.addColorStop(1, '#1d4ed8');
+  }
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, width, height);
 
@@ -228,9 +236,12 @@ export function renderPokeballCutscene(
     ctx.fillStyle = '#ef4444';
     ctx.fillRect(0, height - 64, width, 4);
     ctx.fillStyle = '#fde047';
-    ctx.font = '900 24px sans-serif';
+    ctx.font = '900 22px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`GO, ${cs.species.name.toUpperCase()}!`, width / 2, height - 28);
+    const banner = cs.ownerLabel
+      ? `${cs.ownerLabel.toUpperCase()} SENT OUT ${cs.species.name.toUpperCase()}!`
+      : `GO, ${cs.species.name.toUpperCase()}!`;
+    ctx.fillText(banner, width / 2, height - 28);
     ctx.restore();
   }
 

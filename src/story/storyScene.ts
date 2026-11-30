@@ -48,6 +48,7 @@ const STORY_SPRITE_IDS = [
   'npc_daisy',
   'npc_aide',
   'npc_nurse',
+  'npc_trainer_female',
 ] as const;
 
 const storySpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
@@ -115,10 +116,13 @@ export class StoryScene {
     leaderInfo: {
       leaderName: string;
       leaderSpriteId: string;
-      badgeName: string;
+      badgeName?: string;
+      isGym: boolean;
+      voiceGroup?: 'brock' | 'trainer_female';
       victoryLines: string[];
     },
     roster: Array<{ speciesId: string; level: number }>,
+    randomTeamCount?: number,
   ) => void;
   private hasBadgeCheck?: (badgeName: string) => boolean;
   private onHealParty?: () => void;
@@ -144,10 +148,13 @@ export class StoryScene {
       leaderInfo: {
         leaderName: string;
         leaderSpriteId: string;
-        badgeName: string;
+        badgeName?: string;
+        isGym: boolean;
+        voiceGroup?: 'brock' | 'trainer_female';
         victoryLines: string[];
       },
       roster: Array<{ speciesId: string; level: number }>,
+      randomTeamCount?: number,
     ) => void,
   ): void {
     this.onGymChallenge = cb;
@@ -221,10 +228,13 @@ export class StoryScene {
     leaderInfo: {
       leaderName: string;
       leaderSpriteId: string;
-      badgeName: string;
+      badgeName?: string;
+      isGym: boolean;
+      voiceGroup?: 'brock' | 'trainer_female';
       victoryLines: string[];
     };
     roster: Array<{ speciesId: string; level: number }>;
+    randomTeamCount?: number;
   } | null = null;
 
   public respawnAtSafePoint(revertedEvolution?: boolean): void {
@@ -323,7 +333,7 @@ export class StoryScene {
           if (this.pendingGymChallenge) {
             const g = this.pendingGymChallenge;
             this.pendingGymChallenge = null;
-            this.onGymChallenge?.(g.leaderInfo, g.roster);
+            this.onGymChallenge?.(g.leaderInfo, g.roster, g.randomTeamCount);
           } else if (this.pendingNpcBattle) {
             const b = this.pendingNpcBattle;
             this.pendingNpcBattle = null;
@@ -379,6 +389,26 @@ export class StoryScene {
           this.openDialog(npc.lines);
           return;
         }
+        if (npc.id === 'trainer_route2') {
+          this.pendingGymChallenge = {
+            leaderInfo: {
+              leaderName: 'Ace Trainer Aria',
+              leaderSpriteId: 'npc_trainer_female',
+              isGym: false,
+              voiceGroup: 'trainer_female',
+              victoryLines: [
+                'ARIA: Mmm, impressive! You really know how to handle your POKéMON, trainer.',
+                'ARIA: Talk to me anytime on ROUTE 2 if you want another round!',
+              ],
+            },
+            roster: [],
+            randomTeamCount: 3,
+          };
+          this.openDialog([
+            'ACE TRAINER ARIA: Oh, hello trainer... Care for a thrilling 3-on-3 battle right here on ROUTE 2?',
+          ]);
+          return;
+        }
         if (npc.id === 'gym_brock') {
           if (this.hasBadgeCheck?.('Boulder Badge')) {
             this.openDialog([
@@ -392,6 +422,8 @@ export class StoryScene {
               leaderName: 'Brock',
               leaderSpriteId: 'npc_blue',
               badgeName: 'Boulder Badge',
+              isGym: true,
+              voiceGroup: 'brock',
               victoryLines: [
                 'BROCK: I took you for granted! As proof of your victory, here is the BOULDER BADGE!',
                 'You received the BOULDER BADGE! (1 / 8 INSIGNIAS)',
@@ -902,6 +934,8 @@ export class StoryScene {
       case 'nurse_assistant':
       case 'nursery_nurse':
         return 'npc_nurse';
+      case 'trainer_route2':
+        return 'npc_trainer_female';
       case 'daisy':
       case 'pallet_girl':
       case 'pewter_girl':
@@ -946,6 +980,19 @@ export class StoryScene {
 
     const img = getStorySprite(spriteId);
     if (!img) return;
+
+    // Single-frame portrait NPC sprites (e.g., Ace Trainer Aria)
+    if (spriteId === 'npc_trainer_female') {
+      const drawH = 42;
+      const drawW = Math.round((img.width / Math.max(1, img.height)) * drawH);
+      ctx.save();
+      ctx.translate(x, y);
+      if (flipX) ctx.scale(-1, 1);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, -drawW / 2, -drawH + 13, drawW, drawH);
+      ctx.restore();
+      return;
+    }
 
     ctx.save();
     ctx.translate(x, y);
