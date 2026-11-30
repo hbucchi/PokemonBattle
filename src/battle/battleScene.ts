@@ -31,6 +31,11 @@ import {
   PokeballCutsceneState,
   renderPokeballCutscene,
 } from './pokeballCutscene';
+import {
+  FATALITY_CUTSCENE_DURATION,
+  FatalityCutsceneState,
+  renderFatalityCutscene,
+} from './fatalityCutscene';
 
 export type ItemKind = 'potion' | 'pokeball';
 
@@ -105,9 +110,14 @@ export class BattleScene {
   private isPaused = false;
   private menuOpen = false;
   private awaitingDraft = true;
+  private battleMode: 'arena' | 'story_wild' = 'arena';
+  private storyPartyInitialized = false;
   private switchCutscene: PokeballCutsceneState | null = null;
+  private fatalityCutscene: FatalityCutsceneState | null = null;
   private onMenuToggle?: (open: boolean) => void;
   private onDraftRequest?: () => void;
+  private onStoryVictoryChoice?: (enemyName: string, pokeballs: number) => void;
+  private onStoryBattleExit?: () => void;
 
   constructor(
     private readonly input: InputManager,
@@ -131,14 +141,13 @@ export class BattleScene {
     ]);
     preloadPokemonSprites(Object.keys(POKEMON_SPECIES));
     preloadVfxSprites();
-    // Initialize a safe Lv 1 backdrop while the 3-Pokémon Draft modal is open
     this.setupInitialBackdrop();
   }
 
   private setupInitialBackdrop(): void {
-    this.party = ['charmander', 'squirtle', 'bulbasaur'].map((id) =>
-      createPartyMember(POKEMON_SPECIES[id], 5),
-    );
+    // Story Mode begins with a single Charmander Lv.5!
+    this.party = [createPartyMember(POKEMON_SPECIES.charmander, 5)];
+    this.storyPartyInitialized = true;
     this.activePartyIndex = 0;
     this.awaitingDraft = true;
     this.spawnNextRandomEncounter(true);
@@ -150,6 +159,14 @@ export class BattleScene {
 
   public setDraftRequestListener(cb: () => void): void {
     this.onDraftRequest = cb;
+  }
+
+  public setStoryBattleListeners(
+    onVictoryChoice: (enemyName: string, pokeballs: number) => void,
+    onBattleExit: () => void,
+  ): void {
+    this.onStoryVictoryChoice = onVictoryChoice;
+    this.onStoryBattleExit = onBattleExit;
   }
 
   public requestNewDraft(): void {
@@ -165,6 +182,8 @@ export class BattleScene {
       .filter((sp): sp is NonNullable<typeof sp> => Boolean(sp));
 
     const team = validSpecies.length > 0 ? validSpecies : [POKEMON_SPECIES.charmander, POKEMON_SPECIES.squirtle, POKEMON_SPECIES.bulbasaur];
+    this.battleMode = 'arena';
+    this.storyPartyInitialized = false;
     this.party = team.map((sp) => createPartyMember(sp, 5));
     this.activePartyIndex = 0;
     this.selectedMoveIndex = 1;
@@ -182,6 +201,8 @@ export class BattleScene {
   }
 
   public startSandboxAll151(): void {
+    this.battleMode = 'arena';
+    this.storyPartyInitialized = false;
     this.party = ALL_SPECIES_SORTED.map((sp) => createPartyMember(sp, 14));
     const charmanderIdx = this.party.findIndex((m) => m.species.id === 'charmander');
     this.activePartyIndex = charmanderIdx >= 0 ? charmanderIdx : 0;
@@ -200,12 +221,21 @@ export class BattleScene {
   }
 
   public startWildStoryBattle(speciesId: string, level = 5): void {
-    if (this.party.length === 0 || this.party.every((m) => m.hp <= 0)) {
-      this.party = ['charmander', 'squirtle', 'bulbasaur'].map((id) =>
-        createPartyMember(POKEMON_SPECIES[id], 5),
-      );
+    this.battleMode = 'story_wild';
+    if (!this.storyPartyInitialized || this.party.length === 0) {
+      // Story Mode starts with ONLY Charmander Lv.5!
+      this.party = [createPartyMember(POKEMON_SPECIES.charmander, 5)];
+      this.storyPartyInitialized = true;
+      this.activePartyIndex = 0;
+    } else if (this.party.every((m) => m.hp <= 0)) {
+      for (const m of this.party) {
+        m.hp = m.stats.maxHp;
+      }
       this.activePartyIndex = 0;
     }
+    const aliveIdx = this.party.findIndex((m) => m.hp > 0);
+    this.activePartyIndex = aliveIdx >= 0 ? aliveIdx : 0;
+
     const activeMember = this.party[this.activePartyIndex];
     activeMember.mp = activeMember.stats.maxMp;
     activeMember.stamina = activeMember.stats.maxStamina;
@@ -222,6 +252,7 @@ export class BattleScene {
     this.isPaused = false;
     this.menuOpen = false;
     this.awaitingDraft = false;
+    this.fatalityCutscene = null;
     this.onMenuToggle?.(false);
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
@@ -231,7 +262,70 @@ export class BattleScene {
     this.particles = [];
     this.floatingTexts = [];
     this.state = 'fighting';
-    this.showBanner(`Wild ${wildSpecies.name} (Lv.${level}) jumped out of the tall grass!`, 2.6);
+    this.showBanner(`Wild ${wildSpecies.name} (Lv.${level}) appeared!`, 2.2);
+  }
+
+  public captureDefeatedWild(): { caught: boolean; message: string; pokeballs: number } {
+    if (this.pokeballCount <= 0) {
+      return { caught: false, message: 'No Poké Balls left!', pokeballs: 0 };
+    }
+    this.pokeballCount -= 1;
+    this.audio.play('pokeball_throw', 0.28);
+
+    // High capture rate (85%) since the wild Pokémon is already fainted!
+    if (Math.random() <= 0.85) {
+      this.audio.play('catch_success', 0.3);
+      const sp = this.enemy.member.species;
+      this.caughtNames.push(sp.name);
+      if (this.party.length < 6) {
+        this.party.push(createPartyMember(sp, this.enemy.member.level));
+      }
+      this.onStoryBattleExit?.();
+      return {
+        caught: true,
+        message: `Gotcha! ${sp.name} was caught!`,
+        pokeballs: this.pokeballCount,
+      };
+    }
+
+    return {
+      caught: false,
+      message: `${this.enemy.member.species.name} broke free! Try again or leave.`,
+      pokeballs: this.pokeballCount,
+    };
+  }
+
+  public leaveWildBattle(): void {
+    for (const m of this.party) {
+      if (m.hp > 0) {
+        m.mp = m.stats.maxMp;
+        m.stamina = m.stats.maxStamina;
+        m.flyEnergy = MAX_FLY_ENERGY;
+      }
+    }
+    this.onStoryBattleExit?.();
+  }
+
+  public executeFatality(): void {
+    this.audio.play('fire_cast', 0.3);
+    // Bonus +25% XP for ruthless Fatality execution
+    const bonusXp = Math.max(
+      8,
+      Math.round(
+        calcBattleXpReward(
+          this.enemy.member.species.dexNumber,
+          this.enemy.member.level,
+          false,
+        ) * 0.25,
+      ),
+    );
+    this.applyXpAndEvolution(this.player.member, bonusXp);
+    this.fatalityCutscene = {
+      winner: this.player.member.species,
+      victim: this.enemy.member.species,
+      elapsed: 0,
+      duration: FATALITY_CUTSCENE_DURATION,
+    };
   }
 
   public isMenuOpen(): boolean {
@@ -449,6 +543,29 @@ export class BattleScene {
   public update(dt: number): void {
     if (this.awaitingDraft) return;
 
+    // Play Mortal Kombat-style Fatality execution sequence!
+    if (this.fatalityCutscene) {
+      const prev = this.fatalityCutscene.elapsed;
+      this.fatalityCutscene.elapsed += dt;
+      if (prev < 0.65 && this.fatalityCutscene.elapsed >= 0.65) {
+        this.audio.play('fire_beam', 0.34);
+      }
+      if (prev < 1.22 && this.fatalityCutscene.elapsed >= 1.22) {
+        this.audio.play('hit_super', 0.36);
+        this.audio.play('aoe_burst', 0.32);
+      }
+      const skip =
+        this.fatalityCutscene.elapsed > 1.75 &&
+        (this.input.wasPressed('confirm') ||
+          this.input.wasPressed('basicAttack') ||
+          this.input.wasPressed('attack'));
+      if (this.fatalityCutscene.elapsed >= this.fatalityCutscene.duration || skip) {
+        this.fatalityCutscene = null;
+        this.leaveWildBattle();
+      }
+      return;
+    }
+
     // Play anime Poké Ball throw cut-in while cleanly pausing battle physics
     if (this.switchCutscene) {
       const prev = this.switchCutscene.elapsed;
@@ -505,6 +622,19 @@ export class BattleScene {
         this.input.wasPressed('attack') ||
         this.input.wasPressed('jump')
       ) {
+        if (this.battleMode === 'story_wild') {
+          if (this.state === 'defeat') {
+            for (const m of this.party) {
+              m.hp = m.stats.maxHp;
+              m.mp = m.stats.maxMp;
+              m.stamina = m.stats.maxStamina;
+            }
+            this.onStoryBattleExit?.();
+          }
+          // On story_wild victory, user decides via Capture / Leave / Fatality modal (or returns if caught mid-battle)
+          return;
+        }
+
         if (this.state === 'victory') {
           for (const m of this.party) {
             if (m.hp > 0) {
@@ -1297,6 +1427,17 @@ export class BattleScene {
       }
     });
 
+    if (this.battleMode === 'story_wild') {
+      if (caught) {
+        this.showBanner(`Gotcha! ${enemyMem.species.name} was caught! Returning to Pallet Town...`, 2.0);
+        setTimeout(() => this.onStoryBattleExit?.(), 1100);
+      } else {
+        this.showBanner(`${enemyMem.species.name} fainted! Choose your next action.`, 99);
+        this.onStoryVictoryChoice?.(enemyMem.species.name, this.pokeballCount);
+      }
+      return;
+    }
+
     const prefix = caught
       ? `Gotcha! ${enemyMem.species.name} caught!`
       : `${enemyMem.species.name} fainted!`;
@@ -1531,6 +1672,10 @@ export class BattleScene {
 
     if (this.switchCutscene) {
       renderPokeballCutscene(ctx, width, height, this.switchCutscene);
+    }
+
+    if (this.fatalityCutscene) {
+      renderFatalityCutscene(ctx, width, height, this.fatalityCutscene);
     }
   }
 

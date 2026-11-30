@@ -550,9 +550,55 @@ const handleMenuToggle = (open: boolean) => {
   }
 };
 
+const wildChoiceModal = document.getElementById('wild-choice-modal') as HTMLDivElement | null;
+const wildChoiceTitle = document.getElementById('wild-choice-title') as HTMLSpanElement | null;
+const wildChoiceFeedback = document.getElementById('wild-choice-feedback') as HTMLDivElement | null;
+const wildBallsSub = document.getElementById('wild-balls-sub') as HTMLSpanElement | null;
+const wildBtnCapture = document.getElementById('wild-btn-capture') as HTMLButtonElement | null;
+const wildBtnLeave = document.getElementById('wild-btn-leave') as HTMLButtonElement | null;
+const wildBtnFatality = document.getElementById('wild-btn-fatality') as HTMLButtonElement | null;
+
+scene.setStoryBattleListeners(
+  (enemyName, pokeballs) => {
+    if (wildChoiceTitle) wildChoiceTitle.textContent = `${enemyName.toUpperCase()} FAINTED!`;
+    if (wildBallsSub) wildBallsSub.textContent = `Poké Balls left: ×${pokeballs}`;
+    if (wildChoiceFeedback) {
+      wildChoiceFeedback.textContent = '';
+      wildChoiceFeedback.classList.add('hidden');
+    }
+    wildChoiceModal?.classList.remove('hidden');
+  },
+  () => {
+    wildChoiceModal?.classList.add('hidden');
+    activeMode = 'story';
+    canvas.focus();
+  },
+);
+
+wildBtnCapture?.addEventListener('click', () => {
+  const res = scene.captureDefeatedWild();
+  if (wildBallsSub) wildBallsSub.textContent = `Poké Balls left: ×${res.pokeballs}`;
+  if (!res.caught && wildChoiceFeedback) {
+    wildChoiceFeedback.textContent = res.message;
+    wildChoiceFeedback.classList.remove('hidden');
+  }
+});
+
+wildBtnLeave?.addEventListener('click', () => {
+  wildChoiceModal?.classList.add('hidden');
+  scene.leaveWildBattle();
+});
+
+wildBtnFatality?.addEventListener('click', () => {
+  wildChoiceModal?.classList.add('hidden');
+  scene.executeFatality();
+  canvas.focus();
+});
+
 scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
 storyScene.setWildEncounterListener((speciesId, level) => {
+  wildChoiceModal?.classList.add('hidden');
   activeMode = 'battle';
   scene.startWildStoryBattle(speciesId, level);
   canvas.focus();

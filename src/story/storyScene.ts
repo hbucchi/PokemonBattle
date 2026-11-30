@@ -41,6 +41,7 @@ const STORY_SPRITE_IDS = [
   'prop_map_table',
   'prop_machine',
   'npc_red',
+  'npc_red_run',
   'npc_oak',
   'npc_blue',
   'npc_mom',
@@ -474,28 +475,23 @@ export class StoryScene {
     ctx.fillText(map.title, 24, 31);
     ctx.restore();
 
-    // Context prompt if facing an NPC, interactable, or tall grass
+    // Context prompt if facing an NPC or interactable
     if (this.dialogLines.length === 0) {
       const fTile = this.getFacingTile();
       const hasNpc = map.npcs.some((n) => n.x === fTile.tx && n.y === fTile.ty);
       const hasObj = map.interactables.some((it) => it.x === fTile.tx && it.y === fTile.ty);
-      const hasGrass = map.tiles[fTile.ty]?.[fTile.tx] === 'tall_grass';
-      if (hasNpc || hasObj || hasGrass) {
+      if (hasNpc || hasObj) {
         ctx.save();
         ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-        ctx.strokeStyle = hasGrass ? '#4ade80' : '#fde047';
+        ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 2;
-        const bw = hasGrass ? 214 : 178;
+        const bw = 178;
         ctx.fillRect((width - bw) / 2, 12, bw, 28);
         ctx.strokeRect((width - bw) / 2, 12, bw, 28);
-        ctx.fillStyle = hasGrass ? '#86efac' : '#fde047';
+        ctx.fillStyle = '#fde047';
         ctx.font = 'bold 11px ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(
-          hasGrass ? 'WILD GRASS (10% PER STEP)' : hasNpc ? 'PRESS ATK TO TALK' : 'PRESS ATK TO READ',
-          width / 2,
-          30,
-        );
+        ctx.fillText(hasNpc ? 'PRESS ATK TO TALK' : 'PRESS ATK TO READ', width / 2, 30);
         ctx.restore();
       }
     }
@@ -629,8 +625,10 @@ export class StoryScene {
   }
 
   /**
-   * Renders a 3-direction AI-generated character sheet (96×36 = 3 frames of 32×36:
-   *   frame 0 = front/down, frame 1 = back/up, frame 2 = right side [mirrored for left])
+   * Renders AI-generated 3-direction character sprites:
+   * - For Red while moving: uses `npc_red_run` (96×108, 3 rows [down, up, right] × 3 running poses)
+   *   cycling dynamically through [0: right-forward, 1: legs-closer, 2: left-forward, 1: legs-closer]!
+   * - When stopped (or for NPCs): uses the 3-direction resting idle sheet (`96×36`: front, back, right).
    */
   private drawCharacterSprite(
     ctx: CanvasRenderingContext2D,
@@ -640,20 +638,33 @@ export class StoryScene {
     facing: 'up' | 'down' | 'left' | 'right',
     moving: boolean,
   ): void {
+    const dirIdx = facing === 'down' ? 0 : facing === 'up' ? 1 : 2;
+    const flipX = facing === 'left';
+
+    if (spriteId === 'npc_red' && moving) {
+      const runImg = getStorySprite('npc_red_run');
+      if (runImg) {
+        const strideCycle = [0, 1, 2, 1];
+        const col = strideCycle[Math.floor(this.walkAnim * 0.9) % 4];
+        const bob = col === 1 ? -1.5 : 0;
+        ctx.save();
+        ctx.translate(x, y + bob);
+        if (flipX) ctx.scale(-1, 1);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(runImg, col * 32, dirIdx * 36, 32, 36, -16, -24, 32, 36);
+        ctx.restore();
+        return;
+      }
+    }
+
     const img = getStorySprite(spriteId);
     if (!img) return;
 
-    const frame = facing === 'down' ? 0 : facing === 'up' ? 1 : 2;
-    const flipX = facing === 'left';
-    const bob = moving ? Math.abs(Math.sin(this.walkAnim)) * -3.5 : 0;
-    const tilt = moving ? Math.sin(this.walkAnim) * 0.07 : 0;
-
     ctx.save();
-    ctx.translate(x, y + bob);
-    ctx.rotate(tilt);
+    ctx.translate(x, y);
     if (flipX) ctx.scale(-1, 1);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, frame * 32, 0, 32, 36, -16, -24, 32, 36);
+    ctx.drawImage(img, dirIdx * 32, 0, 32, 36, -16, -24, 32, 36);
     ctx.restore();
   }
 

@@ -609,3 +609,33 @@ body {
   background: #dcfce7;
   box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.25);
 }
+
+/* Post-Victory Wild Battle Choice Modal */
+.wild-choice-window {
+  width: min(440px, 92%);
+}
+
+.wild-btn-capture {
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.wild-btn-fatality {
+  border-color: #991b1b;
+  background: linear-gradient(90deg, #450a0a, #7f1d1d);
+  color: #fde047;
+}
+
+.wild-btn-fatality .menu-main-sub {
+  color: #fecaca;
+}
+
+.wild-btn-fatality:hover,
+.wild-btn-fatality:active {
+  border-color: #facc15;
+  background: linear-gradient(90deg, #7f1d1d, #991b1b);
+}
+
+.bag-toast.hidden {
+  display: none;
+}

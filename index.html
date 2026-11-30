@@ -101,6 +101,32 @@
             </div>
           </div>
         </div>
+
+        <!-- Post-Victory Wild Battle Choice Modal (Story Mode) -->
+        <div id="wild-choice-modal" class="gb-menu hidden" role="dialog" aria-label="Battle Victory Choice">
+          <div class="gb-menu-window wild-choice-window">
+            <div class="gb-menu-header">
+              <span id="wild-choice-title">WILD POKéMON FAINTED!</span>
+            </div>
+            <div class="gb-menu-body">
+              <div id="wild-choice-feedback" class="bag-toast hidden"></div>
+              <div class="menu-main-list">
+                <button type="button" id="wild-btn-capture" class="menu-main-btn wild-btn-capture">
+                  <span>🔴 THROW POKé BALL</span>
+                  <span id="wild-balls-sub" class="menu-main-sub">Try to capture</span>
+                </button>
+                <button type="button" id="wild-btn-leave" class="menu-main-btn">
+                  <span>🏃 LEAVE BATTLEFIELD</span>
+                  <span class="menu-main-sub">Leave fainted &amp; return to Pallet Town</span>
+                </button>
+                <button type="button" id="wild-btn-fatality" class="menu-main-btn wild-btn-fatality">
+                  <span>💀 FINISH HIM! (FATALITY)</span>
+                  <span class="menu-main-sub">Execute ultimate finisher!</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </main>
     </div>
     <script type="module" src="/src/main.ts"></script>
