@@ -201,6 +201,19 @@ export class BattleScene {
       'voice_fatality',
       'voice_brock_1',
       'voice_brock_2',
+      'voice_brock_win_1',
+      'voice_brock_win_2',
+      'voice_brock_lose_1',
+      'voice_brock_lose_2',
+      ...Array.from({ length: 16 }, (_, i) => `voice_trainer_f_${String(i + 1).padStart(2, '0')}`),
+      'voice_trainer_f_win_1',
+      'voice_trainer_f_win_2',
+      'voice_trainer_f_win_3',
+      'voice_trainer_f_win_4',
+      'voice_trainer_f_lose_1',
+      'voice_trainer_f_lose_2',
+      'voice_trainer_f_lose_3',
+      'voice_trainer_f_lose_4',
       ...ALL_SCREAM_IDS,
       ...VOICE_WINS_IDS,
     ]);
@@ -484,7 +497,7 @@ export class BattleScene {
       } else {
         id = this.pullFromVoiceBag(this.brockLoseVoiceBag, ['voice_brock_lose_1', 'voice_brock_lose_2']);
       }
-      this.audio.play(id, 0.8);
+      this.audio.playVoice(id, 1.25);
     } else {
       if (phase === 'intro') {
         const pool = Array.from({ length: 16 }, (_, i) => `voice_trainer_f_${String(i + 1).padStart(2, '0')}`);
@@ -504,7 +517,7 @@ export class BattleScene {
           'voice_trainer_f_lose_4',
         ]);
       }
-      this.audio.play(id, 0.84);
+      this.audio.playVoice(id, 1.25);
     }
   }
 

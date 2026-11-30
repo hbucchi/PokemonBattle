@@ -16,6 +16,8 @@ export class AudioManager {
   private activeMusicNodes = new Set<{ src: AudioBufferSourceNode; gain: GainNode }>();
   private musicBaseVolume = 0.24;
   private musicDucked = false;
+  private voiceDuckCount = 0;
+  private activeVoiceNode: AudioBufferSourceNode | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -134,11 +136,17 @@ export class AudioManager {
     this.applyMusicGain();
   }
 
+  private getEffectiveMusicGain(): number {
+    if (this.muted) return 0;
+    const duckMult = this.voiceDuckCount > 0 ? 0.14 : this.musicDucked ? 0.18 : 1.0;
+    return this.musicBaseVolume * duckMult;
+  }
+
   private applyMusicGain(): void {
     if (!this.ctx) return;
-    const target = this.muted ? 0 : this.musicBaseVolume * (this.musicDucked ? 0.18 : 1.0);
+    const target = this.getEffectiveMusicGain();
     for (const node of this.activeMusicNodes) {
-      node.gain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.1);
+      node.gain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
     }
   }
 
@@ -161,7 +169,7 @@ export class AudioManager {
     src.buffer = buf;
     src.loop = true;
 
-    const targetVol = this.muted ? 0 : this.musicBaseVolume * (this.musicDucked ? 0.18 : 1.0);
+    const targetVol = this.getEffectiveMusicGain();
     gain.gain.setValueAtTime(0.001, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(Math.max(0.001, targetVol), ctx.currentTime + 0.35);
 
@@ -173,23 +181,76 @@ export class AudioManager {
     this.activeMusicId = trackId;
   }
 
+  /**
+   * Plays a character voice line loudly & clearly:
+   * - Auto-loads the MP3 if not yet cached
+   * - Ducks background music to 14% while speaking, then smoothly restores it when done!
+   */
+  public playVoice(sfxId: string, volume = 1.0): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    void (async () => {
+      await this.tryLoadAudioFile(sfxId);
+      const buf = this.fileBuffers.get(sfxId);
+      if (!buf || buf === 'missing') return;
+
+      // Stop any previous overlapping character voice
+      if (this.activeVoiceNode) {
+        try {
+          this.activeVoiceNode.stop();
+        } catch {
+          // already ended
+        }
+        this.activeVoiceNode = null;
+      }
+
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = buf;
+      // Loud, crystal-clear speech gain (way louder than ducked BGM!)
+      gain.gain.value = Math.min(2.6, Math.max(1.2, volume * 2.1));
+      src.connect(gain);
+      gain.connect(ctx.destination);
+
+      this.voiceDuckCount += 1;
+      this.applyMusicGain();
+
+      src.onended = () => {
+        if (this.activeVoiceNode === src) this.activeVoiceNode = null;
+        this.voiceDuckCount = Math.max(0, this.voiceDuckCount - 1);
+        this.applyMusicGain();
+      };
+
+      this.activeVoiceNode = src;
+      src.start();
+    })();
+  }
+
   public play(sfxId: string, volume = 0.25): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
+
+    if (sfxId.startsWith('voice_')) {
+      this.playVoice(sfxId, Math.max(0.95, volume));
+      return;
+    }
 
     const cached = this.fileBuffers.get(sfxId);
     if (cached && cached !== 'missing') {
       const src = ctx.createBufferSource();
       const gain = ctx.createGain();
       src.buffer = cached;
-      const isVoice = sfxId.startsWith('voice_') || sfxId.startsWith('scream_');
-      gain.gain.value = isVoice ? Math.min(1.6, volume * 2.4) : volume * 2;
+      const isScream = sfxId.startsWith('scream_');
+      gain.gain.value = isScream ? Math.min(2.0, volume * 2.6) : volume * 2;
       src.connect(gain);
       gain.connect(ctx.destination);
       src.start();
       return;
     }
 
+    // Trigger background load so next play uses the real MP3
+    void this.tryLoadAudioFile(sfxId);
     this.playSynthFallback(ctx, sfxId, volume);
   }
 
