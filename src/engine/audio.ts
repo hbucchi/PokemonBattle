@@ -78,6 +78,29 @@ export class AudioManager {
     this.playSynthFallback(ctx, sfxId, volume);
   }
 
+  public playWinnerAnnouncement(speciesId: string, speciesName: string, volume = 0.44): void {
+    if (this.muted) return;
+    const sfxId = `voice_wins_${speciesId}`;
+    const cached = this.fileBuffers.get(sfxId);
+    if (cached && cached !== 'missing') {
+      this.play(sfxId, volume);
+      return;
+    }
+    // Dynamic deep arcade voice fallback for any of the 151 Pokémon without a pre-baked MP3
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(`${speciesName} wins!`);
+        utt.pitch = 0.22;
+        utt.rate = 0.78;
+        utt.volume = Math.min(1, volume * 2);
+        window.speechSynthesis.speak(utt);
+      } catch {
+        // ignore if blocked by browser autoplay policy
+      }
+    }
+  }
+
   private playSynthFallback(ctx: AudioContext, sfxId: string, volume: number): void {
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();

@@ -446,6 +446,14 @@ export class StoryScene {
           draw: () => ctx.drawImage(labImg, 12 * TILE, 10 * TILE, 8 * TILE, 5 * TILE),
         });
       }
+    } else if (this.mapId === 'route_1') {
+      const houseImg = getStorySprite('bldg_house');
+      if (houseImg) {
+        depthItems.push({
+          sortY: (3 + 4) * TILE - 4,
+          draw: () => ctx.drawImage(houseImg, 12 * TILE, 3 * TILE, 5 * TILE, 4 * TILE),
+        });
+      }
     }
 
     for (let row = 0; row < map.height; row++) {

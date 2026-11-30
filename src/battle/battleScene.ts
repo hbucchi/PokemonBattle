@@ -39,6 +39,7 @@ import {
   pickRandomScreamForGender,
   preloadFatalitySprites,
   renderFatalityCutscene,
+  VOICE_WINS_IDS,
 } from './fatalityCutscene';
 import {
   EVOLUTION_CUTSCENE_DURATION,
@@ -161,6 +162,7 @@ export class BattleScene {
       'voice_finish_him',
       'voice_fatality',
       ...ALL_SCREAM_IDS,
+      ...VOICE_WINS_IDS,
     ]);
     preloadPokemonSprites(Object.keys(POKEMON_SPECIES));
     preloadVfxSprites();
@@ -665,8 +667,11 @@ export class BattleScene {
       if (prev < 5.35 && fc.elapsed >= 5.35) {
         this.audio.play('voice_fatality', 0.46);
       }
+      if (prev < 6.55 && fc.elapsed >= 6.55) {
+        this.audio.playWinnerAnnouncement(fc.winner.id, fc.winner.name, 0.46);
+      }
       const skip =
-        fc.elapsed > 6.8 &&
+        fc.elapsed > 7.4 &&
         (this.input.wasPressed('confirm') ||
           this.input.wasPressed('basicAttack') ||
           this.input.wasPressed('attack'));

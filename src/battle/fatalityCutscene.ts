@@ -1,4 +1,5 @@
 import { PokemonSpecies } from '../data/pokemon';
+import { computePokemonScale } from '../data/scale';
 import { TYPE_COLORS } from '../data/types';
 import { drawPokemonSprite } from '../sprites/spriteRenderer';
 
@@ -24,6 +25,19 @@ export const ALL_SCREAM_IDS: string[] = [
   ...SCREAM_EMOTIONS.map((e) => `scream_male_${e}`),
   ...SCREAM_EMOTIONS.map((e) => `scream_female_${e}`),
 ];
+
+export const VOICE_WINS_SPECIES = [
+  'charmander',
+  'charmeleon',
+  'charizard',
+  'pidgey',
+  'rattata',
+  'bulbasaur',
+  'squirtle',
+  'pikachu',
+] as const;
+
+export const VOICE_WINS_IDS: string[] = VOICE_WINS_SPECIES.map((id) => `voice_wins_${id}`);
 
 export function pickRandomScreamForGender(gender: 'male' | 'female'): string {
   const emotion = SCREAM_EMOTIONS[Math.floor(Math.random() * SCREAM_EMOTIONS.length)];
@@ -298,22 +312,26 @@ export function renderFatalityCutscene(
     ctx.globalAlpha = dissolveAlpha;
     ctx.translate(vicX + dazeSway, vicY);
 
+    const vicZoom = Math.min(2.0, Math.max(1.1, 90 / Math.max(32, fc.victim.radius * 3.0)));
+    const vicMetrics = computePokemonScale(fc.victim.heightM, fc.victim.widthRatio);
+
     if (showSkeleton && skeletonImg) {
-      const glowGrad = ctx.createRadialGradient(0, -48, 8, 0, -48, 76);
+      // Exact match to the Pokémon's drawn sprite height!
+      const skH = Math.round(vicMetrics.drawHeight * vicZoom);
+      const skW = Math.round((skeletonImg.width / Math.max(1, skeletonImg.height)) * skH);
+      const glowR = Math.max(36, Math.round(skH * 0.72));
+      const glowGrad = ctx.createRadialGradient(0, -skH * 0.45, 6, 0, -skH * 0.45, glowR);
       glowGrad.addColorStop(0, 'rgba(186, 230, 253, 0.76)');
       glowGrad.addColorStop(0.55, fc.variant === 'psychic_crush' ? 'rgba(192, 132, 252, 0.42)' : 'rgba(251, 146, 60, 0.38)');
       glowGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.arc(0, -48, 76, 0, Math.PI * 2);
+      ctx.arc(0, -skH * 0.45, glowR, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.imageSmoothingEnabled = false;
-      const skH = 114;
-      const skW = Math.round((skeletonImg.width / Math.max(1, skeletonImg.height)) * skH);
-      ctx.drawImage(skeletonImg, -skW / 2, -skH + 8, skW, skH);
+      ctx.drawImage(skeletonImg, -skW / 2, -skH + 6, skW, skH);
     } else {
-      const vicZoom = Math.min(2.0, Math.max(1.1, 90 / Math.max(32, fc.victim.radius * 3.0)));
       ctx.scale(vicZoom, vicZoom);
       drawPokemonSprite(ctx, {
         species: fc.victim,

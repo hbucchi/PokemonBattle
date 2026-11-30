@@ -188,5 +188,69 @@
     "prompt": "Realistic adult woman trembling anguished cry of suffering and mercy, natural grounded human voice, cinematic drama audio",
     "duration_seconds": 1.6,
     "ffmpeg_filter": "lowpass=f=3600,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.12"
+  },
+  {
+    "id": "voice_wins_charmander",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Charmander wins!",
+    "voice_settings": { "stability": 0.74, "similarity_boost": 0.8, "style": 0.45 },
+    "ffmpeg_filter": "asetrate=44100*0.65,aresample=44100,atempo=1.08,lowpass=f=3200,aecho=0.8:0.88:70|145|230:0.52|0.34|0.20,volume=1.35"
+  },
+  {
+    "id": "voice_wins_charmeleon",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Charmeleon wins!",
+    "voice_settings": { "stability": 0.74, "similarity_boost": 0.8, "style": 0.45 },
+    "ffmpeg_filter": "asetrate=44100*0.65,aresample=44100,atempo=1.08,lowpass=f=3200,aecho=0.8:0.88:70|145|230:0.52|0.34|0.20,volume=1.35"
+  },
+  {
+    "id": "voice_wins_charizard",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Charizard wins!",
+    "voice_settings": { "stability": 0.74, "similarity_boost": 0.8, "style": 0.45 },
+    "ffmpeg_filter": "asetrate=44100*0.65,aresample=44100,atempo=1.08,lowpass=f=3200,aecho=0.8:0.88:70|145|230:0.52|0.34|0.20,volume=1.35"
+  },
+  {
+    "id": "voice_wins_pidgey",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Pidgey wins!",
+    "voice_settings": { "stability": 0.74, "similarity_boost": 0.8, "style": 0.45 },
+    "ffmpeg_filter": "asetrate=44100*0.65,aresample=44100,atempo=1.08,lowpass=f=3200,aecho=0.8:0.88:70|145|230:0.52|0.34|0.20,volume=1.35"
+  },
+  {
+    "id": "voice_wins_rattata",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Rattata wins!",
+    "voice_settings": { "stability": 0.74, "similarity_boost": 0.8, "style": 0.45 },
+    "ffmpeg_filter": "asetrate=44100*0.65,aresample=44100,atempo=1.08,lowpass=f=3200,aecho=0.8:0.88:70|145|230:0.52|0.34|0.20,volume=1.35"
+  },
+  {
+    "id": "voice_wins_bulbasaur",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Bulbasaur wins!",
+    "voice_settings": { "stability": 0.74, "similarity_boost": 0.8, "style": 0.45 },
+    "ffmpeg_filter": "asetrate=44100*0.65,aresample=44100,atempo=1.08,lowpass=f=3200,aecho=0.8:0.88:70|145|230:0.52|0.34|0.20,volume=1.35"
+  },
+  {
+    "id": "voice_wins_squirtle",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Squirtle wins!",
+    "voice_settings": { "stability": 0.74, "similarity_boost": 0.8, "style": 0.45 },
+    "ffmpeg_filter": "asetrate=44100*0.65,aresample=44100,atempo=1.08,lowpass=f=3200,aecho=0.8:0.88:70|145|230:0.52|0.34|0.20,volume=1.35"
+  },
+  {
+    "id": "voice_wins_pikachu",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Pikachu wins!",
+    "voice_settings": { "stability": 0.74, "similarity_boost": 0.8, "style": 0.45 },
+    "ffmpeg_filter": "asetrate=44100*0.65,aresample=44100,atempo=1.08,lowpass=f=3200,aecho=0.8:0.88:70|145|230:0.52|0.34|0.20,volume=1.35"
   }
 ]

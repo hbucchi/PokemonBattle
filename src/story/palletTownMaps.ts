@@ -1,5 +1,7 @@
 export type StoryMapId =
   | 'pallet_town'
+  | 'route_1'
+  | 'route1_house'
   | 'reds_house_1f'
   | 'reds_house_2f'
   | 'blues_house'
@@ -208,6 +210,8 @@ function buildPalletTown(): StoryMapDef {
       { x: 5, y: 6, toMap: 'reds_house_1f', toX: 4, toY: 7, facing: 'up' },
       { x: 16, y: 6, toMap: 'blues_house', toX: 4, toY: 7, facing: 'up' },
       { x: 15, y: 14, toMap: 'oaks_lab', toX: 6, toY: 10, facing: 'up' },
+      { x: 11, y: 0, toMap: 'route_1', toX: 14, toY: 44, facing: 'up' },
+      { x: 12, y: 0, toMap: 'route_1', toX: 15, toY: 44, facing: 'up' },
     ],
     interactables: [
       { x: 3, y: 6, lines: ["RED's house."] },
@@ -240,24 +244,6 @@ function buildPalletTown(): StoryMapDef {
         lines: [
           'Technology is incredible!',
           'You can now store and recall items and POKéMON as data via PC!',
-        ],
-      },
-    ],
-    blockedTriggers: [
-      {
-        x: 11,
-        y: 0,
-        lines: [
-          "OAK: Hey! Wait! Don't go out to Route 1 yet!",
-          'Click the rustling tall grass nearby if you want to battle a wild POKéMON!',
-        ],
-      },
-      {
-        x: 12,
-        y: 0,
-        lines: [
-          "OAK: Hey! Wait! Don't go out to Route 1 yet!",
-          'Click the rustling tall grass nearby if you want to battle a wild POKéMON!',
         ],
       },
     ],
@@ -576,8 +562,194 @@ function buildOaksLab(): StoryMapDef {
   };
 }
 
+/**
+ * Builds a huge Route 1 forest labyrinth (30×46 tiles) right above Pallet Town:
+ * - Impassable evergreen tree maze walls & groves
+ * - Short grass (safe) & tall grass (wild Pokémon encounters) corridors
+ * - 4 scenic animated lakes scattered across the labyrinth
+ * - At the very top, a secluded house circled tightly by trees with an enterable door!
+ */
+function buildRoute1(): StoryMapDef {
+  const w = 30;
+  const h = 46;
+  // Start with solid evergreen forest and carve guaranteed-connected labyrinth chambers!
+  const g = makeGrid(w, h, 'tree');
+
+  // 1. South Entrance Clearing (connects to Pallet Town at cols 14..15, row 45)
+  fillRect(g, 11, 39, 8, 5, 'grass');
+  fillRect(g, 14, 39, 2, 7, 'path'); // South exit road to Pallet Town
+  fillRect(g, 11, 40, 3, 3, 'tall_grass');
+  fillRect(g, 16, 40, 3, 3, 'tall_grass');
+
+  // 2. Lower Labyrinth — West & East Wings (rows 30..40)
+  // West Wing
+  fillRect(g, 3, 38, 9, 2, 'grass');
+  fillRect(g, 3, 31, 9, 8, 'grass');
+  fillRect(g, 4, 35, 4, 3, 'water'); // Lake 1: Southwest Pond
+  fillRect(g, 9, 32, 3, 6, 'tall_grass');
+  fillRect(g, 3, 31, 5, 3, 'tall_grass');
+  fillRect(g, 5, 34, 2, 1, 'tree'); // Maze pillar
+
+  // East Wing
+  fillRect(g, 18, 38, 9, 2, 'grass');
+  fillRect(g, 18, 31, 9, 8, 'grass');
+  fillRect(g, 22, 34, 4, 3, 'water'); // Lake 2: Southeast Pond
+  fillRect(g, 18, 32, 3, 5, 'tall_grass');
+  fillRect(g, 21, 31, 6, 2, 'tall_grass');
+  fillRect(g, 20, 37, 2, 1, 'tree');
+
+  // Horizontal Connector (rows 29..31) bridging West & East wings
+  fillRect(g, 3, 29, 24, 2, 'grass');
+  fillRect(g, 11, 29, 8, 2, 'tall_grass');
+  fillRect(g, 14, 30, 2, 1, 'path');
+
+  // 3. Mid-Route Labyrinth & Central Oasis Lake (rows 20..29)
+  // West & East outer corridors
+  fillRect(g, 3, 20, 5, 10, 'grass');
+  fillRect(g, 3, 22, 4, 6, 'tall_grass');
+  fillRect(g, 22, 20, 5, 10, 'grass');
+  fillRect(g, 23, 22, 4, 6, 'tall_grass');
+
+  // Central Oasis Clearing + Boardwalk around Lake 3
+  fillRect(g, 10, 21, 10, 8, 'grass');
+  fillRect(g, 12, 23, 6, 4, 'water'); // Lake 3: Central Oasis Lake
+  fillRect(g, 8, 24, 2, 2, 'grass'); // West bridge into Oasis
+  fillRect(g, 20, 24, 2, 2, 'grass'); // East bridge into Oasis
+  fillRect(g, 11, 21, 8, 1, 'flower');
+
+  // 4. Upper Labyrinth (rows 10..20)
+  // West-to-Center winding maze
+  fillRect(g, 3, 18, 12, 2, 'grass');
+  fillRect(g, 3, 11, 10, 7, 'grass');
+  fillRect(g, 5, 13, 4, 3, 'water'); // Lake 4: Northwest Forest Lake
+  fillRect(g, 9, 12, 4, 5, 'tall_grass');
+  fillRect(g, 3, 11, 3, 4, 'tall_grass');
+
+  // East-to-Center winding maze
+  fillRect(g, 16, 18, 11, 2, 'grass');
+  fillRect(g, 17, 11, 10, 7, 'grass');
+  fillRect(g, 19, 14, 3, 2, 'tree'); // Internal grove obstacle
+  fillRect(g, 23, 12, 4, 6, 'tall_grass');
+  fillRect(g, 17, 11, 5, 3, 'tall_grass');
+
+  // Upper Labyrinth Bridge (rows 10..12) converging to the secluded North Forest Trail
+  fillRect(g, 10, 10, 10, 2, 'grass');
+  fillRect(g, 12, 10, 6, 2, 'tall_grass');
+
+  // Narrow tree-lined forest path leading up to the secluded House!
+  fillRect(g, 13, 7, 3, 4, 'path');
+
+  // 5. Top Clearing: House Circled Tightly by Trees (cols 12..16, rows 3..6)
+  // Clear only the exact footprint of the house + small front yard so trees wrap right around it!
+  fillRect(g, 12, 7, 5, 1, 'grass');
+  g[7][12] = 'flower';
+  g[7][16] = 'flower';
+  g[7][14] = 'path';
+
+  fillRect(g, 12, 3, 5, 2, 'roof_red');
+  fillRect(g, 12, 5, 5, 2, 'wall_house');
+  g[5][13] = 'window_house';
+  g[5][15] = 'window_house';
+  g[6][14] = 'door';
+  g[6][12] = 'mailbox';
+
+  // Scenic Route 1 Signs
+  g[41][13] = 'sign';
+  g[28][14] = 'sign';
+
+  return {
+    id: 'route_1',
+    title: 'ROUTE 1',
+    width: w,
+    height: h,
+    isOutdoor: true,
+    tiles: g,
+    warps: [
+      { x: 14, y: 45, toMap: 'pallet_town', toX: 11, toY: 1, facing: 'down' },
+      { x: 15, y: 45, toMap: 'pallet_town', toX: 12, toY: 1, facing: 'down' },
+      { x: 14, y: 6, toMap: 'route1_house', toX: 4, toY: 7, facing: 'up' },
+    ],
+    interactables: [
+      { x: 13, y: 41, lines: ['ROUTE 1 — NORTH LABYRINTH', 'Stay on short grass to avoid wild POKéMON, or search tall grass to train!'] },
+      { x: 14, y: 28, lines: ['OASIS LAKE — Rumor says a hidden cabin lies deep in the northern trees!'] },
+      { x: 12, y: 6, lines: ['ROUTE 1 FOREST CABIN'] },
+    ],
+    npcs: [
+      {
+        id: 'route1_scout',
+        name: 'SCOUT',
+        x: 15,
+        y: 39,
+        facing: 'left',
+        shirtColor: '#16a34a',
+        hairColor: '#78350f',
+        lines: [
+          'This forest labyrinth is huge!',
+          'Short grass is safe, while tall grass hides wild PIDGEY and RATTATA.',
+          'Follow the paths past the lakes to find the hidden cabin up north!',
+        ],
+      },
+    ],
+  };
+}
+
+function buildRoute1House(): StoryMapDef {
+  const w = 10;
+  const h = 9;
+  const g = makeGrid(w, h, 'floor_wood');
+  fillRect(g, 0, 0, w, 2, 'wall_in');
+  fillRect(g, 0, 0, 1, h, 'wall_in');
+  fillRect(g, w - 1, 0, 1, h, 'wall_in');
+
+  g[2][1] = 'bookshelf';
+  g[2][2] = 'bookshelf';
+  g[2][5] = 'tv';
+  g[2][7] = 'bed';
+  g[2][8] = 'plant';
+  fillRect(g, 4, 4, 2, 2, 'table');
+  g[7][1] = 'plant';
+  g[7][8] = 'plant';
+  g[8][4] = 'rug_exit';
+  g[8][5] = 'rug_exit';
+
+  return {
+    id: 'route1_house',
+    title: 'FOREST CABIN',
+    width: w,
+    height: h,
+    isOutdoor: false,
+    tiles: g,
+    warps: [
+      { x: 4, y: 8, toMap: 'route_1', toX: 14, toY: 7, facing: 'down' },
+      { x: 5, y: 8, toMap: 'route_1', toX: 14, toY: 7, facing: 'down' },
+    ],
+    interactables: [
+      { x: 1, y: 2, lines: ['Field notes on Route 1 wildlife: PIDGEY and RATTATA thrive in the tall grass!'] },
+      { x: 5, y: 2, lines: ['A cozy woodland cabin TV showing a POKéMON battle tournament!'] },
+      { x: 7, y: 2, lines: ['A warm cabin bed for weary travelers.'] },
+    ],
+    npcs: [
+      {
+        id: 'forest_hermit',
+        name: 'RANGER',
+        x: 6,
+        y: 5,
+        facing: 'left',
+        shirtColor: '#2563eb',
+        hairColor: '#475569',
+        lines: [
+          'RANGER: Incredible! You made it all the way through the Route 1 labyrinth!',
+          'Rest up here anytime — stronger trainers and new towns await beyond these woods.',
+        ],
+      },
+    ],
+  };
+}
+
 export const STORY_MAPS: Record<StoryMapId, StoryMapDef> = {
   pallet_town: buildPalletTown(),
+  route_1: buildRoute1(),
+  route1_house: buildRoute1House(),
   reds_house_1f: buildRedsHouse1F(),
   reds_house_2f: buildRedsHouse2F(),
   blues_house: buildBluesHouse(),
