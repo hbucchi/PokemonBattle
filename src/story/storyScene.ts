@@ -162,10 +162,11 @@ export class StoryScene {
   }
 
   private triggerWildGrassEncounter(): void {
-    const wildPool = ['pidgey', 'rattata', 'caterpie', 'weedle', 'pikachu', 'oddish', 'nidoran-m', 'nidoran-f'];
+    const wildPool = ['pidgey', 'rattata'];
     const speciesId = wildPool[Math.floor(Math.random() * wildPool.length)];
+    const level = 2 + Math.floor(Math.random() * 4); // Lv. 2–5
     this.audio.play('grass_cast', 0.28);
-    this.onWildEncounter?.(speciesId, 5);
+    this.onWildEncounter?.(speciesId, level);
   }
 
   public update(dt: number): void {

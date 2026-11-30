@@ -67,7 +67,8 @@ export class AudioManager {
       const src = ctx.createBufferSource();
       const gain = ctx.createGain();
       src.buffer = cached;
-      gain.gain.value = volume * 2;
+      const isVoice = sfxId.startsWith('voice_') || sfxId.startsWith('cry_');
+      gain.gain.value = isVoice ? Math.min(1.6, volume * 2.4) : volume * 2;
       src.connect(gain);
       gain.connect(ctx.destination);
       src.start();
@@ -83,6 +84,32 @@ export class AudioManager {
     const gain = ctx.createGain();
     osc.connect(gain);
     gain.connect(ctx.destination);
+
+    // Deep echoing sub-boom fallback if announcer voice MP3 hasn't loaded yet
+    if (sfxId === 'voice_finish_him' || sfxId === 'voice_fatality') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(sfxId === 'voice_finish_him' ? 88 : 74, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.65);
+      gain.gain.setValueAtTime(volume * 0.9, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+      osc.start(now);
+      osc.stop(now + 0.72);
+      return;
+    }
+
+    // Don't play harsh generic beeps if a Pokémon cry MP3 is still loading
+    if (sfxId.startsWith('cry_')) {
+      osc.type = 'triangle';
+      const isFaint = sfxId.endsWith('_faint');
+      const baseFreq = sfxId.includes('pidgey') ? 660 : sfxId.includes('rattata') ? 760 : 480;
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(isFaint ? baseFreq * 0.45 : baseFreq * 0.78, now + (isFaint ? 0.28 : 0.12));
+      gain.gain.setValueAtTime(volume * 0.45, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + (isFaint ? 0.3 : 0.13));
+      osc.start(now);
+      osc.stop(now + (isFaint ? 0.3 : 0.13));
+      return;
+    }
 
     switch (sfxId) {
       case 'melee_slash':

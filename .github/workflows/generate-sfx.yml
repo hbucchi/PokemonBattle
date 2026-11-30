@@ -28,6 +28,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Ensure ffmpeg is available
+        run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+
       - name: Generate sound effects via ElevenLabs API
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}

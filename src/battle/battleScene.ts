@@ -34,6 +34,7 @@ import {
 import {
   FATALITY_CUTSCENE_DURATION,
   FatalityCutsceneState,
+  preloadFatalitySprites,
   renderFatalityCutscene,
 } from './fatalityCutscene';
 
@@ -114,6 +115,9 @@ export class BattleScene {
   private storyPartyInitialized = false;
   private switchCutscene: PokeballCutsceneState | null = null;
   private fatalityCutscene: FatalityCutsceneState | null = null;
+  private readonly voicedSpecies = new Set(['charmander', 'pidgey', 'rattata']);
+  private playerVoiceCooldown = 0;
+  private enemyVoiceCooldown = 0;
   private onMenuToggle?: (open: boolean) => void;
   private onDraftRequest?: () => void;
   private onStoryVictoryChoice?: (enemyName: string, pokeballs: number) => void;
@@ -138,9 +142,18 @@ export class BattleScene {
       'pokeball_throw',
       'catch_success',
       'switch_pokemon',
+      'voice_finish_him',
+      'voice_fatality',
+      'cry_charmander_hit',
+      'cry_charmander_faint',
+      'cry_pidgey_hit',
+      'cry_pidgey_faint',
+      'cry_rattata_hit',
+      'cry_rattata_faint',
     ]);
     preloadPokemonSprites(Object.keys(POKEMON_SPECIES));
     preloadVfxSprites();
+    preloadFatalitySprites();
     this.setupInitialBackdrop();
   }
 
@@ -307,7 +320,7 @@ export class BattleScene {
   }
 
   public executeFatality(): void {
-    this.audio.play('fire_cast', 0.3);
+    this.audio.play('voice_finish_him', 0.44);
     // Bonus +25% XP for ruthless Fatality execution
     const bonusXp = Math.max(
       8,
@@ -542,20 +555,29 @@ export class BattleScene {
 
   public update(dt: number): void {
     if (this.awaitingDraft) return;
+    if (this.playerVoiceCooldown > 0) this.playerVoiceCooldown = Math.max(0, this.playerVoiceCooldown - dt);
+    if (this.enemyVoiceCooldown > 0) this.enemyVoiceCooldown = Math.max(0, this.enemyVoiceCooldown - dt);
 
-    // Play Mortal Kombat-style Fatality execution sequence!
+    // Play slower, cinematic Mortal Kombat-style Fatality execution sequence (4.8s)!
     if (this.fatalityCutscene) {
       const prev = this.fatalityCutscene.elapsed;
       this.fatalityCutscene.elapsed += dt;
-      if (prev < 0.65 && this.fatalityCutscene.elapsed >= 0.65) {
-        this.audio.play('fire_beam', 0.34);
+      if (prev < 1.25 && this.fatalityCutscene.elapsed >= 1.25) {
+        this.audio.play('fire_cast', 0.3);
+        this.audio.play('fire_beam', 0.36);
       }
-      if (prev < 1.22 && this.fatalityCutscene.elapsed >= 1.22) {
+      if (prev < 1.95 && this.fatalityCutscene.elapsed >= 1.95) {
+        this.audio.play('electric_beam', 0.24);
+      }
+      if (prev < 2.68 && this.fatalityCutscene.elapsed >= 2.68) {
         this.audio.play('hit_super', 0.36);
-        this.audio.play('aoe_burst', 0.32);
+        this.audio.play('aoe_burst', 0.34);
+      }
+      if (prev < 2.95 && this.fatalityCutscene.elapsed >= 2.95) {
+        this.audio.play('voice_fatality', 0.46);
       }
       const skip =
-        this.fatalityCutscene.elapsed > 1.75 &&
+        this.fatalityCutscene.elapsed > 4.0 &&
         (this.input.wasPressed('confirm') ||
           this.input.wasPressed('basicAttack') ||
           this.input.wasPressed('attack'));
@@ -1336,6 +1358,24 @@ export class BattleScene {
       a.move.sizeTier === 'huge' ? 28 : a.move.sizeTier === 'large' ? 18 : a.move.sizeTier === 'medium' ? 12 : 8;
     this.spawnBurst(target.x, target.y, a.move.color, typeMult >= 2 || isCrit ? burstCount + 6 : burstCount);
     this.audio.play(typeMult >= 2 || isCrit || a.move.sizeTier === 'huge' ? 'hit_super' : 'hit_normal', 0.26);
+
+    // Play anime-style Pokémon voice clip when hit or fainting (Charmander, Pidgey, Rattata)
+    const targetSpeciesId = target.member.species.id;
+    if (this.voicedSpecies.has(targetSpeciesId)) {
+      if (target.member.hp <= 0) {
+        this.audio.play(`cry_${targetSpeciesId}_faint`, 0.42);
+      } else if (damage > 0) {
+        const cd = target.isEnemy ? this.enemyVoiceCooldown : this.playerVoiceCooldown;
+        if (cd <= 0) {
+          this.audio.play(`cry_${targetSpeciesId}_hit`, 0.36);
+          if (target.isEnemy) {
+            this.enemyVoiceCooldown = 0.65;
+          } else {
+            this.playerVoiceCooldown = 0.65;
+          }
+        }
+      }
+    }
 
     if (typeMult === 0) {
       this.spawnText(target.x, target.y - 24, 'NO EFFECT', '#94a3b8', 0.95);
