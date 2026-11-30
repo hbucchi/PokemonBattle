@@ -128,6 +128,7 @@ export class BattleScene {
   private pendingStoryVictoryChoice: { enemyName: string; pokeballs: number } | null = null;
   private enemyTotalBattleXp = 0;
   private enemyXpGrantedSoFar = 0;
+  private speciesDefeatCount = new Map<string, number>();
   private preBattlePartySnapshot: Array<{
     species: PokemonSpecies;
     level: number;
@@ -283,7 +284,9 @@ export class BattleScene {
     this.fatalityCutscene = null;
     this.evolutionCutscene = null;
     this.pendingStoryVictoryChoice = null;
-    this.enemyTotalBattleXp = calcBattleXpReward(wildSpecies.dexNumber, level, isGymBattle);
+    const baseXp = calcBattleXpReward(wildSpecies.dexNumber, level, isGymBattle);
+    const xpMult = this.getSpeciesXpMultiplier(wildSpecies.id);
+    this.enemyTotalBattleXp = Math.max(1, Math.round(baseXp * xpMult));
     this.enemyXpGrantedSoFar = 0;
     this.snapshotPartyBeforeBattle();
     this.onMenuToggle?.(false);
@@ -298,12 +301,19 @@ export class BattleScene {
     this.particles = [];
     this.floatingTexts = [];
     this.state = 'fighting';
+    const deflatorTag = xpMult < 0.995 ? ` (XP ${Math.round(xpMult * 100)}%)` : '';
     this.showBanner(
       isGymBattle
         ? `GYM LEADER BROCK sent out ${wildSpecies.name} (Lv.${level})!`
-        : `Wild ${wildSpecies.name} (Lv.${level}) appeared!`,
+        : `Wild ${wildSpecies.name} (Lv.${level}) appeared!${deflatorTag}`,
       2.4,
     );
+  }
+
+  private getSpeciesXpMultiplier(speciesId: string): number {
+    const priorDefeats = this.speciesDefeatCount.get(speciesId) ?? 0;
+    // -4% compounding deflator per prior defeat of this species (floored at 20%)
+    return Math.max(0.2, Math.pow(0.96, priorDefeats));
   }
 
   private snapshotPartyBeforeBattle(): void {
@@ -388,16 +398,10 @@ export class BattleScene {
 
   public executeFatality(): void {
     this.audio.play('voice_finish_him', 0.44);
-    // Bonus +25% XP for ruthless Fatality execution
+    // Bonus +25% XP for ruthless Fatality execution (scaled by species deflator)
     const bonusXp = Math.max(
-      8,
-      Math.round(
-        calcBattleXpReward(
-          this.enemy.member.species.dexNumber,
-          this.enemy.member.level,
-          false,
-        ) * 0.25,
-      ),
+      4,
+      Math.round(this.enemyTotalBattleXp * 0.25),
     );
     const res = this.applyXpAndEvolution(this.player.member, bonusXp);
     if (res.evolvedFromSpecies && res.evolvedToSpecies) {
@@ -572,7 +576,9 @@ export class BattleScene {
 
     const enc = pickRandomArenaEnemy(activeMember.level);
     this.currentEncounter = enc;
-    this.enemyTotalBattleXp = calcBattleXpReward(enc.species.dexNumber, enc.level, enc.isRare);
+    const baseXp = calcBattleXpReward(enc.species.dexNumber, enc.level, enc.isRare);
+    const xpMult = this.getSpeciesXpMultiplier(enc.species.id);
+    this.enemyTotalBattleXp = Math.max(1, Math.round(baseXp * xpMult));
     this.enemyXpGrantedSoFar = 0;
     this.snapshotPartyBeforeBattle();
 
@@ -589,7 +595,8 @@ export class BattleScene {
       this.audio.setMusicDuck(false);
       this.audio.playMusic(enc.isRare ? 'bgm_battle_rare' : 'bgm_battle_wild', enc.isRare ? 0.28 : 0.24);
       const prefix = enc.isRare ? '★ RARE ENCOUNTER! ' : 'Wild ';
-      this.showBanner(`${prefix}${enc.species.name} (Lv.${enc.level}) appeared!`, 2.4);
+      const deflatorTag = xpMult < 0.995 ? ` (XP ${Math.round(xpMult * 100)}%)` : '';
+      this.showBanner(`${prefix}${enc.species.name} (Lv.${enc.level}) appeared!${deflatorTag}`, 2.4);
     }
   }
 
@@ -1589,6 +1596,11 @@ export class BattleScene {
     this.audio.play('catch_success', 0.26);
 
     const enemyMem = this.enemy.member;
+    // Record this species defeat so future kills of the same species diminish by -4% XP each time
+    if (!caught) {
+      const spId = enemyMem.species.id;
+      this.speciesDefeatCount.set(spId, (this.speciesDefeatCount.get(spId) ?? 0) + 1);
+    }
     const totalXp =
       this.enemyTotalBattleXp > 0
         ? this.enemyTotalBattleXp
