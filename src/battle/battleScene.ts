@@ -4,7 +4,7 @@ import {
   RandomEncounter,
 } from '../data/evolutions';
 import { getMoveUnlockLevel, isMoveUnlocked, MOVES, MoveDef } from '../data/moves';
-import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from '../data/pokemon';
+import { ALL_SPECIES_SORTED, POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
 import {
   applyAccuracyDeviation,
   calcBattleXpReward,
@@ -26,6 +26,11 @@ import {
   PartyMember,
   PokeballProjectile,
 } from './entities';
+import {
+  POKEBALL_CUTSCENE_DURATION,
+  PokeballCutsceneState,
+  renderPokeballCutscene,
+} from './pokeballCutscene';
 
 export type ItemKind = 'potion' | 'pokeball';
 
@@ -98,6 +103,7 @@ export class BattleScene {
   private isPaused = false;
   private menuOpen = false;
   private awaitingDraft = true;
+  private switchCutscene: PokeballCutsceneState | null = null;
   private onMenuToggle?: (open: boolean) => void;
   private onDraftRequest?: () => void;
 
@@ -213,10 +219,20 @@ export class BattleScene {
     return this.getMaxHp(member);
   }
 
+  private triggerSwitchCutscene(species: PokemonSpecies): void {
+    this.audio.play('pokeball_throw', 0.28);
+    this.switchCutscene = {
+      species,
+      elapsed: 0,
+      duration: POKEBALL_CUTSCENE_DURATION,
+    };
+  }
+
   public selectPartyMember(index: number): boolean {
     if (index < 0 || index >= this.party.length) return false;
     const member = this.party[index];
     if (member.hp <= 0) return false;
+    const wasDifferent = index !== this.activePartyIndex;
     this.activePartyIndex = index;
     this.player = this.makeFighter(
       member,
@@ -226,11 +242,15 @@ export class BattleScene {
       this.player.facingX,
       this.player.facingY,
     );
-    this.player.invulnTimer = 0.5;
-    this.audio.play('switch_pokemon', 0.24);
+    this.player.invulnTimer = 0.6;
     this.spawnBurst(this.player.x, this.player.y, '#93c5fd', 12);
     this.showBanner(`Go, ${member.species.name}!`, 1.2);
     this.closeMenu();
+    if (wasDifferent) {
+      this.triggerSwitchCutscene(member.species);
+    } else {
+      this.audio.play('switch_pokemon', 0.24);
+    }
     return true;
   }
 
@@ -390,6 +410,24 @@ export class BattleScene {
 
   public update(dt: number): void {
     if (this.awaitingDraft) return;
+
+    // Play anime Poké Ball throw cut-in while cleanly pausing battle physics
+    if (this.switchCutscene) {
+      const prev = this.switchCutscene.elapsed;
+      this.switchCutscene.elapsed += dt;
+      if (prev < 0.72 && this.switchCutscene.elapsed >= 0.72) {
+        this.audio.play('switch_pokemon', 0.28);
+      }
+      const skipRequested =
+        this.switchCutscene.elapsed > 0.35 &&
+        (this.input.wasPressed('confirm') ||
+          this.input.wasPressed('basicAttack') ||
+          this.input.wasPressed('attack'));
+      if (this.switchCutscene.elapsed >= this.switchCutscene.duration || skipRequested) {
+        this.switchCutscene = null;
+      }
+      return;
+    }
 
     if (this.input.wasPressed('select') && this.state === 'fighting') {
       this.menuOpen = !this.menuOpen;
@@ -1152,8 +1190,8 @@ export class BattleScene {
             this.player.facingY,
           );
           this.player.invulnTimer = 0.8;
-          this.audio.play('switch_pokemon', 0.25);
           this.showBanner(`Go, ${nextMember.species.name}!`, 1.5);
+          this.triggerSwitchCutscene(nextMember.species);
         } else {
           this.state = 'defeat';
           this.showBanner(`All Pokémon fainted! (Streak: ${this.winStreak}) Tap ATK to Draft`, 99);
@@ -1251,10 +1289,10 @@ export class BattleScene {
           this.player.facingX,
           this.player.facingY,
         );
-        this.player.invulnTimer = 0.5;
-        this.audio.play('switch_pokemon', 0.24);
+        this.player.invulnTimer = 0.6;
         this.spawnBurst(this.player.x, this.player.y, '#93c5fd', 12);
         this.showBanner(`Switched to ${member.species.name}!`, 1.1);
+        this.triggerSwitchCutscene(member.species);
         return;
       }
     }
@@ -1425,6 +1463,10 @@ export class BattleScene {
     ctx.restore();
 
     this.drawHUD(ctx, width, height);
+
+    if (this.switchCutscene) {
+      renderPokeballCutscene(ctx, width, height, this.switchCutscene);
+    }
   }
 
   private drawArena(ctx: CanvasRenderingContext2D, width: number, height: number): void {
