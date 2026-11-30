@@ -213,7 +213,8 @@ export class BattleScene {
     const team = validSpecies.length > 0 ? validSpecies : [POKEMON_SPECIES.charmander, POKEMON_SPECIES.squirtle, POKEMON_SPECIES.bulbasaur];
     this.battleMode = 'arena';
     this.storyPartyInitialized = false;
-    this.party = team.map((sp) => createPartyMember(sp, 5));
+    // In Arena Mode, ALL Pokémon are Lv. 50!
+    this.party = team.map((sp) => createPartyMember(sp, 50));
     this.activePartyIndex = 0;
     this.selectedMoveIndex = 1;
     this.winStreak = 0;
@@ -232,7 +233,7 @@ export class BattleScene {
   public startSandboxAll151(): void {
     this.battleMode = 'arena';
     this.storyPartyInitialized = false;
-    this.party = ALL_SPECIES_SORTED.map((sp) => createPartyMember(sp, 14));
+    this.party = ALL_SPECIES_SORTED.map((sp) => createPartyMember(sp, 50));
     const charmanderIdx = this.party.findIndex((m) => m.species.id === 'charmander');
     this.activePartyIndex = charmanderIdx >= 0 ? charmanderIdx : 0;
     this.selectedMoveIndex = 1;
@@ -247,6 +248,22 @@ export class BattleScene {
     this.awaitingDraft = false;
     this.onMenuToggle?.(false);
     this.spawnNextRandomEncounter(false);
+  }
+
+  public getTrainerSummary(): {
+    partyCount: number;
+    caughtCount: number;
+    winStreak: number;
+    speciesDefeated: number;
+  } {
+    let totalDefeats = 0;
+    for (const c of this.speciesDefeatCount.values()) totalDefeats += c;
+    return {
+      partyCount: this.party.length,
+      caughtCount: this.caughtNames.length,
+      winStreak: this.winStreak,
+      speciesDefeated: totalDefeats,
+    };
   }
 
   public startWildStoryBattle(speciesId: string, level = 5, isGymBattle = false): void {

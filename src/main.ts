@@ -1,7 +1,6 @@
 import './styles.css';
 import { BattleScene } from './battle/battleScene';
-import { getLv1DraftableSpecies } from './data/evolutions';
-import { POKEMON_SPECIES } from './data/pokemon';
+import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from './data/pokemon';
 import { AudioManager } from './engine/audio';
 import { ActionName, InputManager } from './engine/input';
 import { StoryScene } from './story/storyScene';
@@ -223,14 +222,42 @@ document.querySelectorAll<HTMLButtonElement>('[data-press]').forEach((btn) => {
 const basicSub = document.getElementById('basic-sub') as HTMLSpanElement | null;
 const atkSub = document.getElementById('atk-sub') as HTMLSpanElement | null;
 
-// FireRed-style SELECT Menu Controller (POKéMON + BAG + DRAFT)
+// Main Mode Select Modal (Story Mode vs Lv.50 Arena Mode)
+const modeSelectModal = document.getElementById('mode-select-modal') as HTMLDivElement | null;
+const modeBtnStory = document.getElementById('mode-btn-story') as HTMLButtonElement | null;
+const modeBtnArena = document.getElementById('mode-btn-arena') as HTMLButtonElement | null;
+const modeBtnSandbox = document.getElementById('mode-btn-sandbox') as HTMLButtonElement | null;
+
+modeBtnStory?.addEventListener('click', () => {
+  modeSelectModal?.classList.add('hidden');
+  draftModal?.classList.add('hidden');
+  activeMode = 'story';
+  storyScene.syncMusic();
+  canvas.focus();
+});
+
+modeBtnArena?.addEventListener('click', () => {
+  modeSelectModal?.classList.add('hidden');
+  activeMode = 'battle';
+  scene.requestNewDraft();
+});
+
+modeBtnSandbox?.addEventListener('click', () => {
+  modeSelectModal?.classList.add('hidden');
+  draftModal?.classList.add('hidden');
+  activeMode = 'battle';
+  scene.startSandboxAll151();
+  canvas.focus();
+});
+
+// FireRed-style SELECT Menu Controller (POKéMON + BAG + TRAINER + MODE SELECT)
 const menuEl = document.getElementById('gb-menu') as HTMLDivElement | null;
 const menuTitle = document.getElementById('gb-menu-title') as HTMLSpanElement | null;
 const menuBody = document.getElementById('gb-menu-body') as HTMLDivElement | null;
 const menuBack = document.getElementById('gb-menu-back') as HTMLButtonElement | null;
 const menuClose = document.getElementById('gb-menu-close') as HTMLButtonElement | null;
 
-type MenuView = 'main' | 'pokemon' | 'bag';
+type MenuView = 'main' | 'pokemon' | 'bag' | 'trainer';
 let currentMenuView: MenuView = 'main';
 let bagFeedback = '';
 
@@ -240,7 +267,7 @@ function getSpriteThumbUrl(speciesId: string): string {
   return embedded ? `data:image/png;base64,${embedded}` : `./sprites/${speciesId}.png`;
 }
 
-// Random Arena 3-Pokémon Lv.1 Starter Draft Controller
+// Arena Mode 3-Pokémon Lv.50 Draft Controller
 const draftModal = document.getElementById('draft-modal') as HTMLDivElement | null;
 const draftGrid = document.getElementById('draft-grid') as HTMLDivElement | null;
 const draftSlots = document.getElementById('draft-slots') as HTMLDivElement | null;
@@ -248,7 +275,7 @@ const draftSearch = document.getElementById('draft-search') as HTMLInputElement 
 const draftRandomBtn = document.getElementById('draft-random-btn') as HTMLButtonElement | null;
 const draftStartBtn = document.getElementById('draft-start-btn') as HTMLButtonElement | null;
 
-const draftPool = getLv1DraftableSpecies();
+const draftPool = ALL_SPECIES_SORTED;
 let selectedDraftIds: string[] = [];
 
 function renderDraftSlotsAndButton(): void {
@@ -364,54 +391,34 @@ function renderMenu(): void {
   if (!menuEl || !menuTitle || !menuBody || !menuBack) return;
 
   if (currentMenuView === 'main') {
-    menuTitle.textContent = activeMode === 'story' ? 'STORY MENU — PALLET TOWN' : 'PAUSE MENU';
+    menuTitle.textContent = activeMode === 'story' ? `MENU — ${storyScene.getCurrentMapTitle()}` : 'PAUSE MENU';
     menuBack.classList.add('hidden');
     const party = scene.getParty();
     const inv = scene.getInventory();
+    const summary = scene.getTrainerSummary();
 
     menuBody.innerHTML = `
       <div class="menu-main-list">
-        ${
-          activeMode === 'battle'
-            ? `
         <button type="button" class="menu-main-btn" data-nav="pokemon">
-          <span>▶ POKéMON TEAM</span>
+          <span>▶ POKéMON</span>
           <span class="menu-main-sub">${party.length} in party</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="bag">
           <span>▶ BAG (INVENTORY)</span>
           <span class="menu-main-sub">Potions ×${inv.potions} • Ethers ×${inv.ethers} • Balls ×${inv.pokeballs}</span>
         </button>
-        <button type="button" class="menu-main-btn" data-nav="story">
-          <span>▶ STORY MODE (PALLET TOWN)</span>
-          <span class="menu-main-sub">Explore FireRed Pallet Town</span>
+        <button type="button" class="menu-main-btn" data-nav="trainer">
+          <span>▶ TRAINER CARD</span>
+          <span class="menu-main-sub">Caught: ${summary.caughtCount} • Wins: ${summary.winStreak}</span>
         </button>
-        `
-            : `
+        <button type="button" class="menu-main-btn" data-nav="mode_select">
+          <span>▶ MAIN MENU (STORY / ARENA LV.50)</span>
+          <span class="menu-main-sub">Switch between Story Mode &amp; Lv.50 Arena</span>
+        </button>
         <button type="button" class="menu-main-btn" data-nav="close">
-          <span>▶ RESUME PALLET TOWN</span>
-          <span class="menu-main-sub">${storyScene.getCurrentMapTitle()}</span>
+          <span>▶ RESUME</span>
+          <span class="menu-main-sub">${activeMode === 'story' ? storyScene.getCurrentMapTitle() : 'Back to battle'}</span>
         </button>
-        `
-        }
-        <button type="button" class="menu-main-btn" data-nav="draft">
-          <span>▶ RANDOM ARENA (3-POKéMON LV.5 DRAFT)</span>
-          <span class="menu-main-sub">Pick 3 Lv.5 Pokémon &amp; battle!</span>
-        </button>
-        <button type="button" class="menu-main-btn" data-nav="sandbox">
-          <span>▶ SANDBOX: ALL 151 POKéMON</span>
-          <span class="menu-main-sub">Free-play test mode (Lv.14)</span>
-        </button>
-        ${
-          activeMode === 'battle'
-            ? `
-        <button type="button" class="menu-main-btn" data-nav="close">
-          <span>▶ RESUME BATTLE</span>
-          <span class="menu-main-sub">Back to arena</span>
-        </button>
-        `
-            : ''
-        }
       </div>
     `;
 
@@ -425,26 +432,52 @@ function renderMenu(): void {
           currentMenuView = 'bag';
           bagFeedback = '';
           renderMenu();
-        } else if (nav === 'story') {
+        } else if (nav === 'trainer') {
+          currentMenuView = 'trainer';
+          renderMenu();
+        } else if (nav === 'mode_select') {
           closeActiveMenu();
-          activeMode = 'story';
-          storyScene.syncMusic();
-          canvas.focus();
-        } else if (nav === 'draft') {
-          closeActiveMenu();
-          activeMode = 'battle';
-          scene.requestNewDraft();
-        } else if (nav === 'sandbox') {
-          closeActiveMenu();
-          draftModal?.classList.add('hidden');
-          activeMode = 'battle';
-          scene.startSandboxAll151();
-          canvas.focus();
+          modeSelectModal?.classList.remove('hidden');
         } else {
           closeActiveMenu();
         }
       });
     });
+    return;
+  }
+
+  if (currentMenuView === 'trainer') {
+    const summary = scene.getTrainerSummary();
+    menuTitle.textContent = 'TRAINER CARD — RED';
+    menuBack.classList.remove('hidden');
+    menuBody.innerHTML = `
+      <div class="bag-list">
+        <div class="bag-row">
+          <div class="bag-info">
+            <span class="bag-name">TRAINER NAME</span>
+            <span class="bag-desc">RED (Pallet Town)</span>
+          </div>
+        </div>
+        <div class="bag-row">
+          <div class="bag-info">
+            <span class="bag-name">CURRENT LOCATION</span>
+            <span class="bag-desc">${activeMode === 'story' ? storyScene.getCurrentMapTitle() : 'BATTLE ARENA (LV. 50)'}</span>
+          </div>
+        </div>
+        <div class="bag-row">
+          <div class="bag-info">
+            <span class="bag-name">PARTY POKéMON</span>
+            <span class="bag-desc">${summary.partyCount} Pokémon in team</span>
+          </div>
+        </div>
+        <div class="bag-row">
+          <div class="bag-info">
+            <span class="bag-name">POKéMON CAUGHT</span>
+            <span class="bag-desc">${summary.caughtCount} caught • ${summary.speciesDefeated} defeated</span>
+          </div>
+        </div>
+      </div>
+    `;
     return;
   }
 
@@ -474,18 +507,20 @@ function renderMenu(): void {
         }
         const maxHp = scene.getMemberMaxHp(m);
         const pct = Math.max(0, Math.round((m.hp / maxHp) * 100));
+        const genderIcon = m.gender === 'female' ? '♀' : '♂';
         const card = document.createElement('button');
         card.type = 'button';
         card.className = `poke-card${idx === activeIdx ? ' active' : ''}${m.hp <= 0 ? ' fainted' : ''}`;
         card.innerHTML = `
           <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(m.species.id)}')"></div>
-          <div class="poke-card-name">Lv.${m.level} ${m.species.name}</div>
+          <div class="poke-card-name">Lv.${m.level} ${m.species.name} ${genderIcon}</div>
           <div class="poke-card-meta">${m.species.weightKg}kg • ${m.species.types.join('/').toUpperCase()}</div>
           <div class="poke-hp-track"><div class="poke-hp-fill" style="width:${pct}%"></div></div>
-          <div class="poke-card-meta">${idx === activeIdx ? 'ACTIVE' : `HP ${m.hp}/${maxHp}`}</div>
+          <div class="poke-card-meta">${idx === activeIdx ? 'LEAD' : `HP ${m.hp}/${maxHp}`}</div>
         `;
         card.addEventListener('click', () => {
           scene.selectPartyMember(idx);
+          if (activeMode === 'story') renderMenu();
         });
         grid.appendChild(card);
       });
@@ -523,9 +558,9 @@ function renderMenu(): void {
       <div class="bag-row">
         <div class="bag-info">
           <span class="bag-name">Poké Ball ×${inv.pokeballs}</span>
-          <span class="bag-desc">Throw immediately to try catching the wild Pokémon!</span>
+          <span class="bag-desc">${activeMode === 'story' ? 'Use in wild battles to capture Pokémon!' : 'Throw immediately to try catching the wild Pokémon!'}</span>
         </div>
-        <button type="button" class="bag-use-btn" data-item="pokeball">USE</button>
+        <button type="button" class="bag-use-btn" data-item="pokeball" ${activeMode === 'story' ? 'disabled' : ''}>USE</button>
       </div>
     </div>
   `;
@@ -534,7 +569,7 @@ function renderMenu(): void {
     b.addEventListener('click', () => {
       const kind = b.dataset.item as 'potion' | 'ether' | 'pokeball';
       bagFeedback = scene.useInventoryItem(kind);
-      if (scene.isMenuOpen()) renderMenu();
+      renderMenu();
     });
   });
 }

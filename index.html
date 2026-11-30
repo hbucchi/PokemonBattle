@@ -57,6 +57,31 @@
           </div>
         </div>
 
+        <!-- Main Title / Mode Select Menu (Story Mode vs Lv.50 Arena Mode) -->
+        <div id="mode-select-modal" class="gb-menu" role="dialog" aria-label="Select Game Mode">
+          <div class="gb-menu-window wild-choice-window">
+            <div class="gb-menu-header">
+              <span>POKéMON BATTLE — SELECT MODE</span>
+            </div>
+            <div class="gb-menu-body">
+              <div class="menu-main-list">
+                <button type="button" id="mode-btn-story" class="menu-main-btn">
+                  <span>🏡 STORY MODE</span>
+                  <span class="menu-main-sub">Pallet Town → Route 1 → Route 2 → Brock's Gym (Start Lv.5 Charmander)</span>
+                </button>
+                <button type="button" id="mode-btn-arena" class="menu-main-btn wild-btn-capture">
+                  <span>⚔️ ARENA MODE (LV. 50)</span>
+                  <span class="menu-main-sub">Draft 3 Lv.50 Pokémon • All moves unlocked • Epic &amp; Legendary battles!</span>
+                </button>
+                <button type="button" id="mode-btn-sandbox" class="menu-main-btn">
+                  <span>🧪 SANDBOX: ALL 151 (LV. 50)</span>
+                  <span class="menu-main-sub">Free-play test arena with all 151 Gen 1 Pokémon at Lv.50</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Classic Pokémon FireRed-Style SELECT Menu Overlay -->
         <div id="gb-menu" class="gb-menu hidden" role="dialog" aria-label="Game Menu">
           <div class="gb-menu-window">
@@ -71,13 +96,13 @@
           </div>
         </div>
 
-        <!-- Random Arena 3-Pokémon Lv.5 Starter Draft Modal -->
-        <div id="draft-modal" class="gb-menu hidden" role="dialog" aria-label="Random Arena Team Draft">
+        <!-- Arena Mode 3-Pokémon Lv.50 Draft Modal -->
+        <div id="draft-modal" class="gb-menu hidden" role="dialog" aria-label="Arena Team Draft">
           <div class="gb-menu-window draft-window">
             <div class="gb-menu-header">
-              <span>RANDOM ARENA — PICK 3 LV.5 POKéMON</span>
+              <span>ARENA MODE — PICK 3 LV.50 POKéMON</span>
               <div class="gb-menu-header-actions">
-                <button type="button" id="draft-story-btn" class="gb-menu-small">🏡 PALLET TOWN</button>
+                <button type="button" id="draft-story-btn" class="gb-menu-small">🏡 STORY MODE</button>
                 <button type="button" id="draft-random-btn" class="gb-menu-small">🎲 RANDOM 3</button>
                 <button type="button" id="draft-start-btn" class="gb-menu-small draft-go-btn" disabled>
                   START (0/3)
@@ -90,12 +115,12 @@
                   type="search"
                   id="draft-search"
                   class="poke-search draft-search"
-                  placeholder="Search Lv.5 Pokémon by name, #number, or type..."
+                  placeholder="Search Lv.50 Pokémon by name, #number, or type..."
                 />
                 <div id="draft-slots" class="draft-slots"></div>
               </div>
               <div class="draft-note">
-                Battle random wild Pokémon at your level, gain Game Boy XP &amp; evolve! Rare Pokémon unlock at Lv.40 (Mewtwo &amp; Mew at Lv.50).
+                All Arena Pokémon start at Lv.50 with full movesets unlocked — battle Lv.50 foes including Rare &amp; Legendary Pokémon!
               </div>
               <div id="draft-grid" class="poke-grid"></div>
             </div>
