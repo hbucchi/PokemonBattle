@@ -631,7 +631,7 @@ scene.setStoryBattleListeners(
 wildBtnCapture?.addEventListener('click', () => {
   const res = scene.captureDefeatedWild();
   if (wildBallsSub) wildBallsSub.textContent = `Poké Balls left: ×${res.pokeballs}`;
-  if (res.caught) {
+  if (res.started) {
     wildChoiceModal?.classList.add('hidden');
     canvas.focus();
   } else if (wildChoiceFeedback) {

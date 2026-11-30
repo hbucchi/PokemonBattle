@@ -1,5 +1,8 @@
 import { PokemonSpecies } from '../data/pokemon';
+import { computePokemonScale } from '../data/scale';
 import { drawPokemonSprite } from '../sprites/spriteRenderer';
+
+const PLAYER_HEIGHT_M = 1.6;
 
 export interface WildVictoryCutsceneState {
   title: string;
@@ -116,23 +119,36 @@ export function renderWildVictoryCutscene(
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Red raising arm in two-finger Victory Pose!
+  // True-to-life height scaling: Player (Red) is 1.6m tall; Pokémon uses its official heightM!
+  const pokeHeightM = Math.max(0.2, cs.winnerSpecies.heightM);
+  const maxMeters = Math.max(PLAYER_HEIGHT_M, pokeHeightM);
+  const pxPerMeter = Math.min(108, 206 / maxMeters);
+
+  // Red raising arm in two-finger Victory Pose (1.6m reference height)!
   const redImg = getVictorySprite('red_victory');
-  const redX = cs.opponentSpriteId ? width * 0.42 : width * 0.44;
-  const bounce = Math.sin(cs.elapsed * 5.2) * 3;
+  const redX = width * 0.41;
+  const bounce = Math.sin(cs.elapsed * 5.2) * 2.5;
+  const redDrawH = Math.max(34, Math.round(PLAYER_HEIGHT_M * pxPerMeter));
   if (redImg) {
-    const drawH = 196;
-    const drawW = Math.round((redImg.width / Math.max(1, redImg.height)) * drawH);
+    const redDrawW = Math.round((redImg.width / Math.max(1, redImg.height)) * redDrawH);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(redImg, redX - drawW / 2, podiumY - drawH + 12 + bounce, drawW, drawH);
+    ctx.drawImage(redImg, redX - redDrawW / 2, podiumY - redDrawH + 8 + bounce, redDrawW, redDrawH);
   }
 
-  // Winning Pokémon celebrating right next to Red!
+  // Winning Pokémon celebrating right next to Red at exact relative height!
+  const metrics = computePokemonScale(cs.winnerSpecies.heightM, cs.winnerSpecies.widthRatio);
+  const pokeTargetH = Math.max(22, pokeHeightM * pxPerMeter);
+  const pokeScale = pokeTargetH / Math.max(1, metrics.drawHeight);
+  const pokeX = width * 0.61;
+  const pokeAnchorY = podiumY - metrics.hitboxRadius * 0.85 * pokeScale + 4;
+  ctx.save();
+  ctx.translate(pokeX, pokeAnchorY);
+  ctx.scale(pokeScale, pokeScale);
   drawPokemonSprite(ctx, {
     species: cs.winnerSpecies,
-    x: cs.opponentSpriteId ? width * 0.62 : width * 0.60,
-    y: podiumY - 10,
-    z: Math.abs(Math.sin(cs.elapsed * 6.5)) * 10,
+    x: 0,
+    y: 0,
+    z: (Math.abs(Math.sin(cs.elapsed * 6.5)) * 10) / Math.max(0.25, pokeScale),
     facingX: -1,
     facingY: 0.2,
     animTime: cs.elapsed,
@@ -143,6 +159,17 @@ export function renderWildVictoryCutscene(
     invulnTimer: 0,
     isEnemy: false,
   });
+  ctx.restore();
+
+  // Subtle scale tag beneath podium
+  ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+  ctx.font = 'bold 10px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(
+    `RED (${PLAYER_HEIGHT_M.toFixed(1)}m)  •  ${cs.winnerSpecies.name.toUpperCase()} (${cs.winnerSpecies.heightM.toFixed(1)}m)`,
+    width / 2,
+    podiumY + 26,
+  );
 
   // Classic GBA RPG Dialog Box at the bottom
   const boxX = 24;

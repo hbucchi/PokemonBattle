@@ -55,6 +55,12 @@ import {
   renderWildVictoryCutscene,
   WildVictoryCutsceneState,
 } from './wildVictoryCutscene';
+import {
+  CAPTURE_CUTSCENE_DURATION,
+  CaptureCutsceneState,
+  CaptureOutcome,
+  renderCaptureCutscene,
+} from './captureCutscene';
 
 export type ItemKind = 'potion' | 'pokeball';
 
@@ -135,6 +141,7 @@ export class BattleScene {
   private evolutionCutscene: EvolutionCutsceneState | null = null;
   private gymVictoryCutscene: GymVictoryCutsceneState | null = null;
   private wildVictoryCutscene: WildVictoryCutsceneState | null = null;
+  private captureCutscene: CaptureCutsceneState | null = null;
   private defeatFreezeTimer = 0;
   private pendingDefeatRevertedEvo = false;
   private pendingStoryVictoryChoice: { enemyName: string; pokeballs: number } | null = null;
@@ -145,7 +152,11 @@ export class BattleScene {
   private wildTrackBag: number[] = [];
   private gymTrackBag: number[] = [];
   private brockVoiceBag: string[] = [];
+  private brockWinVoiceBag: string[] = [];
+  private brockLoseVoiceBag: string[] = [];
   private trainerFemaleVoiceBag: string[] = [];
+  private trainerFemaleWinVoiceBag: string[] = [];
+  private trainerFemaleLoseVoiceBag: string[] = [];
   private activeGymRoster: Array<{ speciesId: string; level: number }> = [];
   private activeGymInfo: {
     leaderName: string;
@@ -448,29 +459,53 @@ export class BattleScene {
     };
   }
 
-  private nextBrockVoiceId(): string {
-    if (this.brockVoiceBag.length === 0) {
-      this.brockVoiceBag = ['voice_brock_1', 'voice_brock_2'];
-      if (Math.random() < 0.5) this.brockVoiceBag.reverse();
-    }
-    return this.brockVoiceBag.pop()!;
-  }
-
-  private nextTrainerFemaleVoiceId(): string {
-    if (this.trainerFemaleVoiceBag.length === 0) {
-      this.trainerFemaleVoiceBag = Array.from(
-        { length: 16 },
-        (_, i) => `voice_trainer_f_${String(i + 1).padStart(2, '0')}`,
-      );
-      for (let i = this.trainerFemaleVoiceBag.length - 1; i > 0; i--) {
+  private pullFromVoiceBag(bag: string[], pool: string[]): string {
+    if (bag.length === 0) {
+      bag.push(...pool);
+      for (let i = bag.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
-        [this.trainerFemaleVoiceBag[i], this.trainerFemaleVoiceBag[j]] = [
-          this.trainerFemaleVoiceBag[j],
-          this.trainerFemaleVoiceBag[i],
-        ];
+        [bag[i], bag[j]] = [bag[j], bag[i]];
       }
     }
-    return this.trainerFemaleVoiceBag.pop()!;
+    return bag.pop()!;
+  }
+
+  private playOpponentVoice(
+    group: 'brock' | 'trainer_female' | undefined,
+    phase: 'intro' | 'win' | 'lose',
+  ): void {
+    if (!group) return;
+    let id: string;
+    if (group === 'brock') {
+      if (phase === 'intro') {
+        id = this.pullFromVoiceBag(this.brockVoiceBag, ['voice_brock_1', 'voice_brock_2']);
+      } else if (phase === 'win') {
+        id = this.pullFromVoiceBag(this.brockWinVoiceBag, ['voice_brock_win_1', 'voice_brock_win_2']);
+      } else {
+        id = this.pullFromVoiceBag(this.brockLoseVoiceBag, ['voice_brock_lose_1', 'voice_brock_lose_2']);
+      }
+      this.audio.play(id, 0.8);
+    } else {
+      if (phase === 'intro') {
+        const pool = Array.from({ length: 16 }, (_, i) => `voice_trainer_f_${String(i + 1).padStart(2, '0')}`);
+        id = this.pullFromVoiceBag(this.trainerFemaleVoiceBag, pool);
+      } else if (phase === 'win') {
+        id = this.pullFromVoiceBag(this.trainerFemaleWinVoiceBag, [
+          'voice_trainer_f_win_1',
+          'voice_trainer_f_win_2',
+          'voice_trainer_f_win_3',
+          'voice_trainer_f_win_4',
+        ]);
+      } else {
+        id = this.pullFromVoiceBag(this.trainerFemaleLoseVoiceBag, [
+          'voice_trainer_f_lose_1',
+          'voice_trainer_f_lose_2',
+          'voice_trainer_f_lose_3',
+          'voice_trainer_f_lose_4',
+        ]);
+      }
+      this.audio.play(id, 0.84);
+    }
   }
 
   public startGymBattle(
@@ -515,11 +550,7 @@ export class BattleScene {
     this.startWildStoryBattle(first.speciesId, first.level, true);
 
     // Play non-repeating ElevenLabs challenge voice line for Brock or Female Trainer!
-    if (leaderInfo.voiceGroup === 'brock') {
-      this.audio.play(this.nextBrockVoiceId(), 0.72);
-    } else if (leaderInfo.voiceGroup === 'trainer_female') {
-      this.audio.play(this.nextTrainerFemaleVoiceId(), 0.76);
-    }
+    this.playOpponentVoice(leaderInfo.voiceGroup, 'intro');
 
     // Smooth Pokéball send-out animation for the trainer's lead Pokémon!
     const leadSpecies = POKEMON_SPECIES[first.speciesId] ?? POKEMON_SPECIES.pidgey;
@@ -570,6 +601,7 @@ export class BattleScene {
     this.evolutionCutscene = null;
     this.gymVictoryCutscene = null;
     this.wildVictoryCutscene = null;
+    this.captureCutscene = null;
     this.defeatFreezeTimer = 0;
     this.pendingStoryVictoryChoice = null;
     const baseXp = calcBattleXpReward(wildSpecies.dexNumber, level, isGymBattle);
@@ -676,41 +708,41 @@ export class BattleScene {
     };
   }
 
-  public captureDefeatedWild(): { caught: boolean; message: string; pokeballs: number } {
+  public captureDefeatedWild(): {
+    started: boolean;
+    caught: boolean;
+    message: string;
+    pokeballs: number;
+  } {
     if (this.pokeballCount <= 0) {
-      return { caught: false, message: 'No Poké Balls left!', pokeballs: 0 };
+      return { started: false, caught: false, message: 'No Poké Balls left!', pokeballs: 0 };
     }
     this.pokeballCount -= 1;
-    this.audio.play('pokeball_throw', 0.28);
+    this.audio.play('pokeball_throw', 0.3);
 
-    // High capture rate (85%) since the wild Pokémon is already fainted!
-    if (Math.random() <= 0.85) {
-      this.audio.play('catch_success', 0.3);
-      const sp = this.enemy.member.species;
-      this.caughtNames.push(sp.name);
-      if (this.party.length < 6) {
-        this.party.push(createPartyMember(sp, this.enemy.member.level));
-      }
-      if (this.party === this.storyParty) this.saveStoryState();
-      this.openWildVictoryCutscene(
-        'GOTCHA! VICTORY!',
-        `${sp.name.toUpperCase()} WAS CAUGHT!`,
-        [
-          `All right! ${sp.name} (Lv.${this.enemy.member.level}) was caught!`,
-          `${this.player.member.species.name} and RED celebrate the victory!`,
-        ],
-      );
-      return {
-        caught: true,
-        message: `Gotcha! ${sp.name} was caught!`,
-        pokeballs: this.pokeballCount,
-      };
-    }
+    // 50/50 capture chance; on fail, 50/50 between hitting the Poké Ball back ('deflect') or dodging ('dodge') then running away!
+    const succeeded = Math.random() < 0.5;
+    const outcome: CaptureOutcome = succeeded
+      ? 'success'
+      : Math.random() < 0.5
+        ? 'deflect'
+        : 'dodge';
+
+    this.captureCutscene = {
+      species: this.enemy.member.species,
+      level: this.enemy.member.level,
+      outcome,
+      elapsed: 0,
+      duration: CAPTURE_CUTSCENE_DURATION,
+      sfxImpactPlayed: false,
+      sfxEndPlayed: false,
+    };
 
     if (this.party === this.storyParty) this.saveStoryState();
     return {
-      caught: false,
-      message: `${this.enemy.member.species.name} broke free! Try again or leave.`,
+      started: true,
+      caught: succeeded,
+      message: '',
       pokeballs: this.pokeballCount,
     };
   }
@@ -1049,6 +1081,52 @@ export class BattleScene {
           this.wildVictoryCutscene = null;
           this.activeGymInfo = null;
           this.activeGymRoster = [];
+          this.leaveWildBattle(false);
+        }
+      }
+      return;
+    }
+
+    // Dramatic 50/50 Wild Pokémon Capture Cutscene (red laser capture OR deflect/dodge + flee!)
+    if (this.captureCutscene) {
+      const cc = this.captureCutscene;
+      cc.elapsed += dt;
+      if (!cc.sfxImpactPlayed && cc.elapsed >= 0.85) {
+        cc.sfxImpactPlayed = true;
+        if (cc.outcome === 'success') {
+          this.audio.play('switch_pokemon', 0.34);
+        } else if (cc.outcome === 'deflect') {
+          this.audio.play('hit_normal', 0.34);
+        } else {
+          this.audio.play('dash_tackle', 0.3);
+        }
+      }
+      if (!cc.sfxEndPlayed && cc.elapsed >= 2.45) {
+        cc.sfxEndPlayed = true;
+        if (cc.outcome === 'success') {
+          this.audio.play('catch_success', 0.34);
+        } else {
+          this.audio.play('dash_tackle', 0.25);
+        }
+      }
+      if (cc.elapsed >= cc.duration) {
+        this.captureCutscene = null;
+        if (cc.outcome === 'success') {
+          this.caughtNames.push(cc.species.name);
+          if (this.party.length < 6) {
+            this.party.push(createPartyMember(cc.species, cc.level));
+          }
+          if (this.party === this.storyParty) this.saveStoryState();
+          this.openWildVictoryCutscene(
+            'GOTCHA! VICTORY!',
+            `${cc.species.name.toUpperCase()} WAS CAUGHT!`,
+            [
+              `All right! ${cc.species.name} (Lv.${cc.level}) was caught!`,
+              `${this.player.member.species.name} and RED celebrate the victory!`,
+            ],
+          );
+        } else {
+          if (this.party === this.storyParty) this.saveStoryState();
           this.leaveWildBattle(false);
         }
       }
@@ -2195,6 +2273,7 @@ export class BattleScene {
           this.state = 'defeat';
           this.audio.setMusicDuck(false);
           this.audio.playMusic('bgm_defeat', 0.28);
+          this.playOpponentVoice(this.activeGymInfo?.voiceGroup, 'win');
           const revertedEvolution = this.rollbackPartyAfterDefeat();
           if (this.battleMode === 'story_wild') {
             this.defeatFreezeTimer = 5.0; // Freeze battle screen for 5 full seconds with defeat song!
@@ -2288,6 +2367,7 @@ export class BattleScene {
     if (this.activeGymInfo) {
       const info = this.activeGymInfo;
       this.activeGymInfo = null;
+      this.playOpponentVoice(info.voiceGroup, 'lose');
       if (info.isGym && info.badgeName) {
         if (!this.badges.includes(info.badgeName)) {
           this.badges.push(info.badgeName);
@@ -2630,6 +2710,10 @@ export class BattleScene {
 
     if (this.wildVictoryCutscene) {
       renderWildVictoryCutscene(ctx, width, height, this.wildVictoryCutscene);
+    }
+
+    if (this.captureCutscene) {
+      renderCaptureCutscene(ctx, width, height, this.captureCutscene);
     }
   }
 

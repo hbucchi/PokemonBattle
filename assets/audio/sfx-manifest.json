@@ -548,5 +548,101 @@
     "text": "Go ahead, give me everything you've got... I want to feel the heat of a real battle.",
     "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.55 },
     "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_brock_win_1",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Hah! You're not even close to breaking through my defense! Come back when you've trained harder!",
+    "voice_settings": { "stability": 0.62, "similarity_boost": 0.8, "style": 0.5 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_brock_win_2",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Was that really your best? My rocks barely got a scratch! Better luck next time, kid.",
+    "voice_settings": { "stability": 0.62, "similarity_boost": 0.8, "style": 0.5 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_brock_lose_1",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "I can't believe it... you actually shattered my rock-solid defense! Wow, how could you do that?!",
+    "voice_settings": { "stability": 0.55, "similarity_boost": 0.8, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_brock_lose_2",
+    "mode": "tts",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "Whoa... unbelievable! How could you pull that off?! Your Pokémon completely overwhelmed mine.",
+    "voice_settings": { "stability": 0.55, "similarity_boost": 0.8, "style": 0.55 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_win_1",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Aww, all done already? I thought you could last a little longer than that, darling.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.58 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_win_2",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Haha, better luck next time, sweetie... maybe train up before challenging me again.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.58 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_win_3",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Too much for you to handle? Come back to Route Two when you're ready for a real lesson.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.58 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_win_4",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Mmm, that was almost too easy... don't look so defeated, you can always try again.",
+    "voice_settings": { "stability": 0.42, "similarity_boost": 0.78, "style": 0.58 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_lose_1",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "I can't believe it... wow, how could you do that?! You actually beat my whole team!",
+    "voice_settings": { "stability": 0.38, "similarity_boost": 0.78, "style": 0.6 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_lose_2",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Dammit! What will we do now? You completely outplayed me...",
+    "voice_settings": { "stability": 0.38, "similarity_boost": 0.78, "style": 0.6 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_lose_3",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "Hey, wait! Calm down... what are you doing now?",
+    "voice_settings": { "stability": 0.38, "similarity_boost": 0.78, "style": 0.6 },
+    "ffmpeg_filter": "volume=1.18"
+  },
+  {
+    "id": "voice_trainer_f_lose_4",
+    "mode": "tts",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "No way... I can't believe I lost! Dammit, what will we do now, trainer?",
+    "voice_settings": { "stability": 0.38, "similarity_boost": 0.78, "style": 0.6 },
+    "ffmpeg_filter": "volume=1.18"
   }
 ]
