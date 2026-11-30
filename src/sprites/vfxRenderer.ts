@@ -214,7 +214,6 @@ function drawBlastEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: 
   }
 
   if (a.move.vfxStyle === 'ghost' || a.move.vfxStyle === 'psychic') {
-    // Swirling shadow/psychic orb with concentric aura ring
     ctx.strokeStyle = a.move.color;
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -231,7 +230,55 @@ function drawBlastEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: 
     return;
   }
 
-  // Rock / Poison / Normal blast
+  // ROCK: Rotating faceted pixel boulder
+  if (a.move.vfxStyle === 'rock') {
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.rotate(a.elapsed * 10);
+    ctx.fillStyle = '#78716c';
+    ctx.strokeStyle = '#292524';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * Math.PI * 2;
+      const rr = a.move.radius * (i % 2 === 0 ? 1.1 : 0.82);
+      const px = Math.cos(ang) * rr;
+      const py = Math.sin(ang) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#d6d3d1';
+    ctx.beginPath();
+    ctx.arc(-a.move.radius * 0.25, -a.move.radius * 0.25, a.move.radius * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  // POISON: Sharp venomous barb + toxic droplets
+  if (a.move.vfxStyle === 'poison') {
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#9333ea';
+    ctx.strokeStyle = '#3b0764';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(a.move.radius * 1.4, 0);
+    ctx.lineTo(-a.move.radius, -a.move.radius * 0.55);
+    ctx.lineTo(-a.move.radius * 0.6, 0);
+    ctx.lineTo(-a.move.radius, a.move.radius * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // Default blast
   ctx.fillStyle = a.move.color;
   ctx.beginPath();
   ctx.arc(a.x, a.y, a.move.radius, 0, Math.PI * 2);
@@ -492,6 +539,48 @@ function drawAoeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: nu
     ctx.beginPath();
     ctx.arc(a.x, a.y, rad * 0.62, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // EARTHQUAKE / FISSURE: Radiating jagged ground cracks!
+  if (a.move.vfxStyle === 'rock') {
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.92;
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 4 * scale;
+    for (let i = 0; i < 6; i++) {
+      const baseAng = (Math.PI * 2 * i) / 6 + 0.25;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      for (let s = 1; s <= 4; s++) {
+        const d = (rad * s) / 4;
+        const jag = baseAng + (s % 2 === 0 ? 0.14 : -0.14);
+        ctx.lineTo(a.x + Math.cos(jag) * d, a.y + Math.sin(jag) * d);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // BLIZZARD / ICE AOE: Whirling 6-point hexagonal ice crystals!
+  if (a.move.vfxStyle === 'ice') {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const count = 8;
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + a.elapsed * 4.5;
+      const cx = a.x + Math.cos(ang) * rad * 0.82;
+      const cy = a.y + Math.sin(ang) * rad * 0.82;
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 2.5;
+      for (let k = 0; k < 3; k++) {
+        const a2 = ang + (Math.PI * k) / 3;
+        ctx.beginPath();
+        ctx.moveTo(cx - Math.cos(a2) * 11, cy - Math.sin(a2) * 11);
+        ctx.lineTo(cx + Math.cos(a2) * 11, cy + Math.sin(a2) * 11);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   // Standard / Grand expanding shockwave ring(s)

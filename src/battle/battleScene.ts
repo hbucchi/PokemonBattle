@@ -51,7 +51,17 @@ const ARENA = {
 
 const JUMP_VELOCITY = 325;
 const GRAVITY = 940;
-const CHARGE_MP_PER_SEC = 38;
+const PASSIVE_MP_PER_SEC = 1.0;
+
+/**
+ * Level-scaled energy charge rate:
+ *   Lv 1  ->  2 MP/sec
+ *   Lv 70 -> 25 MP/sec
+ */
+function getChargeMpPerSec(level: number): number {
+  const clamped = Math.max(1, level);
+  return 2 + ((clamped - 1) / 69) * 23;
+}
 
 export class BattleScene {
   private party: PartyMember[] = [];
@@ -398,17 +408,18 @@ export class BattleScene {
       if (this.input.wasPressed(slotActions[i])) {
         this.selectedMoveIndex = i;
         const moveDef = MOVES[f.member.species.moves[i]];
-        if (moveDef) this.tryUseMove(f, moveDef, this.enemy);
+        if (moveDef) this.tryUseMove(f, moveDef, this.enemy, i);
       }
     }
 
-    // Hold CHARGE button to rapidly charge MP (DBZ style!)
+    // Hold CHARGE button to speed up MP recovery (2/s at Lv1 -> 25/s at Lv70)
     const wantsCharge = this.input.isHeld('charge') && !f.castingMove && f.z <= 0.5 && f.dashTimer <= 0;
     f.isCharging = wantsCharge;
     if (f.isCharging) {
       f.vx *= 0.75;
       f.vy *= 0.75;
-      f.member.mp = Math.min(f.member.species.maxMp, f.member.mp + CHARGE_MP_PER_SEC * dt);
+      const chargeRate = getChargeMpPerSec(f.member.level);
+      f.member.mp = Math.min(f.member.species.maxMp, f.member.mp + chargeRate * dt);
       if (Math.random() < 0.55) {
         this.particles.push({
           x: f.x + (Math.random() - 0.5) * 32,
@@ -430,7 +441,6 @@ export class BattleScene {
       f.isCharging = false;
       this.audio.play('dash_tackle', 0.16);
       this.spawnBurst(f.x, f.y + 10, '#e2e8f0', 7);
-      // Slight directional burst when jumping with stick held
       if (move.x !== 0 || move.y !== 0) {
         f.vx = move.x * f.member.species.moveSpeed * 1.25;
         f.vy = move.y * f.member.species.moveSpeed * 1.25;
@@ -456,8 +466,13 @@ export class BattleScene {
       f.isCharging = false;
       const moveId = f.member.species.moves[this.selectedMoveIndex];
       const moveDef = MOVES[moveId] ?? MOVES.scratch;
-      this.tryUseMove(f, moveDef, this.enemy);
+      this.tryUseMove(f, moveDef, this.enemy, this.selectedMoveIndex);
     }
+  }
+
+  private getEffectiveMpCost(move: MoveDef, slotIndex: number): number {
+    // Slot 0 is every Pokémon's basic physical attack (0 MP); slots 1–3 always cost MP.
+    return slotIndex === 0 ? 0 : Math.max(6, move.mpCost);
   }
 
   private useSelectedItem(): void {
@@ -495,19 +510,20 @@ export class BattleScene {
     return { x: attacker.facingX, y: attacker.facingY };
   }
 
-  private tryUseMove(fighter: Fighter, move: MoveDef, target: Fighter): boolean {
+  private tryUseMove(fighter: Fighter, move: MoveDef, target: Fighter, slotIndex = 1): boolean {
     if (fighter.castingMove || fighter.dashTimer > 0) return false;
     const cd = fighter.member.cooldowns[move.id] ?? 0;
     if (cd > 0) return false;
 
-    if (fighter.member.mp < move.mpCost) {
+    const cost = this.getEffectiveMpCost(move, slotIndex);
+    if (fighter.member.mp < cost) {
       if (!fighter.isEnemy) {
         this.spawnText(fighter.x, fighter.y - 28, 'HOLD CHG FOR MP!', '#93c5fd', 0.85);
       }
       return false;
     }
 
-    fighter.member.mp -= move.mpCost;
+    fighter.member.mp -= cost;
     fighter.member.cooldowns[move.id] = move.cooldown;
     const dir = this.getAimDirection(fighter, target);
     fighter.facingX = dir.x;
@@ -581,20 +597,21 @@ export class BattleScene {
       if (Math.random() < 0.45) e.aiStrafeDir *= -1;
 
       const candidates = e.member.species.moves
-        .map((id) => MOVES[id])
-        .filter((m): m is MoveDef => {
+        .map((id, idx) => ({ move: MOVES[id], idx }))
+        .filter((entry): entry is { move: MoveDef; idx: number } => {
+          const m = entry.move;
           if (!m) return false;
           if ((e.member.cooldowns[m.id] ?? 0) > 0) return false;
-          if (e.member.mp < m.mpCost) return false;
+          if (e.member.mp < this.getEffectiveMpCost(m, entry.idx)) return false;
           if (m.archetype === 'aoe') return dist < m.radius * 1.15;
           if (m.archetype === 'melee') return dist < m.range + 30;
-          if (m.archetype === 'beam') return dist < m.range + 20;
+          if (m.archetype === 'beam' || m.archetype === 'cone') return dist < m.range + 20;
           return true;
         });
 
       if (candidates.length > 0 && Math.random() < 0.72) {
         const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-        this.tryUseMove(e, chosen, p);
+        this.tryUseMove(e, chosen.move, p, chosen.idx);
         return;
       }
     }
@@ -622,8 +639,8 @@ export class BattleScene {
     if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt);
     if (f.basicCooldown > 0) f.basicCooldown = Math.max(0, f.basicCooldown - dt);
 
-    // Passive MP regeneration
-    f.member.mp = Math.min(f.member.species.maxMp, f.member.mp + f.member.species.mpRegen * dt);
+    // Slow passive MP recovery (~1 MP/sec); hold CHG to speed up!
+    f.member.mp = Math.min(f.member.species.maxMp, f.member.mp + PASSIVE_MP_PER_SEC * dt);
 
     for (const moveId of Object.keys(f.member.cooldowns)) {
       if (f.member.cooldowns[moveId] > 0) {
@@ -1198,7 +1215,8 @@ export class BattleScene {
       if (!move) continue;
       const sx = startX + i * (slotW + 10);
       const cd = this.player.member.cooldowns[move.id] ?? 0;
-      const hasMp = this.player.member.mp >= move.mpCost;
+      const effCost = this.getEffectiveMpCost(move, i);
+      const hasMp = this.player.member.mp >= effCost;
       const isSelected = i === this.selectedMoveIndex;
 
       ctx.fillStyle = isSelected ? '#273552' : hasMp && cd <= 0 ? '#1e293b' : '#0f172a';
@@ -1216,15 +1234,19 @@ export class BattleScene {
       ctx.textAlign = 'left';
       ctx.fillStyle = isSelected ? '#fde047' : '#94a3b8';
       ctx.font = 'bold 9.5px ui-monospace, monospace';
-      ctx.fillText(isSelected ? `[${i + 1}] ARMED` : `[${i + 1}] ${move.archetype.toUpperCase()}`, sx + 7, slotY + 13);
+      ctx.fillText(
+        isSelected ? `[${i + 1}] ARMED` : `[${i + 1}] ${move.sizeTier.toUpperCase()}`,
+        sx + 7,
+        slotY + 13,
+      );
 
       ctx.fillStyle = hasMp ? '#f8fafc' : '#64748b';
       ctx.font = 'bold 12px sans-serif';
       ctx.fillText(move.name, sx + 7, slotY + 29);
 
-      ctx.fillStyle = hasMp ? '#38bdf8' : '#ef4444';
+      ctx.fillStyle = effCost === 0 ? '#4ade80' : hasMp ? '#38bdf8' : '#ef4444';
       ctx.font = 'bold 10.5px ui-monospace, monospace';
-      ctx.fillText(`${move.mpCost} MP`, sx + 7, slotY + 43);
+      ctx.fillText(effCost === 0 ? 'BASIC • 0 MP' : `${effCost} MP`, sx + 7, slotY + 43);
 
       if (cd > 0) {
         ctx.textAlign = 'right';
