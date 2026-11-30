@@ -51,7 +51,8 @@ export function computeBattleStats(dexNumber: number, level: number): ComputedSt
   const spDefense = Math.floor((2 * b.spDefense * lv) / 100) + 5;
   const speed = Math.floor((2 * b.speed * lv) / 100) + 5;
 
-  const maxMp = Math.round(60 + b.spAttack * 0.5 + lv);
+  // Max Energy grows with Level + Base Sp.Attack just like HP grows with Level
+  const maxMp = Math.floor((2 * b.spAttack * lv) / 100) + lv * 2 + 65;
 
   // Linear map from 60% (slowest) to 220% (fastest) of current baseline speed
   const t = Math.max(0, Math.min(1, (b.speed - MIN_BASE_SPEED) / (MAX_BASE_SPEED - MIN_BASE_SPEED)));

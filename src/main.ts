@@ -355,7 +355,7 @@ function renderMenu(): void {
       <div class="bag-row">
         <div class="bag-info">
           <span class="bag-name">Ether ×${inv.ethers}</span>
-          <span class="bag-desc">Restores +60 MP to your active Pokémon.</span>
+          <span class="bag-desc">Restores +60 Energy to your active Pokémon.</span>
         </div>
         <button type="button" class="bag-use-btn" data-item="ether">USE</button>
       </div>

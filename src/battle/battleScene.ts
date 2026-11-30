@@ -190,14 +190,14 @@ export class BattleScene {
     if (kind === 'ether') {
       if (this.ethers <= 0) return 'No Ethers left!';
       const maxMp = this.player.member.stats.maxMp;
-      if (this.player.member.mp >= maxMp) return `${this.player.member.species.name}'s MP is already full!`;
+      if (this.player.member.mp >= maxMp) return `${this.player.member.species.name}'s Energy is already full!`;
       this.ethers -= 1;
       const gained = Math.min(60, maxMp - this.player.member.mp);
       this.player.member.mp += gained;
       this.audio.play('switch_pokemon', 0.24);
       this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 14);
-      this.spawnText(this.player.x, this.player.y - 30, `+${Math.round(gained)} MP`, '#38bdf8', 1.1);
-      return `Restored +${Math.round(gained)} MP!`;
+      this.spawnText(this.player.x, this.player.y - 30, `+${Math.round(gained)} EN`, '#38bdf8', 1.1);
+      return `Restored +${Math.round(gained)} Energy!`;
     }
     this.selectedItem = 'pokeball';
     this.closeMenu();
@@ -517,7 +517,7 @@ export class BattleScene {
     const cost = this.getEffectiveMpCost(move, slotIndex);
     if (fighter.member.mp < cost) {
       if (!fighter.isEnemy) {
-        this.spawnText(fighter.x, fighter.y - 28, 'HOLD CHG FOR MP!', '#93c5fd', 0.85);
+        this.spawnText(fighter.x, fighter.y - 28, 'HOLD CHG FOR EN!', '#93c5fd', 0.85);
       }
       return false;
     }
@@ -1256,7 +1256,7 @@ export class BattleScene {
 
       ctx.fillStyle = effCost === 0 ? '#4ade80' : hasMp ? '#38bdf8' : '#ef4444';
       ctx.font = 'bold 10.5px ui-monospace, monospace';
-      ctx.fillText(effCost === 0 ? 'BASIC • 0 MP' : `${effCost} MP`, sx + 7, slotY + 43);
+      ctx.fillText(effCost === 0 ? 'BASIC • 0 EN' : `${effCost} EN`, sx + 7, slotY + 43);
 
       if (cd > 0) {
         ctx.textAlign = 'right';
@@ -1392,7 +1392,7 @@ export class BattleScene {
     ctx.fillStyle = '#e0f2fe';
     ctx.font = 'bold 9px ui-monospace, monospace';
     ctx.fillText(
-      `MP ${Math.floor(member.mp)}/${member.stats.maxMp}`,
+      `EN ${Math.floor(member.mp)}/${member.stats.maxMp}`,
       isEnemy ? x + w - 4 : x + 4,
       mpY + 8,
     );

@@ -57,7 +57,7 @@ const EXTRA_MOVES: Record<string, MoveDef> = {
     sizeTier: 'medium',
     vfxStyle: 'water',
     power: 65,
-    mpCost: 18,
+    mpCost: 26,
     cooldown: 1.8,
     castTime: 0.14,
     range: 0,

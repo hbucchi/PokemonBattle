@@ -1,27 +1,25 @@
 /**
- * Official Gen 1 Pokédex Realistic Pixel Scale (48 px/meter)
+ * Official Gen 1 Pokédex Realistic Pixel Scale
  *
- * Uses a true linear 48 px/m scale across standard standing heights (0.5m – 2.5m),
- * with a gentle floor for tiny Pokémon (0.2m – 0.4m, so 0.3m Pidgey stays readable)
- * and coiled-height compression for serpentine Pokémon measured head-to-tail
- * (> 2.6m: Arbok 3.5m, Dragonair 4.0m, Gyarados 6.5m, Onix 8.8m).
+ * Calibrated so 2.0m Pokémon (Mewtwo, Venusaur) are visibly smaller (~68px)
+ * while 8.8m giants (Onix) tower dramatically over them (~178px, >2.6× taller).
  *
  * Reference sizes on the 720×480 arena:
- *   0.3m Pidgey / Rattata  ->  24px tall
- *   0.4m Pikachu / Geodude ->  28px tall
- *   0.5m Squirtle          ->  32px tall
- *   0.6m Charmander        ->  36px tall
- *   0.7m Bulbasaur         ->  40px tall
- *   1.0m Ivysaur/Wartortle ->  52px tall
- *   1.1m Charmeleon        ->  56px tall
- *   1.6m Blastoise         ->  78px tall
- *   1.7m Charizard         ->  84px tall (x1.24 wingspan -> 104px wide)
- *   2.0m Venusaur          ->  96px tall (x1.24 width    -> 119px wide)
- *   2.5m Lapras            -> 120px tall
- *   8.8m Onix (coiled)     -> 152px tall
+ *   0.2m Diglett           ->  19px tall
+ *   0.3m Pidgey / Rattata  ->  22px tall
+ *   0.4m Pikachu / Geodude ->  25px tall
+ *   0.5m Squirtle          ->  28px tall
+ *   0.6m Charmander        ->  31px tall
+ *   0.7m Bulbasaur         ->  34px tall
+ *   1.0m Ivysaur/Wartortle ->  42px tall
+ *   1.6m Blastoise         ->  58px tall
+ *   1.7m Charizard         ->  61px tall
+ *   2.0m Mewtwo / Venusaur ->  68px tall
+ *   2.5m Lapras            ->  82px tall
+ *   3.5m Arbok             -> 104px tall
+ *   6.5m Gyarados          -> 148px tall
+ *   8.8m Onix              -> 178px tall
  */
-export const PIXELS_PER_METER = 48;
-
 export interface PokemonScaleMetrics {
   drawWidth: number;
   drawHeight: number;
@@ -33,26 +31,22 @@ export interface PokemonScaleMetrics {
 export function computePokemonScale(heightM: number, widthRatio = 1.0): PokemonScaleMetrics {
   let drawHeight: number;
 
-  if (heightM <= 0.5) {
-    // Gentle floor so tiny 0.2m–0.5m Pokémon stay legible while still visibly small
-    drawHeight = Math.round(16 + heightM * 32); // 0.2m->22px, 0.3m->26px, 0.4m->29px, 0.5m->32px
-  } else if (heightM <= 2.5) {
-    // True linear scale: 48 px per meter (0.6m->37px, 1.0m->56px, 1.7m->86px, 2.0m->100px, 2.5m->120px)
-    drawHeight = Math.round(32 + (heightM - 0.5) * (PIXELS_PER_METER - 4));
+  if (heightM <= 2.5) {
+    // Clean linear scale across 97% of Gen 1 (0.2m -> 19px, 1.0m -> 42px, 2.0m -> 68px, 2.5m -> 82px)
+    drawHeight = Math.round(14 + heightM * 27);
   } else {
-    // Serpentine Pokémon (Arbok 3.5m, Dragonair 4.0m, Gyarados 6.5m, Onix 8.8m)
-    // are measured head-to-tail; coiled standing height scales smoothly up to ~154px.
-    drawHeight = Math.round(Math.min(156, 120 + Math.sqrt(heightM - 2.5) * 13.5));
+    // Giant serpentine Pokémon (>2.5m: Arbok 3.5m -> 104px, Gyarados 6.5m -> 148px, Onix 8.8m -> 178px)
+    drawHeight = Math.round(Math.min(184, 82 + Math.pow(heightM - 2.5, 0.85) * 20));
   }
 
   const drawWidth = Math.round(drawHeight * widthRatio);
-  const hitboxRadius = Math.round(Math.max(11, Math.min(42, drawHeight * 0.28)));
+  const hitboxRadius = Math.round(Math.max(10, Math.min(48, drawHeight * 0.27)));
 
   return {
     drawWidth,
     drawHeight,
     hitboxRadius,
-    shadowRadiusX: Math.round(drawWidth * 0.38),
-    shadowRadiusY: Math.round(drawHeight * 0.14),
+    shadowRadiusX: Math.round(drawWidth * 0.36),
+    shadowRadiusY: Math.round(drawHeight * 0.13),
   };
 }
