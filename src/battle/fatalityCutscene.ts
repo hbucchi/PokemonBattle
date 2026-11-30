@@ -2,16 +2,37 @@ import { PokemonSpecies } from '../data/pokemon';
 import { TYPE_COLORS } from '../data/types';
 import { drawPokemonSprite } from '../sprites/spriteRenderer';
 
+export type FatalityVariant =
+  | 'fire_inferno'
+  | 'psychic_crush'
+  | 'dash_shred'
+  | 'razor_storm'
+  | 'hydro_obliterate';
+
+export const FATALITY_VARIANTS: readonly FatalityVariant[] = [
+  'fire_inferno',
+  'psychic_crush',
+  'dash_shred',
+  'razor_storm',
+  'hydro_obliterate',
+] as const;
+
+export function pickRandomFatalityVariant(): FatalityVariant {
+  return FATALITY_VARIANTS[Math.floor(Math.random() * FATALITY_VARIANTS.length)];
+}
+
 export interface FatalityCutsceneState {
   winner: PokemonSpecies;
   victim: PokemonSpecies;
+  variant: FatalityVariant;
+  screamId: 'scream_male' | 'scream_female';
   elapsed: number;
   duration: number;
 }
 
 export const FATALITY_CUTSCENE_DURATION = 4.8;
 
-const FIRE_FRAME_SIZE = 64;
+const VFX_FRAME = 64;
 const spriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
 
 function getFatalitySprite(id: string): HTMLImageElement | null {
@@ -32,6 +53,9 @@ function getFatalitySprite(id: string): HTMLImageElement | null {
 
 export function preloadFatalitySprites(): void {
   getFatalitySprite('vfx_fire');
+  getFatalitySprite('vfx_water');
+  getFatalitySprite('vfx_grass');
+  getFatalitySprite('vfx_psychic');
   getFatalitySprite('skeleton_pidgey');
   getFatalitySprite('skeleton_rattata');
   getFatalitySprite('skeleton_charmander');
@@ -78,12 +102,13 @@ function getSkeletonIdForPokemon(species: PokemonSpecies): string {
 }
 
 /**
- * Slower, cinematic Mortal Kombat-style arcade Fatality execution sequence (4.8s):
- *  - Phase 1 (0.00 - 1.25s): Crimson eclipse + deep reverb "FINISH HIM!" + fiery charge
- *  - Phase 2 (1.25 - 2.75s): Animated vfx_fire.png inferno blast + victim flashing into
- *                             species-matched Pokémon X-ray skeleton
- *  - Phase 3 (2.70 - 4.80s): Obliteration flash + fatality_blood_splatter.png & lingering
- *                             slow-dripping crimson blood + fatality_skull.png + "FATALITY"
+ * 5 randomly selected, 100% sprite-driven Mortal Kombat-style Fatalities (4.8s):
+ *  - fire_inferno:     vfx_fire.png blazing stream & pillar + X-ray skeleton flash
+ *  - psychic_crush:    vfx_psychic.png telekinetic lift, crushing rings & skeleton implosion
+ *  - dash_shred:       3 hyper-speed winner sprite blitzes + crimson slash star bursts
+ *  - razor_storm:      vfx_grass.png spinning razor-leaf cyclone slicing victim apart
+ *  - hydro_obliterate: vfx_water.png high-pressure hydro torrent + tidal crush + skeleton flash
+ * All conclude with fatality_blood_splatter.png, slow-dripping blood, fatality_skull.png & FATALITY!
  */
 export function renderFatalityCutscene(
   ctx: CanvasRenderingContext2D,
@@ -94,19 +119,22 @@ export function renderFatalityCutscene(
   const t = fc.elapsed;
   const primaryColor = TYPE_COLORS[fc.winner.types[0]] ?? '#ef4444';
   const fireSheet = getFatalitySprite('vfx_fire');
+  const waterSheet = getFatalitySprite('vfx_water');
+  const grassSheet = getFatalitySprite('vfx_grass');
+  const psychicSheet = getFatalitySprite('vfx_psychic');
   const skeletonImg = getFatalitySprite(getSkeletonIdForPokemon(fc.victim));
   const bloodImg = getFatalitySprite('fatality_blood_splatter');
   const skullImg = getFatalitySprite('fatality_skull');
 
   ctx.save();
 
-  // Camera shake during inferno & obliteration!
+  // Camera shake during attack & obliteration!
   if (t >= 1.25 && t <= 2.95) {
     const intensity = t > 2.45 ? 11 : 5.5;
     ctx.translate((Math.random() - 0.5) * intensity * 2, (Math.random() - 0.5) * intensity * 2);
   }
 
-  // 1. Dark Eclipse Background with Crimson Vignette
+  // 1. Dark Eclipse Background with Variant-Tinted Crimson Vignette
   const bg = ctx.createRadialGradient(
     width * 0.5,
     height * 0.52,
@@ -115,7 +143,7 @@ export function renderFatalityCutscene(
     height * 0.52,
     width * 0.72,
   );
-  bg.addColorStop(0, '#2a080d');
+  bg.addColorStop(0, fc.variant === 'psychic_crush' ? '#240933' : fc.variant === 'hydro_obliterate' ? '#071b33' : '#2a080d');
   bg.addColorStop(0.55, '#120306');
   bg.addColorStop(1, '#040102');
   ctx.fillStyle = bg;
@@ -127,25 +155,75 @@ export function renderFatalityCutscene(
   ctx.fillStyle = '#7f1d1d';
   ctx.fillRect(0, height * 0.68, width, 3);
 
-  const winX = width * 0.23;
-  const winY = height * 0.66;
+  let winX = width * 0.23;
+  let winY = height * 0.66;
   const vicX = width * 0.75;
-  const vicY = height * 0.66;
+  let vicY = height * 0.66;
 
-  // 2. Winner Pokémon (charging in Phase 1, unleashing fire in Phase 2, victory pose in Phase 3)
+  // Dash Shred animates the winner dashing across the victim 3 times!
+  let dashFacing = 1;
+  if (fc.variant === 'dash_shred' && t >= 1.25 && t <= 2.75) {
+    const dtPhase = (t - 1.25) / 1.5; // 0..1 across 3 blitzes
+    const blitzIdx = Math.floor(dtPhase * 3);
+    const localP = (dtPhase * 3) % 1;
+    if (blitzIdx % 2 === 0) {
+      winX = width * 0.16 + localP * (width * 0.72);
+      winY = height * 0.62 - Math.sin(localP * Math.PI) * 38;
+      dashFacing = 1;
+    } else {
+      winX = width * 0.88 - localP * (width * 0.72);
+      winY = height * 0.62 - Math.sin(localP * Math.PI) * 38;
+      dashFacing = -1;
+    }
+  }
+
+  // Psychic Crush levitates the victim into the air before slamming them down!
+  if (fc.variant === 'psychic_crush' && t >= 1.25 && t < 2.76) {
+    const liftP = Math.min(1, (t - 1.25) / 0.5);
+    const slamP = t > 2.42 ? Math.min(1, (t - 2.42) / 0.26) : 0;
+    vicY = height * 0.66 - liftP * 92 * (1 - slamP) + Math.sin(t * 14) * 6 * (1 - slamP);
+  }
+
+  // 2. Winner Pokémon Sprite (with dash afterimages for dash_shred!)
+  const winZoom = Math.min(2.1, Math.max(1.15, 95 / Math.max(32, fc.winner.radius * 3.0)));
+  if (fc.variant === 'dash_shred' && t >= 1.25 && t <= 2.75) {
+    for (let g = 1; g <= 3; g++) {
+      ctx.save();
+      ctx.globalAlpha = 0.26 - g * 0.06;
+      ctx.translate(winX - dashFacing * g * 28, winY);
+      ctx.scale(winZoom, winZoom);
+      drawPokemonSprite(ctx, {
+        species: fc.winner,
+        x: 0,
+        y: 0,
+        z: 0,
+        facingX: dashFacing,
+        facingY: 0,
+        animTime: t * 2,
+        isMoving: true,
+        isCharging: false,
+        isCasting: true,
+        castColor: '#ef4444',
+        hitFlashTimer: 0,
+        invulnTimer: 0,
+        isEnemy: false,
+      });
+      ctx.restore();
+    }
+  }
+
   ctx.save();
   ctx.translate(winX, winY);
-  const winZoom = Math.min(2.1, Math.max(1.15, 95 / Math.max(32, fc.winner.radius * 3.0)));
   ctx.scale(winZoom, winZoom);
   drawPokemonSprite(ctx, {
     species: fc.winner,
     x: 0,
     y: 0,
     z: 0,
-    facingX: t >= 3.05 ? 0 : 1,
+    facingX: t >= 3.05 ? 0 : dashFacing,
     facingY: t >= 3.05 ? 1 : 0,
     animTime: t * 1.3,
-    isMoving: false,
+    isMoving: fc.variant === 'dash_shred' && t >= 1.25 && t <= 2.75,
     isCharging: t < 1.35,
     isCasting: t >= 1.15 && t <= 2.75,
     castColor: primaryColor,
@@ -155,15 +233,20 @@ export function renderFatalityCutscene(
   });
   ctx.restore();
 
-  // 3. Victim Pokémon -> Flashing X-Ray Skeleton while burned/electrocuted!
+  // 3. Victim Pokémon -> Flashing Pokémon-Structure X-Ray Skeleton!
   if (t < 2.76) {
-    const isBurning = t >= 1.42;
-    const dazeSway = !isBurning ? Math.sin(t * 10) * 5 : (Math.random() - 0.5) * 9;
+    const isHitPhase = t >= 1.42;
+    const dazeSway = !isHitPhase ? Math.sin(t * 10) * 5 : (Math.random() - 0.5) * 10;
     const dissolveAlpha = t > 2.48 ? Math.max(0, 1 - (t - 2.48) / 0.28) : 1;
 
-    // Alternate rapidly between victim sprite and charred/electrocuted skeleton (then lock skeleton at end!)
+    const usesSkeleton =
+      fc.variant === 'fire_inferno' ||
+      fc.variant === 'psychic_crush' ||
+      fc.variant === 'hydro_obliterate';
+
     const showSkeleton =
-      isBurning &&
+      isHitPhase &&
+      usesSkeleton &&
       skeletonImg !== null &&
       (t >= 2.28 || Math.floor((t - 1.42) / 0.11) % 2 === 0);
 
@@ -172,10 +255,9 @@ export function renderFatalityCutscene(
     ctx.translate(vicX + dazeSway, vicY);
 
     if (showSkeleton && skeletonImg) {
-      // Electric/fire X-ray glow behind skeleton
       const glowGrad = ctx.createRadialGradient(0, -48, 8, 0, -48, 72);
       glowGrad.addColorStop(0, 'rgba(186, 230, 253, 0.72)');
-      glowGrad.addColorStop(0.55, 'rgba(251, 146, 60, 0.35)');
+      glowGrad.addColorStop(0.55, fc.variant === 'psychic_crush' ? 'rgba(192, 132, 252, 0.4)' : 'rgba(251, 146, 60, 0.35)');
       glowGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
@@ -200,7 +282,7 @@ export function renderFatalityCutscene(
         isMoving: false,
         isCharging: false,
         isCasting: false,
-        hitFlashTimer: isBurning ? 0.14 : 0,
+        hitFlashTimer: isHitPhase ? 0.14 : 0,
         invulnTimer: 0,
         isEnemy: true,
       });
@@ -208,7 +290,7 @@ export function renderFatalityCutscene(
     ctx.restore();
   }
 
-  // 4. Phase 1 Header: "FINISH HIM!" (lingers while deep reverb voice speaks!)
+  // 4. Phase 1 Header: "FINISH HIM!"
   if (t < 1.38) {
     const pop = Math.min(1, t / 0.18);
     const fadeOut = t > 1.15 ? Math.max(0, 1 - (t - 1.15) / 0.23) : 1;
@@ -227,58 +309,27 @@ export function renderFatalityCutscene(
     ctx.restore();
   }
 
-  // 5. Phase 2 (1.25s - 2.80s): Animated vfx_fire.png Inferno Stream & Engulfing Flames!
+  // 5. Phase 2 (1.25s - 2.82s): Variant-Specific Sprite VFX Execution!
   if (t >= 1.25 && t <= 2.82) {
     const bp = Math.min(1, (t - 1.25) / 0.32);
     const bFade = t > 2.52 ? Math.max(0, 1 - (t - 2.52) / 0.3) : 1;
-    const startX = winX + 38;
-    const startY = winY - 36;
-    const endX = startX + (vicX - startX + 36) * bp;
-    const endY = vicY - 40;
-
     ctx.save();
     ctx.globalAlpha = bFade;
     ctx.imageSmoothingEnabled = false;
 
-    // Subtle fiery energy core behind the fire sprites
-    ctx.strokeStyle = 'rgba(249, 115, 22, 0.55)';
-    ctx.lineWidth = 52 * bFade;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(startX, startY);
-    ctx.lineTo(endX, endY);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.78)';
-    ctx.lineWidth = 18 * bFade;
-    ctx.beginPath();
-    ctx.moveTo(startX, startY);
-    ctx.lineTo(endX, endY);
-    ctx.stroke();
-
-    // Stream of animated vfx_fire.png sprites shooting from winner to victim!
-    if (fireSheet) {
+    if (fc.variant === 'fire_inferno' && fireSheet) {
+      const startX = winX + 38;
+      const startY = winY - 36;
+      const endY = vicY - 40;
       const count = 9;
       for (let i = 0; i < count; i++) {
         const frac = (i / (count - 1)) * bp;
         const fx = startX + (vicX - startX) * frac;
         const fy = startY + (endY - startY) * frac + Math.sin(t * 18 + i * 1.4) * 10;
         const frame = Math.floor(t * 14 + i) % 3;
-        const size = 62 + frac * 52;
-        ctx.drawImage(
-          fireSheet,
-          frame * FIRE_FRAME_SIZE,
-          0,
-          FIRE_FRAME_SIZE,
-          FIRE_FRAME_SIZE,
-          fx - size / 2,
-          fy - size / 2,
-          size,
-          size,
-        );
+        const size = 64 + frac * 54;
+        ctx.drawImage(fireSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, fx - size / 2, fy - size / 2, size, size);
       }
-
-      // Massive engulfing fire pillar around the victim once stream arrives!
       if (bp >= 0.72) {
         const pillarPositions = [
           { dx: -36, dy: -22, sz: 108, phase: 0 },
@@ -290,39 +341,93 @@ export function renderFatalityCutscene(
         for (const p of pillarPositions) {
           const frame = Math.floor(t * 15 + p.phase) % 3;
           const wobbleX = Math.sin(t * 16 + p.phase * 2) * 5;
+          ctx.drawImage(fireSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, vicX + p.dx + wobbleX - p.sz / 2, vicY + p.dy - p.sz / 2, p.sz, p.sz);
+        }
+      }
+    } else if (fc.variant === 'psychic_crush' && psychicSheet) {
+      // Swirling neon psychic rings & warp stars crushing the levitated victim!
+      for (let i = 0; i < 6; i++) {
+        const ang = t * 5.2 + (Math.PI * 2 * i) / 6;
+        const shrink = Math.max(18, 92 - (t - 1.25) * 44);
+        const px = vicX + Math.cos(ang) * shrink;
+        const py = vicY - 40 + Math.sin(ang) * (shrink * 0.62);
+        const frame = i % 2 === 0 ? 1 : 3;
+        const sz = 68;
+        ctx.drawImage(psychicSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, px - sz / 2, py - sz / 2, sz, sz);
+      }
+      // Central psychic implosion ring
+      const ringSz = 115 + Math.sin(t * 18) * 18;
+      ctx.drawImage(psychicSheet, 2 * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, vicX - ringSz / 2, vicY - 40 - ringSz / 2, ringSz, ringSz);
+    } else if (fc.variant === 'dash_shred') {
+      // High-speed crimson slash impacts using vfx_psychic warp stars & early blood bursts!
+      const blitzIdx = Math.floor(((t - 1.25) / 1.5) * 3);
+      if (psychicSheet) {
+        for (let s = 0; s <= Math.min(2, blitzIdx); s++) {
+          const sx = vicX + (s - 1) * 24;
+          const sy = vicY - 42 + (s % 2 === 0 ? -14 : 14);
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(s * 0.8 + t * 4);
+          ctx.drawImage(psychicSheet, 3 * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -52, -52, 104, 104);
+          ctx.restore();
+        }
+      }
+      if (bloodImg && t >= 1.55) {
+        const bSz = 96;
+        ctx.globalAlpha = 0.72 * bFade;
+        ctx.drawImage(bloodImg, vicX - bSz / 2, vicY - 78, bSz, bSz * 1.1);
+      }
+    } else if (fc.variant === 'razor_storm' && grassSheet) {
+      // Swirling vortex of razor-sharp vfx_grass.png leaves shredding the victim!
+      for (let i = 0; i < 12; i++) {
+        const ang = t * 9.5 + (Math.PI * 2 * i) / 12;
+        const rad = 28 + (i % 3) * 32;
+        const lx = vicX + Math.cos(ang) * rad;
+        const ly = vicY - 38 + Math.sin(ang) * (rad * 0.58) - (i % 4) * 14;
+        const frame = Math.floor(t * 16 + i) % 3;
+        const sz = 66;
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(ang + t * 6);
+        ctx.drawImage(grassSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -sz / 2, -sz / 2, sz, sz);
+        ctx.restore();
+      }
+      if (bloodImg && t >= 1.65) {
+        ctx.globalAlpha = 0.65 * bFade;
+        ctx.drawImage(bloodImg, vicX - 50, vicY - 82, 100, 118);
+      }
+    } else if (fc.variant === 'hydro_obliterate' && waterSheet) {
+      // High-pressure hydro torrent of vfx_water.png sprites blasting & drowning the victim!
+      const startX = winX + 38;
+      const startY = winY - 36;
+      const endY = vicY - 40;
+      for (let i = 0; i < 9; i++) {
+        const frac = (i / 8) * bp;
+        const wx = startX + (vicX - startX) * frac;
+        const wy = startY + (endY - startY) * frac + Math.cos(t * 16 + i) * 9;
+        const frame = Math.floor(t * 14 + i) % 3;
+        const sz = 66 + frac * 56;
+        ctx.drawImage(waterSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, wx - sz / 2, wy - sz / 2, sz, sz);
+      }
+      if (bp >= 0.7) {
+        for (let k = 0; k < 4; k++) {
+          const frame = Math.floor(t * 15 + k) % 3;
+          const sz = 112;
           ctx.drawImage(
-            fireSheet,
-            frame * FIRE_FRAME_SIZE,
+            waterSheet,
+            frame * VFX_FRAME,
             0,
-            FIRE_FRAME_SIZE,
-            FIRE_FRAME_SIZE,
-            vicX + p.dx + wobbleX - p.sz / 2,
-            vicY + p.dy - p.sz / 2,
-            p.sz,
-            p.sz,
+            VFX_FRAME,
+            VFX_FRAME,
+            vicX + (k - 1.5) * 24 - sz / 2,
+            vicY - 48 - (k % 2) * 34 - sz / 2,
+            sz,
+            sz,
           );
         }
       }
     }
 
-    ctx.restore();
-  }
-
-  // Obliteration ember & crimson burst (2.62s - 3.95s)
-  if (t >= 2.62 && t <= 4.1) {
-    const ep = (t - 2.62) / 1.48;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - ep);
-    for (let i = 0; i < 34; i++) {
-      const ang = (Math.PI * 2 * i) / 34 + (i % 3) * 0.18;
-      const dist = ep * (80 + (i % 5) * 48);
-      const px = vicX + Math.cos(ang) * dist;
-      const py = vicY - 34 + Math.sin(ang) * dist + ep * ep * 42;
-      ctx.fillStyle = i % 3 === 0 ? '#dc2626' : i % 3 === 1 ? '#f97316' : '#fde047';
-      ctx.beginPath();
-      ctx.arc(px, py, 6 * (1 - ep * 0.55), 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.restore();
   }
 
@@ -339,12 +444,11 @@ export function renderFatalityCutscene(
   if (t >= 2.72) {
     const bt = t - 2.72;
     const splatPop = Math.min(1, bt / 0.14);
-    const slowSlide = bt * 20; // Slow oozing drip down the screen!
+    const slowSlide = bt * 20;
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
 
-    // Top-screen crimson blood curtain slowly oozing downward
     const curtainBase = Math.min(26, bt * 24);
     ctx.fillStyle = 'rgba(153, 27, 27, 0.88)';
     ctx.fillRect(0, 0, width, curtainBase);
@@ -371,7 +475,6 @@ export function renderFatalityCutscene(
       ctx.fill();
     }
 
-    // AI-generated fatality_blood_splatter.png splashed across impact & screen edges!
     if (bloodImg) {
       const splatters = [
         { x: vicX, y: vicY - 56 + slowSlide * 0.7, scale: 1.15 * splatPop, alpha: 0.94 },
@@ -394,7 +497,6 @@ export function renderFatalityCutscene(
     const ft = t - 2.95;
     const fp = Math.min(1, ft / 0.28);
 
-    // Pulsing burning crimson skull wreath behind the emblem
     if (skullImg) {
       ctx.save();
       ctx.globalAlpha = fp * 0.86;
@@ -423,7 +525,6 @@ export function renderFatalityCutscene(
     ctx.fillStyle = textGrad;
     ctx.fillText('FATALITY', 0, 0);
 
-    // Long, slow crimson blood drips hanging from the FATALITY letters!
     ctx.fillStyle = '#b91c1c';
     const dripOffsets = [
       { dx: -116, maxL: 48, rate: 28 },

@@ -94,75 +94,15 @@
     "ffmpeg_filter": "asetrate=44100*0.64,aresample=44100,atempo=1.06,lowpass=f=3200,aecho=0.8:0.88:75|155|245:0.55|0.36|0.22,volume=1.35"
   },
   {
-    "id": "cry_charmander_hit",
-    "mode": "tts",
-    "voice_id": "jBpfuIE2acCO8z3wKNLl",
-    "text": "Char! Char!",
-    "voice_settings": {
-      "stability": 0.35,
-      "similarity_boost": 0.75,
-      "style": 0.65
-    },
-    "ffmpeg_filter": "asetrate=44100*1.12,aresample=44100,atempo=0.98,volume=1.2"
+    "id": "scream_male",
+    "prompt": "Dramatic retro arcade fighting game male agonizing scream of pain aaaahhh while being burned in a fatality, intense echo",
+    "duration_seconds": 1.6,
+    "ffmpeg_filter": "aecho=0.8:0.85:55|110:0.35|0.18,volume=1.25"
   },
   {
-    "id": "cry_charmander_faint",
-    "mode": "tts",
-    "voice_id": "jBpfuIE2acCO8z3wKNLl",
-    "text": "Chaaar... mander...",
-    "voice_settings": {
-      "stability": 0.35,
-      "similarity_boost": 0.75,
-      "style": 0.6
-    },
-    "ffmpeg_filter": "asetrate=44100*1.06,aresample=44100,atempo=0.92,volume=1.2"
-  },
-  {
-    "id": "cry_pidgey_hit",
-    "mode": "tts",
-    "voice_id": "jBpfuIE2acCO8z3wKNLl",
-    "text": "Pidgey! Pidge!",
-    "voice_settings": {
-      "stability": 0.32,
-      "similarity_boost": 0.75,
-      "style": 0.7
-    },
-    "ffmpeg_filter": "asetrate=44100*1.32,aresample=44100,atempo=0.96,volume=1.2"
-  },
-  {
-    "id": "cry_pidgey_faint",
-    "mode": "tts",
-    "voice_id": "jBpfuIE2acCO8z3wKNLl",
-    "text": "Piiidge... ey...",
-    "voice_settings": {
-      "stability": 0.32,
-      "similarity_boost": 0.75,
-      "style": 0.65
-    },
-    "ffmpeg_filter": "asetrate=44100*1.24,aresample=44100,atempo=0.90,volume=1.2"
-  },
-  {
-    "id": "cry_rattata_hit",
-    "mode": "tts",
-    "voice_id": "jBpfuIE2acCO8z3wKNLl",
-    "text": "Rat-ta-ta!",
-    "voice_settings": {
-      "stability": 0.3,
-      "similarity_boost": 0.75,
-      "style": 0.75
-    },
-    "ffmpeg_filter": "asetrate=44100*1.38,aresample=44100,atempo=1.02,volume=1.2"
-  },
-  {
-    "id": "cry_rattata_faint",
-    "mode": "tts",
-    "voice_id": "jBpfuIE2acCO8z3wKNLl",
-    "text": "Ratta... taaa...",
-    "voice_settings": {
-      "stability": 0.3,
-      "similarity_boost": 0.75,
-      "style": 0.65
-    },
-    "ffmpeg_filter": "asetrate=44100*1.28,aresample=44100,atempo=0.90,volume=1.2"
+    "id": "scream_female",
+    "prompt": "Dramatic retro arcade fighting game female agonizing scream of pain aaaahhh while being burned in a fatality, intense echo",
+    "duration_seconds": 1.6,
+    "ffmpeg_filter": "aecho=0.8:0.85:55|110:0.35|0.18,volume=1.25"
   }
 ]

@@ -34,9 +34,15 @@ import {
 import {
   FATALITY_CUTSCENE_DURATION,
   FatalityCutsceneState,
+  pickRandomFatalityVariant,
   preloadFatalitySprites,
   renderFatalityCutscene,
 } from './fatalityCutscene';
+import {
+  EVOLUTION_CUTSCENE_DURATION,
+  EvolutionCutsceneState,
+  renderEvolutionCutscene,
+} from './evolutionCutscene';
 
 export type ItemKind = 'potion' | 'pokeball';
 
@@ -115,9 +121,10 @@ export class BattleScene {
   private storyPartyInitialized = false;
   private switchCutscene: PokeballCutsceneState | null = null;
   private fatalityCutscene: FatalityCutsceneState | null = null;
-  private readonly voicedSpecies = new Set(['charmander', 'pidgey', 'rattata']);
-  private playerVoiceCooldown = 0;
-  private enemyVoiceCooldown = 0;
+  private evolutionCutscene: EvolutionCutsceneState | null = null;
+  private pendingStoryVictoryChoice: { enemyName: string; pokeballs: number } | null = null;
+  private enemyTotalBattleXp = 0;
+  private enemyXpGrantedSoFar = 0;
   private onMenuToggle?: (open: boolean) => void;
   private onDraftRequest?: () => void;
   private onStoryVictoryChoice?: (enemyName: string, pokeballs: number) => void;
@@ -144,12 +151,8 @@ export class BattleScene {
       'switch_pokemon',
       'voice_finish_him',
       'voice_fatality',
-      'cry_charmander_hit',
-      'cry_charmander_faint',
-      'cry_pidgey_hit',
-      'cry_pidgey_faint',
-      'cry_rattata_hit',
-      'cry_rattata_faint',
+      'scream_male',
+      'scream_female',
     ]);
     preloadPokemonSprites(Object.keys(POKEMON_SPECIES));
     preloadVfxSprites();
@@ -266,6 +269,10 @@ export class BattleScene {
     this.menuOpen = false;
     this.awaitingDraft = false;
     this.fatalityCutscene = null;
+    this.evolutionCutscene = null;
+    this.pendingStoryVictoryChoice = null;
+    this.enemyTotalBattleXp = calcBattleXpReward(wildSpecies.dexNumber, level, false);
+    this.enemyXpGrantedSoFar = 0;
     this.onMenuToggle?.(false);
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
@@ -332,12 +339,27 @@ export class BattleScene {
         ) * 0.25,
       ),
     );
-    this.applyXpAndEvolution(this.player.member, bonusXp);
+    const res = this.applyXpAndEvolution(this.player.member, bonusXp);
+    if (res.evolvedFromSpecies && res.evolvedToSpecies) {
+      this.triggerEvolutionCutscene(res.evolvedFromSpecies, res.evolvedToSpecies);
+    }
     this.fatalityCutscene = {
       winner: this.player.member.species,
       victim: this.enemy.member.species,
+      variant: pickRandomFatalityVariant(),
+      screamId: Math.random() < 0.5 ? 'scream_male' : 'scream_female',
       elapsed: 0,
       duration: FATALITY_CUTSCENE_DURATION,
+    };
+  }
+
+  private triggerEvolutionCutscene(fromSpecies: PokemonSpecies, toSpecies: PokemonSpecies): void {
+    this.audio.play('switch_pokemon', 0.28);
+    this.evolutionCutscene = {
+      fromSpecies,
+      toSpecies,
+      elapsed: 0,
+      duration: EVOLUTION_CUTSCENE_DURATION,
     };
   }
 
@@ -490,6 +512,8 @@ export class BattleScene {
 
     const enc = pickRandomArenaEnemy(activeMember.level);
     this.currentEncounter = enc;
+    this.enemyTotalBattleXp = calcBattleXpReward(enc.species.dexNumber, enc.level, enc.isRare);
+    this.enemyXpGrantedSoFar = 0;
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
     this.enemy = this.makeFighter(createPartyMember(enc.species, enc.level), true, 540, 235, -1, 0);
@@ -555,35 +579,77 @@ export class BattleScene {
 
   public update(dt: number): void {
     if (this.awaitingDraft) return;
-    if (this.playerVoiceCooldown > 0) this.playerVoiceCooldown = Math.max(0, this.playerVoiceCooldown - dt);
-    if (this.enemyVoiceCooldown > 0) this.enemyVoiceCooldown = Math.max(0, this.enemyVoiceCooldown - dt);
 
     // Play slower, cinematic Mortal Kombat-style Fatality execution sequence (4.8s)!
     if (this.fatalityCutscene) {
-      const prev = this.fatalityCutscene.elapsed;
-      this.fatalityCutscene.elapsed += dt;
-      if (prev < 1.25 && this.fatalityCutscene.elapsed >= 1.25) {
-        this.audio.play('fire_cast', 0.3);
-        this.audio.play('fire_beam', 0.36);
+      const fc = this.fatalityCutscene;
+      const prev = fc.elapsed;
+      fc.elapsed += dt;
+      if (prev < 1.25 && fc.elapsed >= 1.25) {
+        if (fc.variant === 'fire_inferno') {
+          this.audio.play('fire_cast', 0.3);
+          this.audio.play('fire_beam', 0.36);
+        } else if (fc.variant === 'psychic_crush') {
+          this.audio.play('electric_beam', 0.32);
+        } else if (fc.variant === 'dash_shred') {
+          this.audio.play('dash_tackle', 0.34);
+          this.audio.play('melee_slash', 0.34);
+        } else if (fc.variant === 'razor_storm') {
+          this.audio.play('grass_cast', 0.36);
+        } else {
+          this.audio.play('water_cast', 0.36);
+        }
       }
-      if (prev < 1.95 && this.fatalityCutscene.elapsed >= 1.95) {
-        this.audio.play('electric_beam', 0.24);
+      // Play agonizing male or female scream while victim is being burned/crushed/shredded!
+      if (prev < 1.4 && fc.elapsed >= 1.4) {
+        this.audio.play(fc.screamId, 0.44);
       }
-      if (prev < 2.68 && this.fatalityCutscene.elapsed >= 2.68) {
+      if (prev < 1.95 && fc.elapsed >= 1.95) {
+        this.audio.play(fc.variant === 'dash_shred' ? 'melee_slash' : 'electric_beam', 0.24);
+      }
+      if (prev < 2.68 && fc.elapsed >= 2.68) {
         this.audio.play('hit_super', 0.36);
         this.audio.play('aoe_burst', 0.34);
       }
-      if (prev < 2.95 && this.fatalityCutscene.elapsed >= 2.95) {
+      if (prev < 2.95 && fc.elapsed >= 2.95) {
         this.audio.play('voice_fatality', 0.46);
       }
       const skip =
-        this.fatalityCutscene.elapsed > 4.0 &&
+        fc.elapsed > 4.0 &&
         (this.input.wasPressed('confirm') ||
           this.input.wasPressed('basicAttack') ||
           this.input.wasPressed('attack'));
-      if (this.fatalityCutscene.elapsed >= this.fatalityCutscene.duration || skip) {
+      if (fc.elapsed >= fc.duration || skip) {
         this.fatalityCutscene = null;
-        this.leaveWildBattle();
+        if (!this.evolutionCutscene) {
+          this.leaveWildBattle();
+        }
+      }
+      return;
+    }
+
+    // Play classic shining Pokémon Evolution cutscene (even right in the middle of battle!)
+    if (this.evolutionCutscene) {
+      const ev = this.evolutionCutscene;
+      const prev = ev.elapsed;
+      ev.elapsed += dt;
+      if (prev < 2.95 && ev.elapsed >= 2.95) {
+        this.audio.play('catch_success', 0.36);
+      }
+      const skip =
+        ev.elapsed > 3.5 &&
+        (this.input.wasPressed('confirm') ||
+          this.input.wasPressed('basicAttack') ||
+          this.input.wasPressed('attack'));
+      if (ev.elapsed >= ev.duration || skip) {
+        this.evolutionCutscene = null;
+        if (this.pendingStoryVictoryChoice) {
+          const pending = this.pendingStoryVictoryChoice;
+          this.pendingStoryVictoryChoice = null;
+          this.onStoryVictoryChoice?.(pending.enemyName, pending.pokeballs);
+        } else if (this.state === 'victory' && this.battleMode === 'story_wild') {
+          this.leaveWildBattle();
+        }
       }
       return;
     }
@@ -1342,7 +1408,9 @@ export class BattleScene {
       extraMultiplier,
     });
 
+    const prevHp = target.member.hp;
     target.member.hp = Math.max(0, target.member.hp - damage);
+    const actualDamage = Math.max(0, prevHp - target.member.hp);
     target.hitFlashTimer = 0.14;
     target.invulnTimer = 0.18;
     target.isCharging = false;
@@ -1358,24 +1426,6 @@ export class BattleScene {
       a.move.sizeTier === 'huge' ? 28 : a.move.sizeTier === 'large' ? 18 : a.move.sizeTier === 'medium' ? 12 : 8;
     this.spawnBurst(target.x, target.y, a.move.color, typeMult >= 2 || isCrit ? burstCount + 6 : burstCount);
     this.audio.play(typeMult >= 2 || isCrit || a.move.sizeTier === 'huge' ? 'hit_super' : 'hit_normal', 0.26);
-
-    // Play anime-style Pokémon voice clip when hit or fainting (Charmander, Pidgey, Rattata)
-    const targetSpeciesId = target.member.species.id;
-    if (this.voicedSpecies.has(targetSpeciesId)) {
-      if (target.member.hp <= 0) {
-        this.audio.play(`cry_${targetSpeciesId}_faint`, 0.42);
-      } else if (damage > 0) {
-        const cd = target.isEnemy ? this.enemyVoiceCooldown : this.playerVoiceCooldown;
-        if (cd <= 0) {
-          this.audio.play(`cry_${targetSpeciesId}_hit`, 0.36);
-          if (target.isEnemy) {
-            this.enemyVoiceCooldown = 0.65;
-          } else {
-            this.playerVoiceCooldown = 0.65;
-          }
-        }
-      }
-    }
 
     if (typeMult === 0) {
       this.spawnText(target.x, target.y - 24, 'NO EFFECT', '#94a3b8', 0.95);
@@ -1404,6 +1454,28 @@ export class BattleScene {
         this.spawnText(target.x, target.y - 42, 'SUPER EFFECTIVE!', '#fbbf24', 0.85);
       } else if (typeMult < 1) {
         this.spawnText(target.x, target.y - 42, 'NOT VERY EFFECTIVE', '#cbd5e1', 0.78);
+      }
+    }
+
+    // Pro-rata XP granted immediately during battle based on % of enemy HP dealt!
+    if (target.isEnemy && actualDamage > 0 && this.enemyTotalBattleXp > 0) {
+      const enemyMaxHp = Math.max(1, target.member.stats.maxHp);
+      const fracDealt = Math.min(1, (enemyMaxHp - target.member.hp) / enemyMaxHp);
+      const targetCumXp = Math.round(this.enemyTotalBattleXp * fracDealt);
+      const hitXp = Math.max(0, targetCumXp - this.enemyXpGrantedSoFar);
+      if (hitXp > 0) {
+        this.enemyXpGrantedSoFar += hitXp;
+        this.spawnText(this.player.x, this.player.y - 36, `+${hitXp} XP`, '#fde047', 0.95);
+        const res = this.applyXpAndEvolution(this.player.member, hitXp);
+        if (res.evolvedFromSpecies && res.evolvedToSpecies) {
+          this.spawnBurst(this.player.x, this.player.y, '#fde047', 30);
+          this.spawnText(this.player.x, this.player.y - 56, 'EVOLVED!', '#fde047', 1.3);
+          this.triggerEvolutionCutscene(res.evolvedFromSpecies, res.evolvedToSpecies);
+        } else if (res.leveledUp) {
+          this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 18);
+          this.spawnText(this.player.x, this.player.y - 54, `LV UP! ${this.player.member.level}`, '#38bdf8', 1.2);
+          this.audio.play('catch_success', 0.22);
+        }
       }
     }
 
@@ -1441,24 +1513,29 @@ export class BattleScene {
     this.audio.play('catch_success', 0.26);
 
     const enemyMem = this.enemy.member;
-    const xpGain = calcBattleXpReward(
-      enemyMem.species.dexNumber,
-      enemyMem.level,
-      this.currentEncounter.isRare,
-    );
+    const totalXp =
+      this.enemyTotalBattleXp > 0
+        ? this.enemyTotalBattleXp
+        : calcBattleXpReward(enemyMem.species.dexNumber, enemyMem.level, this.currentEncounter.isRare);
+    const remainingXp = Math.max(0, totalXp - this.enemyXpGrantedSoFar);
+    this.enemyXpGrantedSoFar = totalXp;
 
     const notes: string[] = [];
-    this.spawnText(this.player.x, this.player.y - 36, `+${xpGain} XP`, '#fde047', 1.15);
+    if (remainingXp > 0) {
+      this.spawnText(this.player.x, this.player.y - 36, `+${remainingXp} XP`, '#fde047', 1.15);
+    }
 
     this.party.forEach((m, idx) => {
       if (m.hp <= 0) return;
-      const gained = idx === this.activePartyIndex ? xpGain : Math.max(4, Math.round(xpGain * 0.4));
+      const gained = idx === this.activePartyIndex ? remainingXp : Math.max(4, Math.round(totalXp * 0.4));
+      if (gained <= 0) return;
       const res = this.applyXpAndEvolution(m, gained);
-      if (res.evolvedTo) {
+      if (res.evolvedFromSpecies && res.evolvedToSpecies) {
         notes.push(`${res.evolvedFrom} evolved into ${res.evolvedTo}!`);
         if (idx === this.activePartyIndex) {
           this.spawnBurst(this.player.x, this.player.y, '#fde047', 30);
-          this.spawnText(this.player.x, this.player.y - 56, `EVOLVED!`, '#fde047', 1.3);
+          this.spawnText(this.player.x, this.player.y - 56, 'EVOLVED!', '#fde047', 1.3);
+          this.triggerEvolutionCutscene(res.evolvedFromSpecies, res.evolvedToSpecies);
         }
       } else if (res.leveledUp && idx === this.activePartyIndex) {
         notes.push(`${m.species.name} grew to Lv.${m.level}!`);
@@ -1470,10 +1547,19 @@ export class BattleScene {
     if (this.battleMode === 'story_wild') {
       if (caught) {
         this.showBanner(`Gotcha! ${enemyMem.species.name} was caught! Returning to Pallet Town...`, 2.0);
-        setTimeout(() => this.onStoryBattleExit?.(), 1100);
+        if (!this.evolutionCutscene) {
+          setTimeout(() => this.onStoryBattleExit?.(), 1100);
+        }
       } else {
         this.showBanner(`${enemyMem.species.name} fainted! Choose your next action.`, 99);
-        this.onStoryVictoryChoice?.(enemyMem.species.name, this.pokeballCount);
+        if (this.evolutionCutscene) {
+          this.pendingStoryVictoryChoice = {
+            enemyName: enemyMem.species.name,
+            pokeballs: this.pokeballCount,
+          };
+        } else {
+          this.onStoryVictoryChoice?.(enemyMem.species.name, this.pokeballCount);
+        }
       }
       return;
     }
@@ -1481,18 +1567,26 @@ export class BattleScene {
     const prefix = caught
       ? `Gotcha! ${enemyMem.species.name} caught!`
       : `${enemyMem.species.name} fainted!`;
-    const extra = notes.length > 0 ? ` ${notes[0]}` : ` +${xpGain} XP!`;
+    const extra = notes.length > 0 ? ` ${notes[0]}` : ` +${totalXp} XP!`;
     this.showBanner(`${prefix}${extra} Tap ATK for next battle`, 99);
   }
 
   private applyXpAndEvolution(
     member: PartyMember,
     xpGain: number,
-  ): { leveledUp: boolean; evolvedFrom?: string; evolvedTo?: string } {
+  ): {
+    leveledUp: boolean;
+    evolvedFrom?: string;
+    evolvedTo?: string;
+    evolvedFromSpecies?: PokemonSpecies;
+    evolvedToSpecies?: PokemonSpecies;
+  } {
     member.xp += xpGain;
     let leveledUp = false;
     let evolvedFrom: string | undefined;
     let evolvedTo: string | undefined;
+    let evolvedFromSpecies: PokemonSpecies | undefined;
+    let evolvedToSpecies: PokemonSpecies | undefined;
 
     while (member.level < 100 && member.xp >= xpRequiredForLevel(member.level + 1)) {
       member.level += 1;
@@ -1506,7 +1600,10 @@ export class BattleScene {
 
       const nextSpecies = checkEvolution(member.species.id, member.level);
       if (nextSpecies) {
-        if (!evolvedFrom) evolvedFrom = member.species.name;
+        if (!evolvedFrom) {
+          evolvedFrom = member.species.name;
+          evolvedFromSpecies = member.species;
+        }
         const preEvoMaxHp = member.stats.maxHp;
         const preEvoMaxMp = member.stats.maxMp;
         member.species = nextSpecies;
@@ -1514,10 +1611,11 @@ export class BattleScene {
         member.hp = Math.min(member.stats.maxHp, member.hp + Math.max(0, member.stats.maxHp - preEvoMaxHp));
         member.mp = Math.min(member.stats.maxMp, member.mp + Math.max(0, member.stats.maxMp - preEvoMaxMp));
         evolvedTo = nextSpecies.name;
+        evolvedToSpecies = nextSpecies;
       }
     }
 
-    return { leveledUp, evolvedFrom, evolvedTo };
+    return { leveledUp, evolvedFrom, evolvedTo, evolvedFromSpecies, evolvedToSpecies };
   }
 
   private switchParty(delta: number): void {
@@ -1712,6 +1810,10 @@ export class BattleScene {
 
     if (this.switchCutscene) {
       renderPokeballCutscene(ctx, width, height, this.switchCutscene);
+    }
+
+    if (this.evolutionCutscene && !this.fatalityCutscene) {
+      renderEvolutionCutscene(ctx, width, height, this.evolutionCutscene);
     }
 
     if (this.fatalityCutscene) {

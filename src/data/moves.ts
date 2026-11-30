@@ -283,53 +283,78 @@ export const MOVES: Record<string, MoveDef> = {
 const MOVE_UNLOCK_LEVELS: Record<string, number> = {
   // Lv.5 early / starter moves (including Abra's Teleport!)
   teleport: 5,
-  ember: 7,
-  water_gun: 7,
-  vine_whip: 7,
-  thundershock: 6,
-  gust: 6,
-  confusion: 6,
   poison_sting: 5,
   lick: 5,
   peck: 5,
-  rock_throw: 8,
-  quick_attack: 8,
+  // Lv.6–9 first elemental / secondary attacks
+  thundershock: 6,
+  gust: 6,
+  confusion: 6,
   bug_bite: 6,
   bubble: 6,
-  acid: 8,
+  ember: 7,
+  water_gun: 7,
+  vine_whip: 7,
   low_kick: 7,
+  absorb: 7,
+  rock_throw: 8,
+  quick_attack: 8,
+  acid: 8,
   karate_chop: 8,
   smog: 8,
+  wrap: 9,
+  bind: 9,
+  fury_attack: 10,
+  double_kick: 10,
+  // Mid-tier moves (Lv.12–24)
   water_pulse: 12,
+  sonic_boom: 12,
+  bite: 14,
+  hyper_fang: 14,
+  pin_missile: 15,
   shock_wave: 16,
   sand_slash: 16,
-  // Mid-tier moves
-  bite: 14,
   wing_attack: 16,
   headbutt: 16,
   swift: 16,
   dragon_rage: 16,
   night_shade: 16,
+  clamp: 16,
+  mega_drain: 18,
   psybeam: 18,
   bubblebeam: 18,
+  bubble_beam: 18,
   razor_leaf: 18,
+  aurora_beam: 18,
   dig: 20,
+  fire_spin: 22,
+  super_fang: 22,
+  take_down: 22,
   body_slam: 24,
   slash: 24,
   sludge_bomb: 24,
+  fire_punch: 24,
+  ice_punch: 24,
+  thunder_punch: 24,
+  // High-tier moves (Lv.26–32)
   shadow_ball: 26,
   thunderbolt: 26,
   rock_slide: 26,
   drill_peck: 26,
   tri_attack: 26,
   dazzling_gleam: 26,
-  flamethrower: 28,
+  waterfall: 26,
+  crabhammer: 28,
+  skull_bash: 28,
+  petal_dance: 28,
+  double_edge: 28,
   ice_beam: 28,
   surf: 28,
   moonblast: 28,
   cross_chop: 28,
   psychic: 30,
-  // Ultimate / Huge moves
+  flamethrower: 31,
+  // Ultimate / Huge moves (Lv.34–42)
   self_destruct: 34,
   earthquake: 36,
   fire_blast: 38,
@@ -355,9 +380,10 @@ export function getMoveUnlockLevel(moveId: string, slotIndex: number): number {
   if (!move) return 1;
   if (move.sizeTier === 'huge' || move.power >= 105) return 38;
   if (move.sizeTier === 'large' || move.power >= 80) return 26;
-  if (move.power >= 60) return 16;
-  if (move.power >= 45) return 9;
-  return 5;
+  if (move.power >= 60) return 18;
+  if (move.archetype === 'beam' || move.archetype === 'cone' || move.archetype === 'aoe') return 16;
+  if (move.power >= 45) return 12;
+  return 8;
 }
 
 export function isMoveUnlocked(moveId: string, slotIndex: number, level: number): boolean {
