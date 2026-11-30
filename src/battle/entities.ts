@@ -2,8 +2,27 @@ import { MoveDef } from '../data/moves';
 import { PokemonSpecies } from '../data/pokemon';
 import { computeBattleStats, ComputedStats, xpRequiredForLevel } from '../data/stats';
 
+export type PokemonGender = 'male' | 'female';
+
+const MALE_ONLY = new Set(['nidoran-m', 'nidorino', 'nidoking', 'hitmonlee', 'hitmonchan', 'tauros']);
+const FEMALE_ONLY = new Set(['nidoran-f', 'nidorina', 'nidoqueen', 'chansey', 'kangaskhan', 'jynx']);
+const STARTER_MALE_BIAS = new Set([
+  'bulbasaur', 'ivysaur', 'venusaur',
+  'charmander', 'charmeleon', 'charizard',
+  'squirtle', 'wartortle', 'blastoise',
+  'eevee', 'vaporeon', 'jolteon', 'flareon',
+]);
+
+export function rollPokemonGender(speciesId: string): PokemonGender {
+  if (MALE_ONLY.has(speciesId)) return 'male';
+  if (FEMALE_ONLY.has(speciesId)) return 'female';
+  if (STARTER_MALE_BIAS.has(speciesId)) return Math.random() < 0.875 ? 'male' : 'female';
+  return Math.random() < 0.5 ? 'male' : 'female';
+}
+
 export interface PartyMember {
   species: PokemonSpecies;
+  gender: PokemonGender;
   hp: number;
   mp: number;
   stamina: number;
@@ -104,6 +123,7 @@ export function createPartyMember(species: PokemonSpecies, level = 5): PartyMemb
   const stats = computeBattleStats(species.dexNumber, level, species.weightKg);
   return {
     species,
+    gender: rollPokemonGender(species.id),
     hp: stats.maxHp,
     mp: stats.maxMp,
     stamina: stats.maxStamina,

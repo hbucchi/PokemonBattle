@@ -9,23 +9,67 @@ export type FatalityVariant =
   | 'razor_storm'
   | 'hydro_obliterate';
 
-export const FATALITY_VARIANTS: readonly FatalityVariant[] = [
-  'fire_inferno',
-  'psychic_crush',
-  'dash_shred',
-  'razor_storm',
-  'hydro_obliterate',
+export const SCREAM_EMOTIONS = [
+  'pain',
+  'desperate',
+  'afraid',
+  'resolute',
+  'burning',
+  'shocked',
+  'exhausted',
+  'pleading',
 ] as const;
 
-export function pickRandomFatalityVariant(): FatalityVariant {
-  return FATALITY_VARIANTS[Math.floor(Math.random() * FATALITY_VARIANTS.length)];
+export const ALL_SCREAM_IDS: string[] = [
+  ...SCREAM_EMOTIONS.map((e) => `scream_male_${e}`),
+  ...SCREAM_EMOTIONS.map((e) => `scream_female_${e}`),
+];
+
+export function pickRandomScreamForGender(gender: 'male' | 'female'): string {
+  const emotion = SCREAM_EMOTIONS[Math.floor(Math.random() * SCREAM_EMOTIONS.length)];
+  return `scream_${gender}_${emotion}`;
+}
+
+/**
+ * Selects a Fatality animation matching the winner Pokémon's elemental type(s):
+ *  - Fire: Fire Inferno or Physical Dash Shred
+ *  - Water / Ice: Hydro Obliterate
+ *  - Grass / Bug: Razor Storm
+ *  - Psychic / Ghost / Poison / Electric / Dragon / Fairy: Psychic Crush
+ *  - Normal / Fighting / Flying / Rock / Ground: Physical Dash Shred
+ */
+export function pickFatalityVariantForSpecies(winner: PokemonSpecies): FatalityVariant {
+  const pool = new Set<FatalityVariant>();
+  for (const t of winner.types) {
+    if (t === 'fire') {
+      pool.add('fire_inferno');
+      pool.add('dash_shred');
+    } else if (t === 'water' || t === 'ice') {
+      pool.add('hydro_obliterate');
+    } else if (t === 'grass' || t === 'bug') {
+      pool.add('razor_storm');
+    } else if (
+      t === 'psychic' ||
+      t === 'ghost' ||
+      t === 'poison' ||
+      t === 'electric' ||
+      t === 'dragon' ||
+      t === 'fairy'
+    ) {
+      pool.add('psychic_crush');
+    } else {
+      pool.add('dash_shred');
+    }
+  }
+  const choices = Array.from(pool);
+  return choices[Math.floor(Math.random() * choices.length)] ?? 'dash_shred';
 }
 
 export interface FatalityCutsceneState {
   winner: PokemonSpecies;
   victim: PokemonSpecies;
   variant: FatalityVariant;
-  screamId: 'scream_male' | 'scream_female';
+  screamId: string;
   elapsed: number;
   duration: number;
 }

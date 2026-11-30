@@ -573,6 +573,12 @@ scene.setStoryBattleListeners(
     activeMode = 'story';
     canvas.focus();
   },
+  (revertedEvolution) => {
+    wildChoiceModal?.classList.add('hidden');
+    activeMode = 'story';
+    storyScene.respawnAtSafePoint(revertedEvolution);
+    canvas.focus();
+  },
 );
 
 wildBtnCapture?.addEventListener('click', () => {

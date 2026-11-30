@@ -94,15 +94,99 @@
     "ffmpeg_filter": "asetrate=44100*0.64,aresample=44100,atempo=1.06,lowpass=f=3200,aecho=0.8:0.88:75|155|245:0.55|0.36|0.22,volume=1.35"
   },
   {
-    "id": "scream_male",
-    "prompt": "Dramatic retro arcade fighting game male agonizing scream of pain aaaahhh while being burned in a fatality, intense echo",
+    "id": "scream_male_pain",
+    "prompt": "Realistic adult male vocal scream of raw physical pain and agony, natural human voice, not shrill, cinematic action movie sound effect",
     "duration_seconds": 1.6,
-    "ffmpeg_filter": "aecho=0.8:0.85:55|110:0.35|0.18,volume=1.25"
+    "ffmpeg_filter": "lowpass=f=3800,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.15"
   },
   {
-    "id": "scream_female",
-    "prompt": "Dramatic retro arcade fighting game female agonizing scream of pain aaaahhh while being burned in a fatality, intense echo",
+    "id": "scream_male_desperate",
+    "prompt": "Realistic adult male desperate agonizing cry of suffering in battle, gritty natural human voice, dramatic cinematic audio",
+    "duration_seconds": 1.7,
+    "ffmpeg_filter": "lowpass=f=3800,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.15"
+  },
+  {
+    "id": "scream_male_afraid",
+    "prompt": "Realistic adult male terrified panicked scream of fear, grounded natural human voice, cinematic horror action audio",
+    "duration_seconds": 1.5,
+    "ffmpeg_filter": "lowpass=f=3800,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.15"
+  },
+  {
+    "id": "scream_male_resolute",
+    "prompt": "Realistic adult male defiant battle-hardened shout of pain and grit, deep resonant human voice, cinematic fighting audio",
+    "duration_seconds": 1.5,
+    "ffmpeg_filter": "lowpass=f=3600,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.15"
+  },
+  {
+    "id": "scream_male_burning",
+    "prompt": "Realistic adult male intense suffering groan and scream while being burned, natural gritty human voice, cinematic sound effect",
+    "duration_seconds": 1.8,
+    "ffmpeg_filter": "lowpass=f=3600,aecho=0.8:0.85:50|100:0.28|0.14,volume=1.15"
+  },
+  {
+    "id": "scream_male_shocked",
+    "prompt": "Realistic adult male sudden horrified gasp turning into a deep agonizing scream, natural human voice, cinematic sound effect",
+    "duration_seconds": 1.5,
+    "ffmpeg_filter": "lowpass=f=3800,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.15"
+  },
+  {
+    "id": "scream_male_exhausted",
+    "prompt": "Realistic adult male weak fading defeated groan of pain and collapse, low natural human voice, cinematic action sound effect",
+    "duration_seconds": 1.7,
+    "ffmpeg_filter": "lowpass=f=3500,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.15"
+  },
+  {
+    "id": "scream_male_pleading",
+    "prompt": "Realistic adult male trembling anguished cry of suffering and defeat, natural human voice, cinematic drama sound effect",
     "duration_seconds": 1.6,
-    "ffmpeg_filter": "aecho=0.8:0.85:55|110:0.35|0.18,volume=1.25"
+    "ffmpeg_filter": "lowpass=f=3800,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.15"
+  },
+  {
+    "id": "scream_female_pain",
+    "prompt": "Realistic adult woman vocal scream of raw physical pain and agony, natural warm human voice, medium pitch not shrill, cinematic action movie audio",
+    "duration_seconds": 1.6,
+    "ffmpeg_filter": "lowpass=f=3600,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.12"
+  },
+  {
+    "id": "scream_female_desperate",
+    "prompt": "Realistic adult woman desperate agonizing cry of suffering in battle, natural human voice, medium pitch not screechy, cinematic movie audio",
+    "duration_seconds": 1.7,
+    "ffmpeg_filter": "lowpass=f=3600,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.12"
+  },
+  {
+    "id": "scream_female_afraid",
+    "prompt": "Realistic adult woman terrified scream of fear, grounded natural human voice, not overly high-pitched, cinematic suspense audio",
+    "duration_seconds": 1.5,
+    "ffmpeg_filter": "lowpass=f=3600,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.12"
+  },
+  {
+    "id": "scream_female_resolute",
+    "prompt": "Realistic adult woman defiant battle-hardened cry of pain and grit, strong natural human voice, cinematic fighting audio",
+    "duration_seconds": 1.5,
+    "ffmpeg_filter": "lowpass=f=3500,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.12"
+  },
+  {
+    "id": "scream_female_burning",
+    "prompt": "Realistic adult woman intense suffering cry and scream while engulfed in flames, natural human voice not shrill, cinematic action audio",
+    "duration_seconds": 1.8,
+    "ffmpeg_filter": "lowpass=f=3500,aecho=0.8:0.85:50|100:0.28|0.14,volume=1.12"
+  },
+  {
+    "id": "scream_female_shocked",
+    "prompt": "Realistic adult woman sudden horrified gasp turning into a dramatic cry of pain, natural human voice, cinematic movie audio",
+    "duration_seconds": 1.5,
+    "ffmpeg_filter": "lowpass=f=3600,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.12"
+  },
+  {
+    "id": "scream_female_exhausted",
+    "prompt": "Realistic adult woman weak fading defeated groan of pain and collapse, low breathy natural human voice, cinematic audio",
+    "duration_seconds": 1.7,
+    "ffmpeg_filter": "lowpass=f=3400,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.12"
+  },
+  {
+    "id": "scream_female_pleading",
+    "prompt": "Realistic adult woman trembling anguished cry of suffering and mercy, natural grounded human voice, cinematic drama audio",
+    "duration_seconds": 1.6,
+    "ffmpeg_filter": "lowpass=f=3600,aecho=0.8:0.85:45|90:0.25|0.12,volume=1.12"
   }
 ]

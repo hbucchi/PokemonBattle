@@ -32,9 +32,11 @@ import {
   renderPokeballCutscene,
 } from './pokeballCutscene';
 import {
+  ALL_SCREAM_IDS,
   FATALITY_CUTSCENE_DURATION,
   FatalityCutsceneState,
-  pickRandomFatalityVariant,
+  pickFatalityVariantForSpecies,
+  pickRandomScreamForGender,
   preloadFatalitySprites,
   renderFatalityCutscene,
 } from './fatalityCutscene';
@@ -125,10 +127,17 @@ export class BattleScene {
   private pendingStoryVictoryChoice: { enemyName: string; pokeballs: number } | null = null;
   private enemyTotalBattleXp = 0;
   private enemyXpGrantedSoFar = 0;
+  private preBattlePartySnapshot: Array<{
+    species: PokemonSpecies;
+    level: number;
+    xp: number;
+    stats: PartyMember['stats'];
+  }> | null = null;
   private onMenuToggle?: (open: boolean) => void;
   private onDraftRequest?: () => void;
   private onStoryVictoryChoice?: (enemyName: string, pokeballs: number) => void;
   private onStoryBattleExit?: () => void;
+  private onStoryBattleDefeat?: (revertedEvolution: boolean) => void;
 
   constructor(
     private readonly input: InputManager,
@@ -151,8 +160,7 @@ export class BattleScene {
       'switch_pokemon',
       'voice_finish_him',
       'voice_fatality',
-      'scream_male',
-      'scream_female',
+      ...ALL_SCREAM_IDS,
     ]);
     preloadPokemonSprites(Object.keys(POKEMON_SPECIES));
     preloadVfxSprites();
@@ -180,9 +188,11 @@ export class BattleScene {
   public setStoryBattleListeners(
     onVictoryChoice: (enemyName: string, pokeballs: number) => void,
     onBattleExit: () => void,
+    onBattleDefeat?: (revertedEvolution: boolean) => void,
   ): void {
     this.onStoryVictoryChoice = onVictoryChoice;
     this.onStoryBattleExit = onBattleExit;
+    this.onStoryBattleDefeat = onBattleDefeat;
   }
 
   public requestNewDraft(): void {
@@ -273,6 +283,7 @@ export class BattleScene {
     this.pendingStoryVictoryChoice = null;
     this.enemyTotalBattleXp = calcBattleXpReward(wildSpecies.dexNumber, level, false);
     this.enemyXpGrantedSoFar = 0;
+    this.snapshotPartyBeforeBattle();
     this.onMenuToggle?.(false);
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
@@ -283,6 +294,45 @@ export class BattleScene {
     this.floatingTexts = [];
     this.state = 'fighting';
     this.showBanner(`Wild ${wildSpecies.name} (Lv.${level}) appeared!`, 2.2);
+  }
+
+  private snapshotPartyBeforeBattle(): void {
+    this.preBattlePartySnapshot = this.party.map((m) => ({
+      species: m.species,
+      level: m.level,
+      xp: m.xp,
+      stats: { ...m.stats },
+    }));
+  }
+
+  private rollbackPartyAfterDefeat(): boolean {
+    let revertedEvolution = false;
+    if (this.preBattlePartySnapshot) {
+      this.party.forEach((m, idx) => {
+        const snap = this.preBattlePartySnapshot?.[idx];
+        if (!snap) return;
+        if (m.species.id !== snap.species.id) {
+          revertedEvolution = true;
+        }
+        m.species = snap.species;
+        m.level = snap.level;
+        m.xp = snap.xp;
+        m.stats = { ...snap.stats };
+        m.hp = m.stats.maxHp;
+        m.mp = m.stats.maxMp;
+        m.stamina = m.stats.maxStamina;
+        m.flyEnergy = MAX_FLY_ENERGY;
+        m.cooldowns = {};
+      });
+    } else {
+      for (const m of this.party) {
+        m.hp = m.stats.maxHp;
+        m.mp = m.stats.maxMp;
+        m.stamina = m.stats.maxStamina;
+        m.flyEnergy = MAX_FLY_ENERGY;
+      }
+    }
+    return revertedEvolution;
   }
 
   public captureDefeatedWild(): { caught: boolean; message: string; pokeballs: number } {
@@ -346,8 +396,8 @@ export class BattleScene {
     this.fatalityCutscene = {
       winner: this.player.member.species,
       victim: this.enemy.member.species,
-      variant: pickRandomFatalityVariant(),
-      screamId: Math.random() < 0.5 ? 'scream_male' : 'scream_female',
+      variant: pickFatalityVariantForSpecies(this.player.member.species),
+      screamId: pickRandomScreamForGender(this.enemy.member.gender),
       elapsed: 0,
       duration: FATALITY_CUTSCENE_DURATION,
     };
@@ -514,6 +564,7 @@ export class BattleScene {
     this.currentEncounter = enc;
     this.enemyTotalBattleXp = calcBattleXpReward(enc.species.dexNumber, enc.level, enc.isRare);
     this.enemyXpGrantedSoFar = 0;
+    this.snapshotPartyBeforeBattle();
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
     this.enemy = this.makeFighter(createPartyMember(enc.species, enc.level), true, 540, 235, -1, 0);
@@ -1501,7 +1552,13 @@ export class BattleScene {
           this.triggerSwitchCutscene(nextMember.species);
         } else {
           this.state = 'defeat';
-          this.showBanner(`All Pokémon fainted! (Streak: ${this.winStreak}) Tap ATK to Draft`, 99);
+          const revertedEvolution = this.rollbackPartyAfterDefeat();
+          if (this.battleMode === 'story_wild') {
+            this.showBanner('All POKéMON fainted! Scurrying back home...', 2.0);
+            setTimeout(() => this.onStoryBattleDefeat?.(revertedEvolution), 1200);
+          } else {
+            this.showBanner(`All Pokémon fainted! (Streak: ${this.winStreak}) Tap ATK to Draft`, 99);
+          }
         }
       }
     }

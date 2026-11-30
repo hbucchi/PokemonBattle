@@ -97,16 +97,16 @@ export class AudioManager {
       return;
     }
 
-    // Fallback wail if scream MP3 is still loading
-    if (sfxId === 'scream_male' || sfxId === 'scream_female') {
+    // Grounded lower-pitched fallback wail if scream MP3 is still loading
+    if (sfxId.startsWith('scream_')) {
       osc.type = 'sawtooth';
-      const startFreq = sfxId === 'scream_female' ? 680 : 320;
+      const startFreq = sfxId.startsWith('scream_female') ? 420 : 230;
       osc.frequency.setValueAtTime(startFreq, now);
-      osc.frequency.exponentialRampToValueAtTime(startFreq * 0.45, now + 0.9);
-      gain.gain.setValueAtTime(volume * 0.55, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+      osc.frequency.exponentialRampToValueAtTime(startFreq * 0.55, now + 0.85);
+      gain.gain.setValueAtTime(volume * 0.45, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
       osc.start(now);
-      osc.stop(now + 0.95);
+      osc.stop(now + 0.9);
       return;
     }
 

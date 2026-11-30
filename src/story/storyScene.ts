@@ -153,6 +153,26 @@ export class StoryScene {
     this.fadeDir = 'none';
   }
 
+  public respawnAtSafePoint(revertedEvolution?: boolean): void {
+    // Return to last Pokémon Center (when unlocked) or right in front of Red's House!
+    this.mapId = 'pallet_town';
+    this.px = 5 * TILE + TILE / 2;
+    this.py = 7 * TILE + TILE / 2;
+    this.lastStepTx = 5;
+    this.lastStepTy = 7;
+    this.facing = 'down';
+    this.pendingWarp = null;
+    this.fadeAlpha = 0.9;
+    this.fadeDir = 'in';
+    this.dialogLines = [
+      'You scurried back home to protect your exhausted POKéMON...',
+      revertedEvolution
+        ? 'All XP and evolutions gained during that battle were lost. Your team was healed!'
+        : 'All XP gained during that battle was lost. Your team has been healed!',
+    ];
+    this.dialogIndex = 0;
+  }
+
   public getCurrentMapTitle(): string {
     return STORY_MAPS[this.mapId].title;
   }
