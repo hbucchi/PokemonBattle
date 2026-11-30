@@ -631,12 +631,12 @@ export class BattleScene {
   public update(dt: number): void {
     if (this.awaitingDraft) return;
 
-    // Play slower, cinematic Mortal Kombat-style Fatality execution sequence (4.8s)!
+    // Play slow, cinematic Mortal Kombat-style Fatality execution sequence (8.2s)!
     if (this.fatalityCutscene) {
       const fc = this.fatalityCutscene;
       const prev = fc.elapsed;
       fc.elapsed += dt;
-      if (prev < 1.25 && fc.elapsed >= 1.25) {
+      if (prev < 2.1 && fc.elapsed >= 2.1) {
         if (fc.variant === 'fire_inferno') {
           this.audio.play('fire_cast', 0.3);
           this.audio.play('fire_beam', 0.36);
@@ -651,22 +651,22 @@ export class BattleScene {
           this.audio.play('water_cast', 0.36);
         }
       }
-      // Play agonizing male or female scream while victim is being burned/crushed/shredded!
-      if (prev < 1.4 && fc.elapsed >= 1.4) {
-        this.audio.play(fc.screamId, 0.44);
+      // Play realistic gender-matched scream while victim is being burned/crushed/shredded!
+      if (prev < 2.4 && fc.elapsed >= 2.4) {
+        this.audio.play(fc.screamId, 0.42);
       }
-      if (prev < 1.95 && fc.elapsed >= 1.95) {
-        this.audio.play(fc.variant === 'dash_shred' ? 'melee_slash' : 'electric_beam', 0.24);
+      if (prev < 3.55 && fc.elapsed >= 3.55) {
+        this.audio.play(fc.variant === 'dash_shred' ? 'melee_slash' : 'fire_beam', 0.28);
       }
-      if (prev < 2.68 && fc.elapsed >= 2.68) {
+      if (prev < 4.82 && fc.elapsed >= 4.82) {
         this.audio.play('hit_super', 0.36);
         this.audio.play('aoe_burst', 0.34);
       }
-      if (prev < 2.95 && fc.elapsed >= 2.95) {
+      if (prev < 5.35 && fc.elapsed >= 5.35) {
         this.audio.play('voice_fatality', 0.46);
       }
       const skip =
-        fc.elapsed > 4.0 &&
+        fc.elapsed > 6.8 &&
         (this.input.wasPressed('confirm') ||
           this.input.wasPressed('basicAttack') ||
           this.input.wasPressed('attack'));

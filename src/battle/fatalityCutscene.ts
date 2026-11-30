@@ -74,7 +74,7 @@ export interface FatalityCutsceneState {
   duration: number;
 }
 
-export const FATALITY_CUTSCENE_DURATION = 4.8;
+export const FATALITY_CUTSCENE_DURATION = 8.2;
 
 const VFX_FRAME = 64;
 const spriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
@@ -146,13 +146,12 @@ function getSkeletonIdForPokemon(species: PokemonSpecies): string {
 }
 
 /**
- * 5 randomly selected, 100% sprite-driven Mortal Kombat-style Fatalities (4.8s):
- *  - fire_inferno:     vfx_fire.png blazing stream & pillar + X-ray skeleton flash
- *  - psychic_crush:    vfx_psychic.png telekinetic lift, crushing rings & skeleton implosion
- *  - dash_shred:       3 hyper-speed winner sprite blitzes + crimson slash star bursts
- *  - razor_storm:      vfx_grass.png spinning razor-leaf cyclone slicing victim apart
- *  - hydro_obliterate: vfx_water.png high-pressure hydro torrent + tidal crush + skeleton flash
- * All conclude with fatality_blood_splatter.png, slow-dripping blood, fatality_skull.png & FATALITY!
+ * Slow, cinematic, type-matched Mortal Kombat-style Fatalities (8.2s):
+ *  - Phase 1 (0.00 - 2.10s): Dark crimson eclipse + deep reverb "FINISH HIM!" + dramatic charge
+ *  - Phase 2 (2.10 - 4.95s): Slow-motion elemental/physical sprite execution + realistic scream +
+ *                             prolonged species-matched X-ray skeleton flash
+ *  - Phase 3 (4.85 - 8.20s): Heavy obliteration flash + fatality_blood_splatter.png & slow-oozing
+ *                             crimson blood curtains + fatality_skull.png + echoing "FATALITY"
  */
 export function renderFatalityCutscene(
   ctx: CanvasRenderingContext2D,
@@ -173,8 +172,8 @@ export function renderFatalityCutscene(
   ctx.save();
 
   // Camera shake during attack & obliteration!
-  if (t >= 1.25 && t <= 2.95) {
-    const intensity = t > 2.45 ? 11 : 5.5;
+  if (t >= 2.1 && t <= 5.25) {
+    const intensity = t > 4.4 ? 11 : 5;
     ctx.translate((Math.random() - 0.5) * intensity * 2, (Math.random() - 0.5) * intensity * 2);
   }
 
@@ -204,33 +203,33 @@ export function renderFatalityCutscene(
   const vicX = width * 0.75;
   let vicY = height * 0.66;
 
-  // Dash Shred animates the winner dashing across the victim 3 times!
+  // Dash Shred animates the winner dashing across the victim 3 slow-mo times!
   let dashFacing = 1;
-  if (fc.variant === 'dash_shred' && t >= 1.25 && t <= 2.75) {
-    const dtPhase = (t - 1.25) / 1.5; // 0..1 across 3 blitzes
+  if (fc.variant === 'dash_shred' && t >= 2.1 && t <= 4.9) {
+    const dtPhase = (t - 2.1) / 2.8; // 0..1 across 3 dramatic blitzes
     const blitzIdx = Math.floor(dtPhase * 3);
     const localP = (dtPhase * 3) % 1;
     if (blitzIdx % 2 === 0) {
       winX = width * 0.16 + localP * (width * 0.72);
-      winY = height * 0.62 - Math.sin(localP * Math.PI) * 38;
+      winY = height * 0.62 - Math.sin(localP * Math.PI) * 42;
       dashFacing = 1;
     } else {
       winX = width * 0.88 - localP * (width * 0.72);
-      winY = height * 0.62 - Math.sin(localP * Math.PI) * 38;
+      winY = height * 0.62 - Math.sin(localP * Math.PI) * 42;
       dashFacing = -1;
     }
   }
 
-  // Psychic Crush levitates the victim into the air before slamming them down!
-  if (fc.variant === 'psychic_crush' && t >= 1.25 && t < 2.76) {
-    const liftP = Math.min(1, (t - 1.25) / 0.5);
-    const slamP = t > 2.42 ? Math.min(1, (t - 2.42) / 0.26) : 0;
-    vicY = height * 0.66 - liftP * 92 * (1 - slamP) + Math.sin(t * 14) * 6 * (1 - slamP);
+  // Psychic Crush slowly levitates the victim high into the air before slamming them down!
+  if (fc.variant === 'psychic_crush' && t >= 2.1 && t < 4.9) {
+    const liftP = Math.min(1, (t - 2.1) / 0.95);
+    const slamP = t > 4.35 ? Math.min(1, (t - 4.35) / 0.45) : 0;
+    vicY = height * 0.66 - liftP * 96 * (1 - slamP) + Math.sin(t * 9) * 6 * (1 - slamP);
   }
 
   // 2. Winner Pokémon Sprite (with dash afterimages for dash_shred!)
   const winZoom = Math.min(2.1, Math.max(1.15, 95 / Math.max(32, fc.winner.radius * 3.0)));
-  if (fc.variant === 'dash_shred' && t >= 1.25 && t <= 2.75) {
+  if (fc.variant === 'dash_shred' && t >= 2.1 && t <= 4.9) {
     for (let g = 1; g <= 3; g++) {
       ctx.save();
       ctx.globalAlpha = 0.26 - g * 0.06;
@@ -243,7 +242,7 @@ export function renderFatalityCutscene(
         z: 0,
         facingX: dashFacing,
         facingY: 0,
-        animTime: t * 2,
+        animTime: t * 1.4,
         isMoving: true,
         isCharging: false,
         isCasting: true,
@@ -264,12 +263,12 @@ export function renderFatalityCutscene(
     x: 0,
     y: 0,
     z: 0,
-    facingX: t >= 3.05 ? 0 : dashFacing,
-    facingY: t >= 3.05 ? 1 : 0,
-    animTime: t * 1.3,
-    isMoving: fc.variant === 'dash_shred' && t >= 1.25 && t <= 2.75,
-    isCharging: t < 1.35,
-    isCasting: t >= 1.15 && t <= 2.75,
+    facingX: t >= 5.35 ? 0 : dashFacing,
+    facingY: t >= 5.35 ? 1 : 0,
+    animTime: t * 0.95,
+    isMoving: fc.variant === 'dash_shred' && t >= 2.1 && t <= 4.9,
+    isCharging: t < 2.25,
+    isCasting: t >= 1.95 && t <= 4.9,
     castColor: primaryColor,
     hitFlashTimer: 0,
     invulnTimer: 0,
@@ -277,35 +276,36 @@ export function renderFatalityCutscene(
   });
   ctx.restore();
 
-  // 3. Victim Pokémon -> Flashing Pokémon-Structure X-Ray Skeleton!
-  if (t < 2.76) {
-    const isHitPhase = t >= 1.42;
-    const dazeSway = !isHitPhase ? Math.sin(t * 10) * 5 : (Math.random() - 0.5) * 10;
-    const dissolveAlpha = t > 2.48 ? Math.max(0, 1 - (t - 2.48) / 0.28) : 1;
+  // 3. Victim Pokémon -> Prolonged Flashing Pokémon-Structure X-Ray Skeleton!
+  if (t < 4.92) {
+    const isHitPhase = t >= 2.38;
+    const dazeSway = !isHitPhase ? Math.sin(t * 7) * 5 : (Math.random() - 0.5) * 9;
+    const dissolveAlpha = t > 4.45 ? Math.max(0, 1 - (t - 4.45) / 0.47) : 1;
 
     const usesSkeleton =
       fc.variant === 'fire_inferno' ||
       fc.variant === 'psychic_crush' ||
       fc.variant === 'hydro_obliterate';
 
+    // Slower, super-readable skeleton flashes, locking onto the charred skeleton from 4.05s to 4.92s!
     const showSkeleton =
       isHitPhase &&
       usesSkeleton &&
       skeletonImg !== null &&
-      (t >= 2.28 || Math.floor((t - 1.42) / 0.11) % 2 === 0);
+      (t >= 4.05 || Math.floor((t - 2.38) / 0.16) % 2 === 0);
 
     ctx.save();
     ctx.globalAlpha = dissolveAlpha;
     ctx.translate(vicX + dazeSway, vicY);
 
     if (showSkeleton && skeletonImg) {
-      const glowGrad = ctx.createRadialGradient(0, -48, 8, 0, -48, 72);
-      glowGrad.addColorStop(0, 'rgba(186, 230, 253, 0.72)');
-      glowGrad.addColorStop(0.55, fc.variant === 'psychic_crush' ? 'rgba(192, 132, 252, 0.4)' : 'rgba(251, 146, 60, 0.35)');
+      const glowGrad = ctx.createRadialGradient(0, -48, 8, 0, -48, 76);
+      glowGrad.addColorStop(0, 'rgba(186, 230, 253, 0.76)');
+      glowGrad.addColorStop(0.55, fc.variant === 'psychic_crush' ? 'rgba(192, 132, 252, 0.42)' : 'rgba(251, 146, 60, 0.38)');
       glowGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.arc(0, -48, 72, 0, Math.PI * 2);
+      ctx.arc(0, -48, 76, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.imageSmoothingEnabled = false;
@@ -322,7 +322,7 @@ export function renderFatalityCutscene(
         z: 0,
         facingX: -1,
         facingY: 0,
-        animTime: t,
+        animTime: t * 0.85,
         isMoving: false,
         isCharging: false,
         isCasting: false,
@@ -334,14 +334,14 @@ export function renderFatalityCutscene(
     ctx.restore();
   }
 
-  // 4. Phase 1 Header: "FINISH HIM!"
-  if (t < 1.38) {
-    const pop = Math.min(1, t / 0.18);
-    const fadeOut = t > 1.15 ? Math.max(0, 1 - (t - 1.15) / 0.23) : 1;
+  // 4. Phase 1 Header: "FINISH HIM!" (lingers dramatically for 2.2s!)
+  if (t < 2.25) {
+    const pop = Math.min(1, t / 0.28);
+    const fadeOut = t > 1.85 ? Math.max(0, 1 - (t - 1.85) / 0.4) : 1;
     ctx.save();
     ctx.globalAlpha = fadeOut;
     ctx.translate(width / 2, 92);
-    const pulse = 1 + Math.sin(t * 12) * 0.03;
+    const pulse = 1 + Math.sin(t * 7) * 0.035;
     ctx.scale((0.82 + pop * 0.22) * pulse, (0.82 + pop * 0.22) * pulse);
     ctx.font = '900 46px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
@@ -353,10 +353,10 @@ export function renderFatalityCutscene(
     ctx.restore();
   }
 
-  // 5. Phase 2 (1.25s - 2.82s): Variant-Specific Sprite VFX Execution!
-  if (t >= 1.25 && t <= 2.82) {
-    const bp = Math.min(1, (t - 1.25) / 0.32);
-    const bFade = t > 2.52 ? Math.max(0, 1 - (t - 2.52) / 0.3) : 1;
+  // 5. Phase 2 (2.10s - 5.05s): Slow-Motion Variant-Specific Sprite VFX Execution!
+  if (t >= 2.1 && t <= 5.05) {
+    const bp = Math.min(1, (t - 2.1) / 0.65);
+    const bFade = t > 4.55 ? Math.max(0, 1 - (t - 4.55) / 0.5) : 1;
     ctx.save();
     ctx.globalAlpha = bFade;
     ctx.imageSmoothingEnabled = false;
@@ -369,8 +369,8 @@ export function renderFatalityCutscene(
       for (let i = 0; i < count; i++) {
         const frac = (i / (count - 1)) * bp;
         const fx = startX + (vicX - startX) * frac;
-        const fy = startY + (endY - startY) * frac + Math.sin(t * 18 + i * 1.4) * 10;
-        const frame = Math.floor(t * 14 + i) % 3;
+        const fy = startY + (endY - startY) * frac + Math.sin(t * 10 + i * 1.4) * 10;
+        const frame = Math.floor(t * 9 + i) % 3;
         const size = 64 + frac * 54;
         ctx.drawImage(fireSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, fx - size / 2, fy - size / 2, size, size);
       }
@@ -383,79 +383,74 @@ export function renderFatalityCutscene(
           { dx: 22, dy: -98, sz: 98, phase: 0 },
         ];
         for (const p of pillarPositions) {
-          const frame = Math.floor(t * 15 + p.phase) % 3;
-          const wobbleX = Math.sin(t * 16 + p.phase * 2) * 5;
+          const frame = Math.floor(t * 10 + p.phase) % 3;
+          const wobbleX = Math.sin(t * 10 + p.phase * 2) * 5;
           ctx.drawImage(fireSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, vicX + p.dx + wobbleX - p.sz / 2, vicY + p.dy - p.sz / 2, p.sz, p.sz);
         }
       }
     } else if (fc.variant === 'psychic_crush' && psychicSheet) {
-      // Swirling neon psychic rings & warp stars crushing the levitated victim!
       for (let i = 0; i < 6; i++) {
-        const ang = t * 5.2 + (Math.PI * 2 * i) / 6;
-        const shrink = Math.max(18, 92 - (t - 1.25) * 44);
+        const ang = t * 3.4 + (Math.PI * 2 * i) / 6;
+        const shrink = Math.max(18, 98 - (t - 2.1) * 28);
         const px = vicX + Math.cos(ang) * shrink;
         const py = vicY - 40 + Math.sin(ang) * (shrink * 0.62);
         const frame = i % 2 === 0 ? 1 : 3;
         const sz = 68;
         ctx.drawImage(psychicSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, px - sz / 2, py - sz / 2, sz, sz);
       }
-      // Central psychic implosion ring
-      const ringSz = 115 + Math.sin(t * 18) * 18;
+      const ringSz = 115 + Math.sin(t * 11) * 18;
       ctx.drawImage(psychicSheet, 2 * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, vicX - ringSz / 2, vicY - 40 - ringSz / 2, ringSz, ringSz);
     } else if (fc.variant === 'dash_shred') {
-      // High-speed crimson slash impacts using vfx_psychic warp stars & early blood bursts!
-      const blitzIdx = Math.floor(((t - 1.25) / 1.5) * 3);
+      const blitzIdx = Math.floor(((t - 2.1) / 2.8) * 3);
       if (psychicSheet) {
         for (let s = 0; s <= Math.min(2, blitzIdx); s++) {
           const sx = vicX + (s - 1) * 24;
           const sy = vicY - 42 + (s % 2 === 0 ? -14 : 14);
           ctx.save();
           ctx.translate(sx, sy);
-          ctx.rotate(s * 0.8 + t * 4);
+          ctx.rotate(s * 0.8 + t * 2.5);
           ctx.drawImage(psychicSheet, 3 * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -52, -52, 104, 104);
           ctx.restore();
         }
       }
-      if (bloodImg && t >= 1.55) {
+      if (bloodImg && t >= 2.65) {
         const bSz = 96;
-        ctx.globalAlpha = 0.72 * bFade;
+        ctx.globalAlpha = 0.75 * bFade;
         ctx.drawImage(bloodImg, vicX - bSz / 2, vicY - 78, bSz, bSz * 1.1);
       }
     } else if (fc.variant === 'razor_storm' && grassSheet) {
-      // Swirling vortex of razor-sharp vfx_grass.png leaves shredding the victim!
       for (let i = 0; i < 12; i++) {
-        const ang = t * 9.5 + (Math.PI * 2 * i) / 12;
+        const ang = t * 6.2 + (Math.PI * 2 * i) / 12;
         const rad = 28 + (i % 3) * 32;
         const lx = vicX + Math.cos(ang) * rad;
         const ly = vicY - 38 + Math.sin(ang) * (rad * 0.58) - (i % 4) * 14;
-        const frame = Math.floor(t * 16 + i) % 3;
+        const frame = Math.floor(t * 10 + i) % 3;
         const sz = 66;
         ctx.save();
         ctx.translate(lx, ly);
-        ctx.rotate(ang + t * 6);
+        ctx.rotate(ang + t * 4);
         ctx.drawImage(grassSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, -sz / 2, -sz / 2, sz, sz);
         ctx.restore();
       }
-      if (bloodImg && t >= 1.65) {
-        ctx.globalAlpha = 0.65 * bFade;
+      if (bloodImg && t >= 2.8) {
+        ctx.globalAlpha = 0.68 * bFade;
         ctx.drawImage(bloodImg, vicX - 50, vicY - 82, 100, 118);
       }
     } else if (fc.variant === 'hydro_obliterate' && waterSheet) {
-      // High-pressure hydro torrent of vfx_water.png sprites blasting & drowning the victim!
       const startX = winX + 38;
       const startY = winY - 36;
       const endY = vicY - 40;
       for (let i = 0; i < 9; i++) {
         const frac = (i / 8) * bp;
         const wx = startX + (vicX - startX) * frac;
-        const wy = startY + (endY - startY) * frac + Math.cos(t * 16 + i) * 9;
-        const frame = Math.floor(t * 14 + i) % 3;
+        const wy = startY + (endY - startY) * frac + Math.cos(t * 10 + i) * 9;
+        const frame = Math.floor(t * 9 + i) % 3;
         const sz = 66 + frac * 56;
         ctx.drawImage(waterSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, wx - sz / 2, wy - sz / 2, sz, sz);
       }
       if (bp >= 0.7) {
         for (let k = 0; k < 4; k++) {
-          const frame = Math.floor(t * 15 + k) % 3;
+          const frame = Math.floor(t * 10 + k) % 3;
           const sz = 112;
           ctx.drawImage(
             waterSheet,
@@ -475,38 +470,38 @@ export function renderFatalityCutscene(
     ctx.restore();
   }
 
-  // Blinding white-crimson impact flash (2.66s - 2.98s)
-  if (t >= 2.66 && t <= 2.98) {
-    const fAlpha = 1 - Math.abs(t - 2.8) / 0.18;
+  // Heavy white-crimson impact flash (4.82s - 5.34s)
+  if (t >= 4.82 && t <= 5.34) {
+    const fAlpha = 1 - Math.abs(t - 5.05) / 0.28;
     if (fAlpha > 0) {
-      ctx.fillStyle = `rgba(255, 210, 210, ${Math.min(0.86, fAlpha)})`;
+      ctx.fillStyle = `rgba(255, 210, 210, ${Math.min(0.88, fAlpha)})`;
       ctx.fillRect(-20, -20, width + 40, height + 40);
     }
   }
 
-  // 6. Phase 3 (2.72s - 4.80s): Lingering Blood Splatter Sprites & Slow Dripping Blood!
-  if (t >= 2.72) {
-    const bt = t - 2.72;
-    const splatPop = Math.min(1, bt / 0.14);
-    const slowSlide = bt * 20;
+  // 6. Phase 3 (4.92s - 8.20s): Lingering Blood Splatter Sprites & Slow-Oozing Blood Curtains!
+  if (t >= 4.92) {
+    const bt = t - 4.92;
+    const splatPop = Math.min(1, bt / 0.22);
+    const slowSlide = bt * 15; // Slow dramatic ooze down the screen over 3+ seconds!
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
 
-    const curtainBase = Math.min(26, bt * 24);
+    const curtainBase = Math.min(28, bt * 15);
     ctx.fillStyle = 'rgba(153, 27, 27, 0.88)';
     ctx.fillRect(0, 0, width, curtainBase);
 
     const dripCols = [
-      { x: 34, w: 12, speed: 46, maxH: 130 },
-      { x: 96, w: 8, speed: 34, maxH: 96 },
-      { x: 168, w: 14, speed: 52, maxH: 155 },
-      { x: 256, w: 9, speed: 38, maxH: 112 },
-      { x: 358, w: 15, speed: 48, maxH: 148 },
-      { x: 462, w: 10, speed: 42, maxH: 124 },
-      { x: 548, w: 14, speed: 55, maxH: 168 },
-      { x: 642, w: 9, speed: 36, maxH: 104 },
-      { x: 690, w: 12, speed: 44, maxH: 136 },
+      { x: 34, w: 12, speed: 34, maxH: 145 },
+      { x: 96, w: 8, speed: 24, maxH: 108 },
+      { x: 168, w: 14, speed: 38, maxH: 170 },
+      { x: 256, w: 9, speed: 28, maxH: 125 },
+      { x: 358, w: 15, speed: 35, maxH: 162 },
+      { x: 462, w: 10, speed: 31, maxH: 138 },
+      { x: 548, w: 14, speed: 40, maxH: 185 },
+      { x: 642, w: 9, speed: 26, maxH: 115 },
+      { x: 690, w: 12, speed: 32, maxH: 150 },
     ];
     for (const d of dripCols) {
       const dh = Math.min(d.maxH, bt * d.speed);
@@ -536,16 +531,16 @@ export function renderFatalityCutscene(
     ctx.restore();
   }
 
-  // 7. Phase 3 (2.95s - 4.80s): Burning Skull + Iconic Dripping "FATALITY" Emblem!
-  if (t >= 2.95) {
-    const ft = t - 2.95;
-    const fp = Math.min(1, ft / 0.28);
+  // 7. Phase 3 (5.35s - 8.20s): Burning Skull + Iconic Slow-Dripping "FATALITY" Emblem!
+  if (t >= 5.35) {
+    const ft = t - 5.35;
+    const fp = Math.min(1, ft / 0.42);
 
     if (skullImg) {
       ctx.save();
       ctx.globalAlpha = fp * 0.86;
       ctx.imageSmoothingEnabled = false;
-      const skullScale = (0.95 + Math.sin(ft * 4) * 0.04) * (1.25 - fp * 0.25);
+      const skullScale = (0.95 + Math.sin(ft * 3) * 0.04) * (1.25 - fp * 0.25);
       const sw = 124 * skullScale;
       const sh = 124 * skullScale;
       ctx.drawImage(skullImg, width / 2 - sw / 2, height * 0.22 - sh / 2, sw, sh);
@@ -571,11 +566,11 @@ export function renderFatalityCutscene(
 
     ctx.fillStyle = '#b91c1c';
     const dripOffsets = [
-      { dx: -116, maxL: 48, rate: 28 },
-      { dx: -64, maxL: 34, rate: 22 },
-      { dx: -12, maxL: 56, rate: 30 },
-      { dx: 42, maxL: 40, rate: 25 },
-      { dx: 96, maxL: 52, rate: 27 },
+      { dx: -116, maxL: 62, rate: 22 },
+      { dx: -64, maxL: 44, rate: 17 },
+      { dx: -12, maxL: 72, rate: 24 },
+      { dx: 42, maxL: 52, rate: 19 },
+      { dx: 96, maxL: 66, rate: 21 },
     ];
     for (const d of dripOffsets) {
       const dripLen = Math.min(d.maxL, ft * d.rate);
