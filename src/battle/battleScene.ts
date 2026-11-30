@@ -30,6 +30,7 @@ import {
 export type ItemKind = 'potion' | 'pokeball';
 
 export interface BattleUiSnapshot {
+  basicMoveName: string;
   selectedMoveName: string;
   selectedMoveMp: number;
   selectedItem: ItemKind;
@@ -267,16 +268,21 @@ export class BattleScene {
       this.spawnText(this.player.x, this.player.y - 30, `+${Math.round(gained)} EN`, '#38bdf8', 1.1);
       return `Restored +${Math.round(gained)} Energy!`;
     }
+    if (this.pokeballCount <= 0) return 'No Poké Balls left!';
     this.selectedItem = 'pokeball';
     this.closeMenu();
-    this.showBanner('Poké Ball equipped! Press ITM to throw', 1.4);
-    return 'Poké Ball equipped!';
+    this.throwPokeball();
+    return 'Threw a Poké Ball!';
   }
 
   public getUiSnapshot(): BattleUiSnapshot {
-    const moveId = this.player.member.species.moves[this.selectedMoveIndex];
-    const move = MOVES[moveId] ?? MOVES.scratch;
+    const basicId = this.player.member.species.moves[0];
+    const basicMove = MOVES[basicId] ?? MOVES.scratch;
+    const specIdx = Math.max(1, this.selectedMoveIndex);
+    const moveId = this.player.member.species.moves[specIdx];
+    const move = MOVES[moveId] ?? MOVES.ember;
     return {
+      basicMoveName: basicMove.name,
       selectedMoveName: move.name,
       selectedMoveMp: move.mpCost,
       selectedItem: this.selectedItem,
@@ -391,7 +397,12 @@ export class BattleScene {
       this.updateParticles(dt);
       this.updateFloatingTexts(dt);
 
-      if (this.input.wasPressed('confirm') || this.input.wasPressed('attack') || this.input.wasPressed('jump')) {
+      if (
+        this.input.wasPressed('confirm') ||
+        this.input.wasPressed('basicAttack') ||
+        this.input.wasPressed('attack') ||
+        this.input.wasPressed('jump')
+      ) {
         if (this.state === 'victory') {
           for (const m of this.party) {
             if (m.hp > 0) {
@@ -425,13 +436,18 @@ export class BattleScene {
   private handlePlayerInput(dt: number): void {
     const f = this.player;
 
-    // Tapping bottom HUD selects a move slot or opens the Pokémon menu
+    // Tapping bottom HUD selects a Special move slot (2-4), fires Basic (slot 1), or opens SELECT menu
     if (this.input.canvasTap.pending && this.input.canvasTap.y >= 414) {
       const px = this.input.canvasTap.x;
       for (let i = 0; i < 4; i++) {
         const sx = 16 + i * 142;
         if (px >= sx && px <= sx + 132) {
-          this.selectedMoveIndex = i;
+          if (i === 0) {
+            const basicDef = MOVES[f.member.species.moves[0]];
+            if (basicDef) this.tryUseMove(f, basicDef, this.enemy, 0);
+          } else {
+            this.selectedMoveIndex = i;
+          }
           return;
         }
       }
@@ -449,28 +465,17 @@ export class BattleScene {
       this.switchParty(1);
     }
 
-    // Toggle active item (Potion <-> Poké Ball)
-    if (this.input.wasPressed('toggleItem')) {
-      this.selectedItem = this.selectedItem === 'potion' ? 'pokeball' : 'potion';
-      this.showBanner(`Item: ${this.selectedItem === 'potion' ? 'Potion' : 'Poké Ball'}`, 1.0);
-    }
-
-    // Use Item button (Potion or Poké Ball)
-    if (this.input.wasPressed('item')) {
-      this.useSelectedItem();
-    }
-
-    // Move selection via number keys 1-4 (selects + fires!)
+    // Move selection via number keys 1-4 (slot 1 fires basic; slots 2-4 arm & fire special!)
     const slotActions = ['move1', 'move2', 'move3', 'move4'] as const;
     for (let i = 0; i < 4; i++) {
       if (this.input.wasPressed(slotActions[i])) {
-        this.selectedMoveIndex = i;
+        if (i >= 1) this.selectedMoveIndex = i;
         const moveDef = MOVES[f.member.species.moves[i]];
         if (moveDef) this.tryUseMove(f, moveDef, this.enemy, i);
       }
     }
 
-    // Hold CHARGE button to speed up MP recovery (2/s at Lv1 -> 25/s at Lv70)
+    // Hold CHARGE (upper button) to speed up Energy recovery (2/s at Lv1 -> 25/s at Lv70)
     const wantsCharge = this.input.isHeld('charge') && !f.castingMove && f.z <= 0.5 && f.dashTimer <= 0;
     f.isCharging = wantsCharge;
     if (f.isCharging) {
@@ -492,7 +497,7 @@ export class BattleScene {
       }
     }
 
-    // JUMP / FLY button (Flying-types can hold JMP to hover & attack in midair!)
+    // JUMP / FLY (lower button — Flying-types hold JMP to hover & attack in midair!)
     const move = this.input.getMoveVector();
     const isFlyingType = f.member.species.types.includes('flying');
     const holdingJump = this.input.isHeld('jump');
@@ -523,7 +528,7 @@ export class BattleScene {
       f.isFlying = false;
     }
 
-    // Directional movement (60% slowest to 220% fastest based on official Speed stat!)
+    // Directional movement (60% slowest to 220% fastest based on Speed × Weight!)
     if (f.dashTimer <= 0 && !f.castingMove && !f.isCharging) {
       const airBoost = f.z > 1 ? 1.15 : 1.0;
       const speed = f.member.stats.moveSpeed * airBoost;
@@ -535,40 +540,27 @@ export class BattleScene {
       }
     }
 
-    // ATTACK button — fires the currently selected move!
+    // BASIC ATTACK (left button) — fires Slot 0 basic physical attack (0 EN)
+    if (this.input.wasPressed('basicAttack') && !f.castingMove) {
+      f.isCharging = false;
+      const basicId = f.member.species.moves[0];
+      const basicDef = MOVES[basicId] ?? MOVES.scratch;
+      this.tryUseMove(f, basicDef, this.enemy, 0);
+    }
+
+    // SPECIAL ATTACK (right button) — fires the armed Special Move (Slots 1-3)
     if (this.input.wasPressed('attack') && !f.castingMove) {
       f.isCharging = false;
-      const moveId = f.member.species.moves[this.selectedMoveIndex];
-      const moveDef = MOVES[moveId] ?? MOVES.scratch;
-      this.tryUseMove(f, moveDef, this.enemy, this.selectedMoveIndex);
+      const specIdx = Math.max(1, this.selectedMoveIndex);
+      const moveId = f.member.species.moves[specIdx];
+      const moveDef = MOVES[moveId] ?? MOVES.ember;
+      this.tryUseMove(f, moveDef, this.enemy, specIdx);
     }
   }
 
   private getEffectiveMpCost(move: MoveDef, slotIndex: number): number {
-    // Slot 0 is every Pokémon's basic physical attack (0 MP); slots 1–3 always cost MP.
+    // Slot 0 is every Pokémon's basic physical attack (0 EN); slots 1–3 always cost EN.
     return slotIndex === 0 ? 0 : Math.max(6, move.mpCost);
-  }
-
-  private useSelectedItem(): void {
-    if (this.selectedItem === 'potion') {
-      if (this.potions <= 0) {
-        this.showBanner('No Potions left!', 1.2);
-        return;
-      }
-      const maxHp = this.getMaxHp(this.player.member);
-      if (this.player.member.hp >= maxHp) {
-        this.showBanner(`${this.player.member.species.name}'s HP is already full!`, 1.2);
-        return;
-      }
-      this.potions -= 1;
-      const healed = Math.min(70, maxHp - this.player.member.hp);
-      this.player.member.hp += healed;
-      this.audio.play('switch_pokemon', 0.25);
-      this.spawnBurst(this.player.x, this.player.y, '#4ade80', 14);
-      this.spawnText(this.player.x, this.player.y - 30, `+${healed} HP`, '#4ade80', 1.1);
-    } else {
-      this.throwPokeball();
-    }
   }
 
   private getAimDirection(attacker: Fighter, target: Fighter): { x: number; y: number } {

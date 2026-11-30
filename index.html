@@ -37,25 +37,22 @@
 
         <!-- Lower-Right 4 Game Boy Action Buttons -->
         <div class="gb-actions" aria-label="Game Boy Action Buttons">
-          <button type="button" id="item-toggle-pill" class="item-pill" title="Switch Item (I)">
-            Potion (3) ⇄
-          </button>
           <div class="gb-diamond">
             <button type="button" id="btn-charge" class="gb-btn gb-top" data-hold="charge">
               <span class="gb-label">CHG</span>
               <span class="gb-sub">Hold EN</span>
             </button>
-            <button type="button" id="btn-jump" class="gb-btn gb-left" data-hold="jump">
-              <span class="gb-label">JMP</span>
-              <span class="gb-sub">Jump/Fly</span>
+            <button type="button" id="btn-basic" class="gb-btn gb-left" data-press="basicAttack">
+              <span class="gb-label">ATK</span>
+              <span id="basic-sub" class="gb-sub">Tackle</span>
             </button>
             <button type="button" id="btn-attack" class="gb-btn gb-right" data-press="attack">
-              <span class="gb-label">ATK</span>
+              <span class="gb-label">SPC</span>
               <span id="atk-sub" class="gb-sub">Ember</span>
             </button>
-            <button type="button" id="btn-item" class="gb-btn gb-bottom" data-press="item">
-              <span class="gb-label">ITM</span>
-              <span id="item-sub" class="gb-sub">Potion</span>
+            <button type="button" id="btn-jump" class="gb-btn gb-bottom" data-hold="jump">
+              <span class="gb-label">JMP</span>
+              <span class="gb-sub">Jump/Fly</span>
             </button>
           </div>
         </div>

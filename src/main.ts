@@ -216,17 +216,8 @@ document.querySelectorAll<HTMLButtonElement>('[data-press]').forEach((btn) => {
   btn.addEventListener('pointercancel', clear);
 });
 
-const itemTogglePill = document.getElementById('item-toggle-pill') as HTMLButtonElement | null;
+const basicSub = document.getElementById('basic-sub') as HTMLSpanElement | null;
 const atkSub = document.getElementById('atk-sub') as HTMLSpanElement | null;
-const itemSub = document.getElementById('item-sub') as HTMLSpanElement | null;
-
-if (itemTogglePill) {
-  itemTogglePill.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    input.triggerVirtualPress('toggleItem');
-  });
-}
 
 // FireRed-style SELECT Menu Controller (POKéMON + BAG + DRAFT)
 const menuEl = document.getElementById('gb-menu') as HTMLDivElement | null;
@@ -481,9 +472,9 @@ function renderMenu(): void {
       <div class="bag-row">
         <div class="bag-info">
           <span class="bag-name">Poké Ball ×${inv.pokeballs}</span>
-          <span class="bag-desc">Equip to the ITM button to catch wild Pokémon.</span>
+          <span class="bag-desc">Throw immediately to try catching the wild Pokémon!</span>
         </div>
-        <button type="button" class="bag-use-btn" data-item="pokeball">EQUIP</button>
+        <button type="button" class="bag-use-btn" data-item="pokeball">USE</button>
       </div>
     </div>
   `;
@@ -532,14 +523,8 @@ function loop(now: number): void {
   scene.render(ctx!, canvas.width, canvas.height);
 
   const ui = scene.getUiSnapshot();
+  if (basicSub) basicSub.textContent = ui.canAdvance ? 'Next ▶' : ui.basicMoveName;
   if (atkSub) atkSub.textContent = ui.canAdvance ? 'Next ▶' : ui.selectedMoveName;
-  if (itemSub) itemSub.textContent = ui.selectedItem === 'potion' ? `Pot ×${ui.potions}` : `Ball ×${ui.pokeballs}`;
-  if (itemTogglePill) {
-    itemTogglePill.textContent =
-      ui.selectedItem === 'potion'
-        ? `Potion (${ui.potions}) ⇄`
-        : `Poké Ball (${ui.pokeballs}) ⇄`;
-  }
 
   input.endFrame();
   requestAnimationFrame(loop);

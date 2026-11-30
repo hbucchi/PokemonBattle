@@ -3,6 +3,7 @@ export type ActionName =
   | 'down'
   | 'left'
   | 'right'
+  | 'basicAttack'
   | 'attack'
   | 'charge'
   | 'jump'
@@ -27,8 +28,10 @@ const CODE_TO_ACTION: Record<string, ActionName> = {
   ArrowLeft: 'left',
   KeyD: 'right',
   ArrowRight: 'right',
-  KeyJ: 'attack',
-  KeyZ: 'attack',
+  KeyJ: 'basicAttack',
+  KeyZ: 'basicAttack',
+  KeyL: 'attack',
+  KeyX: 'attack',
   KeyK: 'charge',
   ShiftLeft: 'charge',
   ShiftRight: 'charge',
@@ -60,8 +63,10 @@ const KEY_TO_ACTION: Record<string, ActionName> = {
   arrowleft: 'left',
   d: 'right',
   arrowright: 'right',
-  j: 'attack',
-  z: 'attack',
+  j: 'basicAttack',
+  z: 'basicAttack',
+  l: 'attack',
+  x: 'attack',
   k: 'charge',
   shift: 'charge',
   ' ': 'jump',
