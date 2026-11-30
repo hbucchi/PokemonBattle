@@ -1,5 +1,6 @@
 import { MOVES, MoveDef } from '../data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from '../data/pokemon';
+import { calculateDamage } from '../data/stats';
 import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
 import { AudioManager } from '../engine/audio';
 import { InputManager } from '../engine/input';
@@ -49,8 +50,6 @@ const ARENA = {
   bottom: 408,
 };
 
-const JUMP_VELOCITY = 325;
-const GRAVITY = 940;
 const PASSIVE_MP_PER_SEC = 1.0;
 
 /**
@@ -190,7 +189,7 @@ export class BattleScene {
     }
     if (kind === 'ether') {
       if (this.ethers <= 0) return 'No Ethers left!';
-      const maxMp = this.player.member.species.maxMp;
+      const maxMp = this.player.member.stats.maxMp;
       if (this.player.member.mp >= maxMp) return `${this.player.member.species.name}'s MP is already full!`;
       this.ethers -= 1;
       const gained = Math.min(60, maxMp - this.player.member.mp);
@@ -243,7 +242,7 @@ export class BattleScene {
     const enemySpecies = POKEMON_SPECIES[enc.speciesId];
 
     const activeMember = this.party[this.activePartyIndex];
-    activeMember.mp = activeMember.species.maxMp;
+    activeMember.mp = activeMember.stats.maxMp;
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
     this.enemy = this.makeFighter(createPartyMember(enemySpecies, enc.level), true, 540, 235, -1, 0);
@@ -419,7 +418,7 @@ export class BattleScene {
       f.vx *= 0.75;
       f.vy *= 0.75;
       const chargeRate = getChargeMpPerSec(f.member.level);
-      f.member.mp = Math.min(f.member.species.maxMp, f.member.mp + chargeRate * dt);
+      f.member.mp = Math.min(f.member.stats.maxMp, f.member.mp + chargeRate * dt);
       if (Math.random() < 0.55) {
         this.particles.push({
           x: f.x + (Math.random() - 0.5) * 32,
@@ -434,25 +433,25 @@ export class BattleScene {
       }
     }
 
-    // JUMP button (works standalone or combined with directional thumbstick / WASD!)
+    // JUMP button (scaled by Speed: faster Pokémon jump quicker & snappier!)
     const move = this.input.getMoveVector();
     if (this.input.wasPressed('jump') && f.z <= 0.5 && !f.castingMove) {
-      f.vz = JUMP_VELOCITY;
+      f.vz = f.member.stats.jumpVelocity;
       f.isCharging = false;
       this.audio.play('dash_tackle', 0.16);
       this.spawnBurst(f.x, f.y + 10, '#e2e8f0', 7);
       if (move.x !== 0 || move.y !== 0) {
-        f.vx = move.x * f.member.species.moveSpeed * 1.25;
-        f.vy = move.y * f.member.species.moveSpeed * 1.25;
+        f.vx = move.x * f.member.stats.moveSpeed * 1.25;
+        f.vy = move.y * f.member.stats.moveSpeed * 1.25;
         f.facingX = move.x;
         f.facingY = move.y;
       }
     }
 
-    // Directional movement (works on ground and while airborne in a jump!)
+    // Directional movement (60% slowest to 220% fastest based on official Speed stat!)
     if (f.dashTimer <= 0 && !f.castingMove && !f.isCharging) {
       const airBoost = f.z > 1 ? 1.15 : 1.0;
-      const speed = f.member.species.moveSpeed * airBoost;
+      const speed = f.member.stats.moveSpeed * airBoost;
       f.vx = move.x * speed;
       f.vy = move.y * speed;
       if (move.x !== 0 || move.y !== 0) {
@@ -616,7 +615,7 @@ export class BattleScene {
       }
     }
 
-    const speed = e.member.species.moveSpeed * 0.76;
+    const speed = e.member.stats.moveSpeed * 0.74;
     const perpX = -ny * e.aiStrafeDir;
     const perpY = nx * e.aiStrafeDir;
 
@@ -640,7 +639,7 @@ export class BattleScene {
     if (f.basicCooldown > 0) f.basicCooldown = Math.max(0, f.basicCooldown - dt);
 
     // Slow passive MP recovery (~1 MP/sec); hold CHG to speed up!
-    f.member.mp = Math.min(f.member.species.maxMp, f.member.mp + PASSIVE_MP_PER_SEC * dt);
+    f.member.mp = Math.min(f.member.stats.maxMp, f.member.mp + PASSIVE_MP_PER_SEC * dt);
 
     for (const moveId of Object.keys(f.member.cooldowns)) {
       if (f.member.cooldowns[moveId] > 0) {
@@ -648,10 +647,10 @@ export class BattleScene {
       }
     }
 
-    // Jump physics (z height)
+    // Jump physics scaled by Speed
     if (f.z > 0 || f.vz > 0) {
       f.z += f.vz * dt;
-      f.vz -= GRAVITY * dt;
+      f.vz -= f.member.stats.jumpGravity * dt;
       if (f.z <= 0) {
         f.z = 0;
         f.vz = 0;
@@ -821,37 +820,47 @@ export class BattleScene {
   private applyHit(a: ActiveAttack, attacker: Fighter, target: Fighter): void {
     const typeMult = getTypeMultiplier(a.move.type, target.member.species.types);
     const stab = attacker.member.species.types.includes(a.move.type) ? 1.2 : 1.0;
-    const atkRatio = attacker.member.species.attack / Math.max(25, target.member.species.defense);
-    const variance = 0.92 + Math.random() * 0.16;
+    const isPhysical = a.move.category === 'physical';
+    const isCrit = typeMult > 0 && Math.random() < attacker.member.stats.critChance;
 
-    const rawDamage = Math.round(a.move.power * 0.42 * atkRatio * stab * typeMult * variance);
-    const damage = typeMult === 0 ? 0 : Math.max(2, rawDamage);
+    const damage = calculateDamage({
+      level: attacker.member.level,
+      power: a.move.power,
+      isPhysical,
+      attacker: attacker.member.stats,
+      defender: target.member.stats,
+      stab,
+      typeMultiplier: typeMult,
+      isCrit,
+    });
 
     target.member.hp = Math.max(0, target.member.hp - damage);
     target.hitFlashTimer = 0.14;
     target.invulnTimer = 0.18;
     target.isCharging = false;
 
-    const kx = a.dirX * a.move.knockback * 0.14;
-    const ky = a.dirY * a.move.knockback * 0.14;
-    target.x += kx;
-    target.y += ky;
+    // Physical hits deal heavier knockback, resisted by Defender's Defense
+    const kbResist = isPhysical
+      ? Math.max(0.5, Math.min(1.4, attacker.member.stats.attack / Math.max(10, target.member.stats.defense)))
+      : 1.0;
+    target.x += a.dirX * a.move.knockback * 0.14 * kbResist;
+    target.y += a.dirY * a.move.knockback * 0.14 * kbResist;
 
     const burstCount =
       a.move.sizeTier === 'huge' ? 28 : a.move.sizeTier === 'large' ? 18 : a.move.sizeTier === 'medium' ? 12 : 8;
-    this.spawnBurst(target.x, target.y, a.move.color, typeMult >= 2 ? burstCount + 6 : burstCount);
-    this.audio.play(typeMult >= 2 || a.move.sizeTier === 'huge' ? 'hit_super' : 'hit_normal', 0.26);
+    this.spawnBurst(target.x, target.y, a.move.color, typeMult >= 2 || isCrit ? burstCount + 6 : burstCount);
+    this.audio.play(typeMult >= 2 || isCrit || a.move.sizeTier === 'huge' ? 'hit_super' : 'hit_normal', 0.26);
 
     if (typeMult === 0) {
       this.spawnText(target.x, target.y - 24, 'NO EFFECT', '#94a3b8', 0.95);
     } else {
-      const dmgColor = typeMult >= 2 ? '#fde047' : typeMult < 1 ? '#94a3b8' : '#ffffff';
-      const dmgScale = a.move.sizeTier === 'huge' ? 1.35 : typeMult >= 2 ? 1.25 : 1.0;
+      const dmgColor = isCrit ? '#fb7185' : typeMult >= 2 ? '#fde047' : typeMult < 1 ? '#94a3b8' : '#ffffff';
+      const dmgScale = a.move.sizeTier === 'huge' || isCrit ? 1.35 : typeMult >= 2 ? 1.25 : 1.0;
       this.spawnText(target.x, target.y - 24, `-${damage}`, dmgColor, dmgScale);
       if (a.move.sizeTier === 'huge') {
         this.hitstopTimer = 0.08;
         this.triggerShake(0.28, 10);
-      } else if (typeMult >= 2) {
+      } else if (typeMult >= 2 || isCrit) {
         this.hitstopTimer = 0.05;
         this.triggerShake(0.18, 6);
       } else if (a.move.sizeTier === 'large') {
@@ -860,7 +869,9 @@ export class BattleScene {
         this.triggerShake(0.09, 2.5);
       }
 
-      if (typeMult >= 2) {
+      if (isCrit) {
+        this.spawnText(target.x, target.y - 42, 'CRITICAL HIT!', '#fb7185', 0.9);
+      } else if (typeMult >= 2) {
         this.spawnText(target.x, target.y - 42, 'SUPER EFFECTIVE!', '#fbbf24', 0.85);
       } else if (typeMult < 1) {
         this.spawnText(target.x, target.y - 42, 'NOT VERY EFFECTIVE', '#cbd5e1', 0.78);
@@ -1042,8 +1053,7 @@ export class BattleScene {
   }
 
   private getMaxHp(member: PartyMember): number {
-    const scale = 1 + (member.level - 10) * 0.04;
-    return Math.round(member.species.maxHp * scale);
+    return member.stats.maxHp;
   }
 
   public render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -1289,23 +1299,31 @@ export class BattleScene {
 
     if (this.isPaused) {
       const pSp = this.player.member.species;
+      const ps = this.player.member.stats;
       const eSp = this.enemy.member.species;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
       ctx.fillRect(0, 68, width, height - 134);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fde047';
       ctx.font = 'bold 26px ui-monospace, monospace';
-      ctx.fillText('PAUSED', width / 2, 185);
+      ctx.fillText('PAUSED', width / 2, 168);
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 13px sans-serif';
       ctx.fillText(
-        `#${String(pSp.dexNumber).padStart(3, '0')} ${pSp.name} (${pSp.heightM.toFixed(1)}m • ${pSp.weightKg}kg)  vs  #${String(eSp.dexNumber).padStart(3, '0')} ${eSp.name} (${eSp.heightM.toFixed(1)}m • ${eSp.weightKg}kg)`,
+        `#${String(pSp.dexNumber).padStart(3, '0')} ${pSp.name} (${pSp.heightM.toFixed(1)}m • Lv.${this.player.member.level})  vs  #${String(eSp.dexNumber).padStart(3, '0')} ${eSp.name} (${eSp.heightM.toFixed(1)}m • Lv.${this.enemy.member.level})`,
         width / 2,
-        226,
+        205,
+      );
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      ctx.fillText(
+        `HP ${ps.maxHp}  •  ATK ${ps.attack}  •  DEF ${ps.defense}  •  SP.ATK ${ps.spAttack}  •  SP.DEF ${ps.spDefense}  •  SPD ${ps.speed} (${ps.moveSpeed}px/s)`,
+        width / 2,
+        238,
       );
       ctx.fillStyle = '#93c5fd';
-      ctx.font = '13px sans-serif';
-      ctx.fillText('Press START to resume  •  Press SELECT to switch Pokémon', width / 2, 260);
+      ctx.font = '12.5px sans-serif';
+      ctx.fillText('Press START to resume  •  Press SELECT for Pokédex & Bag', width / 2, 272);
     }
 
     if (this.state === 'campaign_clear') {
@@ -1337,7 +1355,7 @@ export class BattleScene {
   ): void {
     const maxHp = this.getMaxHp(member);
     const hpRatio = Math.max(0, member.hp / maxHp);
-    const mpRatio = Math.max(0, member.mp / member.species.maxMp);
+    const mpRatio = Math.max(0, member.mp / member.stats.maxMp);
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f8fafc';
@@ -1374,7 +1392,7 @@ export class BattleScene {
     ctx.fillStyle = '#e0f2fe';
     ctx.font = 'bold 9px ui-monospace, monospace';
     ctx.fillText(
-      `MP ${Math.floor(member.mp)}/${member.species.maxMp}`,
+      `MP ${Math.floor(member.mp)}/${member.stats.maxMp}`,
       isEnemy ? x + w - 4 : x + 4,
       mpY + 8,
     );

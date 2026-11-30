@@ -1,11 +1,13 @@
 import { MoveDef } from '../data/moves';
 import { PokemonSpecies } from '../data/pokemon';
+import { computeBattleStats, ComputedStats } from '../data/stats';
 
 export interface PartyMember {
   species: PokemonSpecies;
   hp: number;
   mp: number;
   level: number;
+  stats: ComputedStats;
   cooldowns: Record<string, number>;
 }
 
@@ -88,13 +90,14 @@ export interface FloatingText {
   scale: number;
 }
 
-export function createPartyMember(species: PokemonSpecies, level = 12): PartyMember {
-  const scale = 1 + (level - 10) * 0.04;
+export function createPartyMember(species: PokemonSpecies, level = 14): PartyMember {
+  const stats = computeBattleStats(species.dexNumber, level);
   return {
     species,
-    hp: Math.round(species.maxHp * scale),
-    mp: species.maxMp,
+    hp: stats.maxHp,
+    mp: stats.maxMp,
     level,
+    stats,
     cooldowns: {},
   };
 }
