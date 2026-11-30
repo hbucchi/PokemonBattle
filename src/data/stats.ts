@@ -14,6 +14,7 @@ export interface ComputedStats {
   jumpVelocity: number; // vertical launch speed scaled by Speed
   jumpGravity: number; // gravity scaled so fast Pokémon jump snappier
   critChance: number; // 0.04 to 0.16 scaled by Speed
+  cooldownRecoveryRate: number; // 0.65x (slowest) to 1.55x (fastest) ability cooldown recovery
 }
 
 // Slower tactical GBA pacing baseline
@@ -100,6 +101,8 @@ export function computeBattleStats(dexNumber: number, level: number, weightKg = 
   const jumpGravity = Math.round(880 * (0.85 + t * 0.4));
 
   const critChance = 0.04 + t * 0.12;
+  // Faster Pokémon recover ability cooldowns faster (0.65x slowest -> 1.55x fastest)
+  const cooldownRecoveryRate = Number((0.65 + t * 0.9).toFixed(2));
 
   return {
     maxHp,
@@ -115,6 +118,7 @@ export function computeBattleStats(dexNumber: number, level: number, weightKg = 
     jumpVelocity,
     jumpGravity,
     critChance,
+    cooldownRecoveryRate,
   };
 }
 

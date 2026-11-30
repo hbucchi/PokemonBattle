@@ -33,6 +33,11 @@ export interface Fighter {
   dashDirY: number;
   isCharging: boolean;
   isFlying: boolean;
+  // Boss Teleport warp state (Mewtwo & Mew)
+  teleportTimer: number;
+  teleportTargetX: number;
+  teleportTargetY: number;
+  teleportMove: MoveDef | null;
   // Active cast windup before a move fires
   castingMove: MoveDef | null;
   castTimer: number;

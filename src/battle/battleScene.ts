@@ -337,6 +337,10 @@ export class BattleScene {
       dashDirY: facingY,
       isCharging: false,
       isFlying: false,
+      teleportTimer: 0,
+      teleportTargetX: x,
+      teleportTargetY: y,
+      teleportMove: null,
       castingMove: null,
       castTimer: 0,
       castDirX: facingX,
@@ -576,8 +580,13 @@ export class BattleScene {
     return { x: attacker.facingX, y: attacker.facingY };
   }
 
+  private getMoveCooldown(move: MoveDef): number {
+    // Higher tactical cooldowns so Pokémon don't spam attacks; Speed stat controls recovery speed!
+    return Math.max(1.1, Number((move.cooldown * 1.75).toFixed(2)));
+  }
+
   private tryUseMove(fighter: Fighter, move: MoveDef, target: Fighter, slotIndex = 1): boolean {
-    if (fighter.castingMove || fighter.dashTimer > 0) return false;
+    if (fighter.castingMove || fighter.dashTimer > 0 || fighter.teleportTimer > 0) return false;
     const cd = fighter.member.cooldowns[move.id] ?? 0;
     if (cd > 0) return false;
 
@@ -590,7 +599,7 @@ export class BattleScene {
     }
 
     fighter.member.mp -= cost;
-    fighter.member.cooldowns[move.id] = move.cooldown;
+    fighter.member.cooldowns[move.id] = this.getMoveCooldown(move);
     const rawDir = this.getAimDirection(fighter, target);
     const dir = applyAccuracyDeviation(rawDir.x, rawDir.y, fighter.member.level);
     fighter.facingX = dir.x;
@@ -610,6 +619,39 @@ export class BattleScene {
     fighter.castingMove = null;
 
     this.audio.play(move.sfxId, 0.24);
+
+    // Boss Teleport Special (Mewtwo & Mew): vanish, warp near opponent, and strike on arrival!
+    if (move.archetype === 'teleport') {
+      const target = fighter.isEnemy ? this.player : this.enemy;
+      this.spawnBurst(fighter.x, fighter.y, '#c084fc', 20);
+      this.spawnBurst(fighter.x, fighter.y, '#38bdf8', 10);
+      this.spawnText(fighter.x, fighter.y - 26, 'TELEPORT!', '#e879f9', 1.0);
+
+      // Appear behind/beside the target at ambush range
+      let flankAngle = Math.atan2(-target.facingY, -target.facingX) + (Math.random() - 0.5) * 1.1;
+      if (!fighter.isEnemy) {
+        const mv = this.input.getMoveVector();
+        if (Math.hypot(mv.x, mv.y) > 0.25) {
+          flankAngle = Math.atan2(mv.y, mv.x);
+        }
+      }
+      const ambushDist = target.member.species.radius + fighter.member.species.radius + 26;
+      const r = fighter.member.species.radius;
+      fighter.teleportTargetX = Math.max(
+        ARENA.left + r + 8,
+        Math.min(ARENA.right - r - 8, target.x + Math.cos(flankAngle) * ambushDist),
+      );
+      fighter.teleportTargetY = Math.max(
+        ARENA.top + r + 8,
+        Math.min(ARENA.bottom - r - 8, target.y + Math.sin(flankAngle) * ambushDist),
+      );
+      fighter.teleportTimer = 0.24;
+      fighter.teleportMove = move;
+      fighter.invulnTimer = Math.max(fighter.invulnTimer, 0.36);
+      fighter.vx = 0;
+      fighter.vy = 0;
+      return;
+    }
 
     if (move.archetype === 'dash') {
       fighter.dashTimer = move.duration;
@@ -643,11 +685,51 @@ export class BattleScene {
     });
   }
 
+  private completeTeleport(fighter: Fighter): void {
+    const move = fighter.teleportMove;
+    fighter.teleportMove = null;
+    fighter.x = fighter.teleportTargetX;
+    fighter.y = fighter.teleportTargetY;
+
+    const target = fighter.isEnemy ? this.player : this.enemy;
+    const dir = this.getAimDirection(fighter, target);
+    fighter.facingX = dir.x;
+    fighter.facingY = dir.y;
+
+    this.audio.play('aoe_burst', 0.26);
+    this.spawnBurst(fighter.x, fighter.y, '#e879f9', 24);
+    this.spawnBurst(fighter.x, fighter.y, '#f5d0fe', 12);
+
+    if (move) {
+      // Unleash an immediate psychic ambush shockwave right on reappearance!
+      const strikeMove: MoveDef = { ...move, archetype: 'aoe' };
+      this.attacks.push({
+        id: this.nextAttackId++,
+        move: strikeMove,
+        ownerIsEnemy: fighter.isEnemy,
+        x: fighter.x,
+        y: fighter.y,
+        vx: 0,
+        vy: 0,
+        dirX: dir.x,
+        dirY: dir.y,
+        elapsed: 0,
+        duration: strikeMove.duration,
+        distanceTraveled: 0,
+        hasHit: false,
+      });
+    }
+
+    if (fighter.isEnemy) {
+      fighter.aiThinkTimer = 0.28;
+    }
+  }
+
   private updateEnemyAI(dt: number): void {
     const e = this.enemy;
     const p = this.player;
 
-    if (e.castingMove || e.dashTimer > 0) return;
+    if (e.castingMove || e.dashTimer > 0 || e.teleportTimer > 0) return;
 
     const dx = p.x - e.x;
     const dy = p.y - e.y;
@@ -660,7 +742,7 @@ export class BattleScene {
 
     e.aiThinkTimer -= dt;
     if (e.aiThinkTimer <= 0) {
-      e.aiThinkTimer = 0.6 + Math.random() * 0.55;
+      e.aiThinkTimer = 0.7 + Math.random() * 0.55;
       if (Math.random() < 0.45) e.aiStrafeDir *= -1;
 
       const candidates = e.member.species.moves
@@ -670,6 +752,7 @@ export class BattleScene {
           if (!m) return false;
           if ((e.member.cooldowns[m.id] ?? 0) > 0) return false;
           if (e.member.mp < this.getEffectiveMpCost(m, entry.idx)) return false;
+          if (m.archetype === 'teleport') return true;
           if (m.archetype === 'aoe') return dist < m.radius * 1.15;
           if (m.archetype === 'melee') return dist < m.range + 30;
           if (m.archetype === 'beam' || m.archetype === 'cone') return dist < m.range + 20;
@@ -677,7 +760,12 @@ export class BattleScene {
         });
 
       if (candidates.length > 0 && Math.random() < 0.72) {
-        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        // Bosses Mewtwo & Mew prioritize Teleport when ready and at medium/far range!
+        const teleportEntry = candidates.find((c) => c.move.archetype === 'teleport');
+        const chosen =
+          teleportEntry && (dist > 110 || Math.random() < 0.5)
+            ? teleportEntry
+            : candidates[Math.floor(Math.random() * candidates.length)];
         this.tryUseMove(e, chosen.move, p, chosen.idx);
         return;
       }
@@ -706,13 +794,26 @@ export class BattleScene {
     if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt);
     if (f.basicCooldown > 0) f.basicCooldown = Math.max(0, f.basicCooldown - dt);
 
-    // Slow passive MP recovery (~1 MP/sec); hold CHG to speed up!
+    // Slow passive Energy recovery (~1 EN/sec); hold CHG to speed up!
     f.member.mp = Math.min(f.member.stats.maxMp, f.member.mp + PASSIVE_MP_PER_SEC * dt);
 
+    // Speed-scaled cooldown recovery (faster Pokémon recover abilities faster!)
+    const cdStep = dt * f.member.stats.cooldownRecoveryRate;
     for (const moveId of Object.keys(f.member.cooldowns)) {
       if (f.member.cooldowns[moveId] > 0) {
-        f.member.cooldowns[moveId] = Math.max(0, f.member.cooldowns[moveId] - dt);
+        f.member.cooldowns[moveId] = Math.max(0, f.member.cooldowns[moveId] - cdStep);
       }
+    }
+
+    // Active Boss Teleport blink (vanished in transit)
+    if (f.teleportTimer > 0) {
+      f.teleportTimer = Math.max(0, f.teleportTimer - dt);
+      f.vx = 0;
+      f.vy = 0;
+      if (f.teleportTimer <= 0) {
+        this.completeTeleport(f);
+      }
+      return;
     }
 
     // Jump & persistent Flying physics
@@ -776,8 +877,15 @@ export class BattleScene {
   }
 
   private separateFighters(): void {
-    // Allow jumping right over the opponent!
-    if (this.player.z > 18 || this.enemy.z > 18) return;
+    // Allow jumping right over or teleporting past the opponent!
+    if (
+      this.player.z > 18 ||
+      this.enemy.z > 18 ||
+      this.player.teleportTimer > 0 ||
+      this.enemy.teleportTimer > 0
+    ) {
+      return;
+    }
     const dx = this.enemy.x - this.player.x;
     const dy = this.enemy.y - this.player.y;
     const dist = Math.hypot(dx, dy) || 0.01;
@@ -851,7 +959,13 @@ export class BattleScene {
       const isPhysical = a.move.category === 'physical';
       const dodgedByJump = !targetIsAirborneFlying && target.z > 16;
 
-      if (!a.hasHit && !dodgedByJump && target.invulnTimer <= 0 && this.checkAttackHit(a, target)) {
+      if (
+        !a.hasHit &&
+        !dodgedByJump &&
+        target.teleportTimer <= 0 &&
+        target.invulnTimer <= 0 &&
+        this.checkAttackHit(a, target)
+      ) {
         if (targetIsAirborneFlying && isPhysical) {
           if (!a.immuneShown) {
             a.immuneShown = true;
@@ -1243,6 +1357,24 @@ export class BattleScene {
     const fighters = [this.player, this.enemy].sort((a, b) => a.y - b.y);
     for (const f of fighters) {
       if (f.member.hp > 0) {
+        if (f.teleportTimer > 0) {
+          // Vanished in transit — draw pulsing psychic warp-in ring at destination!
+          const p = 1 - Math.min(1, f.teleportTimer / 0.24);
+          ctx.save();
+          ctx.strokeStyle = '#e879f9';
+          ctx.lineWidth = 3;
+          ctx.globalAlpha = 0.35 + p * 0.65;
+          ctx.beginPath();
+          ctx.arc(f.teleportTargetX, f.teleportTargetY, 34 * (1 - p * 0.65), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#f5d0fe';
+          ctx.globalAlpha = p * 0.55;
+          ctx.beginPath();
+          ctx.arc(f.teleportTargetX, f.teleportTargetY, 10 + p * 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          continue;
+        }
         drawPokemonSprite(ctx, {
           species: f.member.species,
           x: f.x,
@@ -1415,7 +1547,7 @@ export class BattleScene {
       ctx.strokeRect(sx, slotY, slotW, slotH);
 
       if (cd > 0) {
-        const ratio = cd / move.cooldown;
+        const ratio = Math.min(1, cd / this.getMoveCooldown(move));
         ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
         ctx.fillRect(sx, slotY, slotW, slotH * ratio);
       }
@@ -1438,9 +1570,10 @@ export class BattleScene {
       ctx.fillText(effCost === 0 ? 'BASIC • 0 EN' : `${effCost} EN`, sx + 7, slotY + 43);
 
       if (cd > 0) {
+        const realSec = cd / Math.max(0.1, this.player.member.stats.cooldownRecoveryRate);
         ctx.textAlign = 'right';
         ctx.fillStyle = '#fde047';
-        ctx.fillText(`${cd.toFixed(1)}s`, sx + slotW - 7, slotY + 43);
+        ctx.fillText(`${realSec.toFixed(1)}s`, sx + slotW - 7, slotY + 43);
       }
     }
 

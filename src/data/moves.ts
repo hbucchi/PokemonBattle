@@ -1,7 +1,7 @@
 import { GEN1_ALL_MOVES } from './gen1MovesCatalog';
 import { PokemonType } from './types';
 
-export type MoveArchetype = 'melee' | 'dash' | 'projectile' | 'beam' | 'cone' | 'aoe';
+export type MoveArchetype = 'melee' | 'dash' | 'projectile' | 'beam' | 'cone' | 'aoe' | 'teleport';
 export type MoveCategory = 'physical' | 'special';
 export type MoveSizeTier = 'small' | 'medium' | 'large' | 'huge';
 export type MoveVfxStyle =
@@ -245,6 +245,28 @@ const EXTRA_MOVES: Record<string, MoveDef> = {
     coreColor: '#e9d5ff',
     sfxId: 'aoe_burst',
     description: 'Hurls a shadowy orb of ghostly energy.',
+  },
+  teleport: {
+    id: 'teleport',
+    name: 'Teleport',
+    type: 'psychic',
+    category: 'special',
+    archetype: 'teleport',
+    sizeTier: 'large',
+    vfxStyle: 'psychic',
+    power: 92,
+    mpCost: 28,
+    cooldown: 2.2,
+    castTime: 0.08,
+    range: 360,
+    speed: 0,
+    radius: 82,
+    duration: 0.34,
+    knockback: 220,
+    color: '#c084fc',
+    coreColor: '#f5d0fe',
+    sfxId: 'switch_pokemon',
+    description: 'Boss Warp: vanishes in psychic light, reappears beside the foe, and strikes!',
   },
 };
 
