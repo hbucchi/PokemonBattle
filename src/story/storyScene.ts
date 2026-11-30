@@ -109,20 +109,42 @@ export class StoryScene {
 
   private menuOpen = false;
   private onMenuToggle?: (open: boolean) => void;
-  private onWildEncounter?: (speciesId: string, level: number) => void;
+  private onWildEncounter?: (speciesId: string, level: number, isGymBattle?: boolean) => void;
 
   constructor(
     private readonly input: InputManager,
     private readonly audio: AudioManager,
   ) {
     for (const id of STORY_SPRITE_IDS) getStorySprite(id);
+    this.syncMusic();
+  }
+
+  public syncMusic(): void {
+    this.audio.setMusicDuck(false);
+    if (
+      this.mapId === 'pewter_city' ||
+      this.mapId === 'pewter_pokecenter' ||
+      this.mapId === 'pewter_gym'
+    ) {
+      this.audio.playMusic('bgm_pewter_city', 0.22);
+    } else if (
+      this.mapId === 'route_1' ||
+      this.mapId === 'route1_house' ||
+      this.mapId === 'route_2'
+    ) {
+      this.audio.playMusic('bgm_route', 0.22);
+    } else {
+      this.audio.playMusic('bgm_pallet_town', 0.22);
+    }
   }
 
   public setMenuToggleListener(cb: (open: boolean) => void): void {
     this.onMenuToggle = cb;
   }
 
-  public setWildEncounterListener(cb: (speciesId: string, level: number) => void): void {
+  public setWildEncounterListener(
+    cb: (speciesId: string, level: number, isGymBattle?: boolean) => void,
+  ): void {
     this.onWildEncounter = cb;
   }
 
@@ -151,6 +173,7 @@ export class StoryScene {
     this.pendingWarp = null;
     this.fadeAlpha = 0;
     this.fadeDir = 'none';
+    this.syncMusic();
   }
 
   private lastSafePoint: { mapId: StoryMapId; x: number; y: number; label: string } = {
@@ -159,7 +182,7 @@ export class StoryScene {
     y: 7,
     label: 'home',
   };
-  private pendingNpcBattle: { speciesId: string; level: number } | null = null;
+  private pendingNpcBattle: { speciesId: string; level: number; isGymBattle?: boolean } | null = null;
 
   public respawnAtSafePoint(revertedEvolution?: boolean): void {
     // Return to last visited Pokémon Center OR right in front of Red's House!
@@ -180,6 +203,7 @@ export class StoryScene {
         : 'All XP gained during that battle was lost. Your team has been healed!',
     ];
     this.dialogIndex = 0;
+    this.syncMusic();
   }
 
   public getCurrentMapTitle(): string {
@@ -200,7 +224,7 @@ export class StoryScene {
       ? 4 + Math.floor(Math.random() * 4) // Lv. 4–7 on Route 2
       : 2 + Math.floor(Math.random() * 4); // Lv. 2–5 on Pallet Town / Route 1
     this.audio.play('grass_cast', 0.28);
-    this.onWildEncounter?.(speciesId, level);
+    this.onWildEncounter?.(speciesId, level, false);
   }
 
   public update(dt: number): void {
@@ -228,6 +252,7 @@ export class StoryScene {
         this.pendingWarp = null;
         this.fadeDir = 'in';
         this.warpCooldown = 0.4;
+        this.syncMusic();
       }
       return;
     }
@@ -254,7 +279,7 @@ export class StoryScene {
           if (this.pendingNpcBattle) {
             const b = this.pendingNpcBattle;
             this.pendingNpcBattle = null;
-            this.onWildEncounter?.(b.speciesId, b.level);
+            this.onWildEncounter?.(b.speciesId, b.level, b.isGymBattle);
           }
         }
       }
@@ -303,7 +328,7 @@ export class StoryScene {
           };
           this.audio.play('catch_success', 0.25);
         } else if (npc.id === 'gym_brock') {
-          this.pendingNpcBattle = { speciesId: 'onix', level: 14 };
+          this.pendingNpcBattle = { speciesId: 'onix', level: 14, isGymBattle: true };
         }
         this.openDialog(npc.lines);
         return;

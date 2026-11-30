@@ -252,5 +252,41 @@
     "text": "Pikachu wins!",
     "voice_settings": { "stability": 0.74, "similarity_boost": 0.8, "style": 0.45 },
     "ffmpeg_filter": "asetrate=44100*0.65,aresample=44100,atempo=1.08,lowpass=f=3200,aecho=0.8:0.88:70|145|230:0.52|0.34|0.20,volume=1.35"
+  },
+  {
+    "id": "bgm_pallet_town",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG peaceful hometown background music, warm acoustic guitar, gentle flute melody, soft chimes and cozy bassline, nostalgic hopeful adventure loop, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=19.4:d=0.6,volume=0.85"
+  },
+  {
+    "id": "bgm_pewter_city",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG stone city town background music, upbeat cheerful brass, marimba, crisp light marching snare and bright adventurous melody, welcoming RPG city loop, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=19.4:d=0.6,volume=0.85"
+  },
+  {
+    "id": "bgm_route",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG forest route exploration background music, brisk playful marching drums, bright chiptune lead, cheerful woodwinds and bouncy adventure bassline, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.4,afade=t=out:st=19.4:d=0.6,volume=0.85"
+  },
+  {
+    "id": "bgm_battle_wild",
+    "prompt": "Original instrumental 16-bit Game Boy Advance action RPG wild monster battle theme, fast energetic chiptune synth arpeggios, punchy rock drums, heroic electric guitar lead melody, exciting loop, no vocals",
+    "duration_seconds": 20.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=19.4:d=0.6,volume=0.9"
+  },
+  {
+    "id": "bgm_battle_gym",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG intense Gym Leader boss battle anthem, high adrenaline driving rock electric guitar riffs, epic heroic brass fanfare, fast energetic drums, exhilarating triumphant melody, no vocals",
+    "duration_seconds": 22.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=21.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_battle_rare",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG epic legendary rare monster battle music, dramatic orchestral strings, urgent timpani percussion, pulsing synth bass and electrifying heroic lead melody, high stakes, no vocals",
+    "duration_seconds": 22.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=21.4:d=0.6,volume=0.92"
   }
 ]

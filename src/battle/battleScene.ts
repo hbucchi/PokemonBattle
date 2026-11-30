@@ -248,7 +248,7 @@ export class BattleScene {
     this.spawnNextRandomEncounter(false);
   }
 
-  public startWildStoryBattle(speciesId: string, level = 5): void {
+  public startWildStoryBattle(speciesId: string, level = 5, isGymBattle = false): void {
     this.battleMode = 'story_wild';
     if (!this.storyPartyInitialized || this.party.length === 0) {
       // Story Mode starts with ONLY Charmander Lv.5!
@@ -274,7 +274,7 @@ export class BattleScene {
       species: wildSpecies,
       level,
       isRare: false,
-      arenaTheme: 'grass',
+      arenaTheme: isGymBattle ? 'gym' : 'grass',
     };
 
     this.isPaused = false;
@@ -283,10 +283,13 @@ export class BattleScene {
     this.fatalityCutscene = null;
     this.evolutionCutscene = null;
     this.pendingStoryVictoryChoice = null;
-    this.enemyTotalBattleXp = calcBattleXpReward(wildSpecies.dexNumber, level, false);
+    this.enemyTotalBattleXp = calcBattleXpReward(wildSpecies.dexNumber, level, isGymBattle);
     this.enemyXpGrantedSoFar = 0;
     this.snapshotPartyBeforeBattle();
     this.onMenuToggle?.(false);
+
+    this.audio.setMusicDuck(false);
+    this.audio.playMusic(isGymBattle ? 'bgm_battle_gym' : 'bgm_battle_wild', isGymBattle ? 0.28 : 0.24);
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
     this.enemy = this.makeFighter(createPartyMember(wildSpecies, level), true, 540, 235, -1, 0);
@@ -295,7 +298,12 @@ export class BattleScene {
     this.particles = [];
     this.floatingTexts = [];
     this.state = 'fighting';
-    this.showBanner(`Wild ${wildSpecies.name} (Lv.${level}) appeared!`, 2.2);
+    this.showBanner(
+      isGymBattle
+        ? `GYM LEADER BROCK sent out ${wildSpecies.name} (Lv.${level})!`
+        : `Wild ${wildSpecies.name} (Lv.${level}) appeared!`,
+      2.4,
+    );
   }
 
   private snapshotPartyBeforeBattle(): void {
@@ -578,6 +586,8 @@ export class BattleScene {
     this.state = 'fighting';
 
     if (!silent) {
+      this.audio.setMusicDuck(false);
+      this.audio.playMusic(enc.isRare ? 'bgm_battle_rare' : 'bgm_battle_wild', enc.isRare ? 0.28 : 0.24);
       const prefix = enc.isRare ? '★ RARE ENCOUNTER! ' : 'Wild ';
       this.showBanner(`${prefix}${enc.species.name} (Lv.${enc.level}) appeared!`, 2.4);
     }
@@ -635,6 +645,7 @@ export class BattleScene {
 
     // Play slow, cinematic Mortal Kombat-style Fatality execution sequence (8.2s)!
     if (this.fatalityCutscene) {
+      this.audio.setMusicDuck(true);
       const fc = this.fatalityCutscene;
       const prev = fc.elapsed;
       fc.elapsed += dt;
@@ -677,6 +688,7 @@ export class BattleScene {
           this.input.wasPressed('attack'));
       if (fc.elapsed >= fc.duration || skip) {
         this.fatalityCutscene = null;
+        this.audio.setMusicDuck(false);
         if (!this.evolutionCutscene) {
           this.leaveWildBattle();
         }
@@ -686,6 +698,7 @@ export class BattleScene {
 
     // Play classic shining Pokémon Evolution cutscene (even right in the middle of battle!)
     if (this.evolutionCutscene) {
+      this.audio.setMusicDuck(true);
       const ev = this.evolutionCutscene;
       const prev = ev.elapsed;
       ev.elapsed += dt;
@@ -699,6 +712,7 @@ export class BattleScene {
           this.input.wasPressed('attack'));
       if (ev.elapsed >= ev.duration || skip) {
         this.evolutionCutscene = null;
+        this.audio.setMusicDuck(false);
         if (this.pendingStoryVictoryChoice) {
           const pending = this.pendingStoryVictoryChoice;
           this.pendingStoryVictoryChoice = null;

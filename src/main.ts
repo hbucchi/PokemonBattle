@@ -428,6 +428,7 @@ function renderMenu(): void {
         } else if (nav === 'story') {
           closeActiveMenu();
           activeMode = 'story';
+          storyScene.syncMusic();
           canvas.focus();
         } else if (nav === 'draft') {
           closeActiveMenu();
@@ -571,6 +572,7 @@ scene.setStoryBattleListeners(
   () => {
     wildChoiceModal?.classList.add('hidden');
     activeMode = 'story';
+    storyScene.syncMusic();
     canvas.focus();
   },
   (revertedEvolution) => {
@@ -603,10 +605,10 @@ wildBtnFatality?.addEventListener('click', () => {
 
 scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
-storyScene.setWildEncounterListener((speciesId, level) => {
+storyScene.setWildEncounterListener((speciesId, level, isGymBattle) => {
   wildChoiceModal?.classList.add('hidden');
   activeMode = 'battle';
-  scene.startWildStoryBattle(speciesId, level);
+  scene.startWildStoryBattle(speciesId, level, isGymBattle);
   canvas.focus();
 });
 

@@ -6,7 +6,30 @@
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private fileBuffers = new Map<string, AudioBuffer | 'missing'>();
+  private loadingPromises = new Map<string, Promise<void>>();
   private muted = false;
+
+  // Looping BGM music state
+  private desiredMusicId: string | null = null;
+  private activeMusicId: string | null = null;
+  private musicSource: AudioBufferSourceNode | null = null;
+  private musicGain: GainNode | null = null;
+  private musicBaseVolume = 0.24;
+  private musicDucked = false;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      const unlock = () => {
+        const ctx = this.ensureContext();
+        if (ctx && this.desiredMusicId && this.activeMusicId !== this.desiredMusicId) {
+          void this.startMusicIfReady(this.desiredMusicId);
+        }
+      };
+      window.addEventListener('pointerdown', unlock, { passive: true });
+      window.addEventListener('keydown', unlock, { passive: true });
+      window.addEventListener('touchstart', unlock, { passive: true });
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -30,32 +53,130 @@ export class AudioManager {
 
   private async tryLoadAudioFile(sfxId: string): Promise<void> {
     if (this.fileBuffers.has(sfxId)) return;
-    try {
-      const embedded = (window as unknown as { __EMBEDDED_SFX__?: Record<string, string> })
-        .__EMBEDDED_SFX__?.[sfxId];
+    const existing = this.loadingPromises.get(sfxId);
+    if (existing) return existing;
 
-      let arr: ArrayBuffer;
-      if (embedded) {
-        const binary = atob(embedded);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-        arr = bytes.buffer;
-      } else {
-        const res = await fetch(`./audio/${sfxId}.mp3`);
-        if (!res.ok) {
-          this.fileBuffers.set(sfxId, 'missing');
-          return;
+    const p = (async () => {
+      try {
+        const embedded = (window as unknown as { __EMBEDDED_SFX__?: Record<string, string> })
+          .__EMBEDDED_SFX__?.[sfxId];
+
+        let arr: ArrayBuffer;
+        if (embedded) {
+          const binary = atob(embedded);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          arr = bytes.buffer;
+        } else {
+          const res = await fetch(`./audio/${sfxId}.mp3`);
+          if (!res.ok) {
+            this.fileBuffers.set(sfxId, 'missing');
+            return;
+          }
+          arr = await res.arrayBuffer();
         }
-        arr = await res.arrayBuffer();
-      }
 
-      const ctx = this.ensureContext();
-      if (!ctx) return;
-      const decoded = await ctx.decodeAudioData(arr);
-      this.fileBuffers.set(sfxId, decoded);
-    } catch {
-      this.fileBuffers.set(sfxId, 'missing');
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const decoded = await ctx.decodeAudioData(arr);
+        this.fileBuffers.set(sfxId, decoded);
+      } catch {
+        this.fileBuffers.set(sfxId, 'missing');
+      } finally {
+        this.loadingPromises.delete(sfxId);
+      }
+    })();
+
+    this.loadingPromises.set(sfxId, p);
+    return p;
+  }
+
+  public playMusic(trackId: string, volume = 0.24): void {
+    this.musicBaseVolume = volume;
+    if (this.desiredMusicId === trackId && this.activeMusicId === trackId) {
+      this.applyMusicGain();
+      return;
     }
+    this.desiredMusicId = trackId;
+    void this.startMusicIfReady(trackId);
+  }
+
+  public stopMusic(): void {
+    this.desiredMusicId = null;
+    this.activeMusicId = null;
+    if (this.musicSource) {
+      try {
+        this.musicSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.musicSource.disconnect();
+      this.musicSource = null;
+    }
+    if (this.musicGain) {
+      this.musicGain.disconnect();
+      this.musicGain = null;
+    }
+  }
+
+  public setMusicDuck(ducked: boolean): void {
+    if (this.musicDucked === ducked) return;
+    this.musicDucked = ducked;
+    this.applyMusicGain();
+  }
+
+  private applyMusicGain(): void {
+    if (!this.ctx || !this.musicGain) return;
+    const target = this.muted ? 0 : this.musicBaseVolume * (this.musicDucked ? 0.18 : 1.0);
+    this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.12);
+  }
+
+  private async startMusicIfReady(trackId: string): Promise<void> {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    await this.tryLoadAudioFile(trackId);
+    if (this.desiredMusicId !== trackId) return;
+
+    const buf = this.fileBuffers.get(trackId);
+    if (!buf || buf === 'missing') return;
+
+    // Fade out & stop previous track cleanly
+    if (this.musicSource) {
+      const oldSrc = this.musicSource;
+      const oldGain = this.musicGain;
+      this.musicSource = null;
+      this.musicGain = null;
+      if (oldGain) {
+        oldGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
+      }
+      setTimeout(() => {
+        try {
+          oldSrc.stop();
+          oldSrc.disconnect();
+          oldGain?.disconnect();
+        } catch {
+          // ignore
+        }
+      }, 320);
+    }
+
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    src.buffer = buf;
+    src.loop = true;
+
+    const targetVol = this.muted ? 0 : this.musicBaseVolume * (this.musicDucked ? 0.18 : 1.0);
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.001, targetVol), ctx.currentTime + 0.45);
+
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+
+    this.musicSource = src;
+    this.musicGain = gain;
+    this.activeMusicId = trackId;
   }
 
   public play(sfxId: string, volume = 0.25): void {
