@@ -378,5 +378,17 @@
     "prompt": "Original instrumental 16-bit Game Boy Advance RPG epic legendary rare monster battle music, dramatic orchestral strings, urgent timpani percussion, pulsing synth bass and electrifying heroic lead melody, high stakes, no vocals",
     "duration_seconds": 22.0,
     "ffmpeg_filter": "afade=t=in:st=0:d=0.3,afade=t=out:st=21.4:d=0.6,volume=0.92"
+  },
+  {
+    "id": "bgm_defeat",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG somber game over defeat theme, slow melancholic descending synth organ and gentle sad strings, dramatic nostalgic loss jingle, no vocals",
+    "duration_seconds": 5.5,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.15,afade=t=out:st=4.7:d=0.8,volume=0.92"
+  },
+  {
+    "id": "bgm_gym_victory",
+    "prompt": "Original instrumental 16-bit Game Boy Advance RPG triumphant Gym Leader victory fanfare music, celebratory heroic brass horns, joyous upbeat snare march and sparkling chiptune victory melody, no vocals",
+    "duration_seconds": 14.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.2,afade=t=out:st=13.3:d=0.7,volume=0.92"
   }
 ]

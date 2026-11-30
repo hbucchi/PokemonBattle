@@ -58,6 +58,12 @@ export interface Fighter {
   teleportTargetX: number;
   teleportTargetY: number;
   teleportMove: MoveDef | null;
+  // Underground Dig ambush state (Onix & Ground-types: 3s underground immune -> 1s cracked floor telegraph -> eruption!)
+  digPhase: 'none' | 'underground' | 'telegraph';
+  digTimer: number;
+  digTargetX: number;
+  digTargetY: number;
+  digCooldown: number;
   // Active cast windup before a move fires
   castingMove: MoveDef | null;
   castTimer: number;

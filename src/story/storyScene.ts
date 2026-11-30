@@ -111,6 +111,16 @@ export class StoryScene {
   private menuOpen = false;
   private onMenuToggle?: (open: boolean) => void;
   private onWildEncounter?: (speciesId: string, level: number, isGymBattle?: boolean) => void;
+  private onGymChallenge?: (
+    leaderInfo: {
+      leaderName: string;
+      leaderSpriteId: string;
+      badgeName: string;
+      victoryLines: string[];
+    },
+    roster: Array<{ speciesId: string; level: number }>,
+  ) => void;
+  private hasBadgeCheck?: (badgeName: string) => boolean;
   private onHealParty?: () => void;
 
   constructor(
@@ -123,6 +133,24 @@ export class StoryScene {
 
   public setHealPartyListener(cb: () => void): void {
     this.onHealParty = cb;
+  }
+
+  public setBadgeChecker(cb: (badgeName: string) => boolean): void {
+    this.hasBadgeCheck = cb;
+  }
+
+  public setGymChallengeListener(
+    cb: (
+      leaderInfo: {
+        leaderName: string;
+        leaderSpriteId: string;
+        badgeName: string;
+        victoryLines: string[];
+      },
+      roster: Array<{ speciesId: string; level: number }>,
+    ) => void,
+  ): void {
+    this.onGymChallenge = cb;
   }
 
   public syncMusic(): void {
@@ -189,6 +217,15 @@ export class StoryScene {
     label: 'home',
   };
   private pendingNpcBattle: { speciesId: string; level: number; isGymBattle?: boolean } | null = null;
+  private pendingGymChallenge: {
+    leaderInfo: {
+      leaderName: string;
+      leaderSpriteId: string;
+      badgeName: string;
+      victoryLines: string[];
+    };
+    roster: Array<{ speciesId: string; level: number }>;
+  } | null = null;
 
   public respawnAtSafePoint(revertedEvolution?: boolean): void {
     // Return to last visited Pokémon Center OR right in front of Red's House!
@@ -200,6 +237,7 @@ export class StoryScene {
     this.facing = 'down';
     this.pendingWarp = null;
     this.pendingNpcBattle = null;
+    this.pendingGymChallenge = null;
     this.fadeAlpha = 0.9;
     this.fadeDir = 'in';
     this.dialogLines = [
@@ -282,7 +320,11 @@ export class StoryScene {
         if (this.dialogIndex >= this.dialogLines.length) {
           this.dialogLines = [];
           this.dialogIndex = 0;
-          if (this.pendingNpcBattle) {
+          if (this.pendingGymChallenge) {
+            const g = this.pendingGymChallenge;
+            this.pendingGymChallenge = null;
+            this.onGymChallenge?.(g.leaderInfo, g.roster);
+          } else if (this.pendingNpcBattle) {
             const b = this.pendingNpcBattle;
             this.pendingNpcBattle = null;
             this.onWildEncounter?.(b.speciesId, b.level, b.isGymBattle);
@@ -334,8 +376,39 @@ export class StoryScene {
           };
           this.onHealParty?.();
           this.audio.play('catch_success', 0.25);
-        } else if (npc.id === 'gym_brock') {
-          this.pendingNpcBattle = { speciesId: 'onix', level: 14, isGymBattle: true };
+          this.openDialog(npc.lines);
+          return;
+        }
+        if (npc.id === 'gym_brock') {
+          if (this.hasBadgeCheck?.('Boulder Badge')) {
+            this.openDialog([
+              'BROCK: You already earned the BOULDER BADGE! Your bond with your POKéMON is rock-solid!',
+              'There are 7 more Gym Leaders waiting across Kanto. Keep training hard, Trainer!',
+            ]);
+            return;
+          }
+          this.pendingGymChallenge = {
+            leaderInfo: {
+              leaderName: 'Brock',
+              leaderSpriteId: 'npc_blue',
+              badgeName: 'Boulder Badge',
+              victoryLines: [
+                'BROCK: I took you for granted! As proof of your victory, here is the BOULDER BADGE!',
+                'You received the BOULDER BADGE! (1 / 8 INSIGNIAS)',
+                'BROCK: The world is huge, Trainer. Keep pushing your POKéMON to new heights!',
+              ],
+            },
+            roster: [
+              { speciesId: 'geodude', level: 10 },
+              { speciesId: 'machop', level: 12 },
+              { speciesId: 'onix', level: 14 },
+            ],
+          };
+          this.openDialog([
+            'BROCK: I\'m BROCK! I\'m PEWTER\'s GYM LEADER! My rock-hard willpower is evident even in my POKéMON!',
+            'BROCK: Show me your best against my GEODUDE, MACHOP, and ONIX!',
+          ]);
+          return;
         }
         this.openDialog(npc.lines);
         return;

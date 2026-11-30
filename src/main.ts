@@ -412,7 +412,7 @@ function renderMenu(): void {
         </button>
         <button type="button" class="menu-main-btn" data-nav="trainer">
           <span>▶ TRAINER CARD</span>
-          <span class="menu-main-sub">Caught: ${summary.caughtCount} • Wins: ${summary.winStreak}</span>
+          <span class="menu-main-sub">Badges: ${summary.badges.length}/8 • Caught: ${summary.caughtCount}</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="mode_select">
           <span>▶ MAIN MENU (STORY / ARENA LV.50)</span>
@@ -451,6 +451,7 @@ function renderMenu(): void {
 
   if (currentMenuView === 'trainer') {
     const summary = scene.getTrainerSummary();
+    const badgeList = summary.badges.length > 0 ? summary.badges.join(', ') : 'None yet — challenge Pewter Gym!';
     menuTitle.textContent = 'TRAINER CARD — RED';
     menuBack.classList.remove('hidden');
     menuBody.innerHTML = `
@@ -459,6 +460,12 @@ function renderMenu(): void {
           <div class="bag-info">
             <span class="bag-name">TRAINER NAME</span>
             <span class="bag-desc">RED (Pallet Town)</span>
+          </div>
+        </div>
+        <div class="bag-row">
+          <div class="bag-info">
+            <span class="bag-name">GYM INSIGNIAS (${summary.badges.length} / 8)</span>
+            <span class="bag-desc">${badgeList}</span>
           </div>
         </div>
         <div class="bag-row">
@@ -644,6 +651,13 @@ wildBtnFatality?.addEventListener('click', () => {
 scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
 storyScene.setHealPartyListener(() => scene.healPartyFull());
+storyScene.setBadgeChecker((badgeName) => scene.hasBadge(badgeName));
+storyScene.setGymChallengeListener((leaderInfo, roster) => {
+  wildChoiceModal?.classList.add('hidden');
+  activeMode = 'battle';
+  scene.startGymBattle(leaderInfo, roster);
+  canvas.focus();
+});
 storyScene.setWildEncounterListener((speciesId, level, isGymBattle) => {
   wildChoiceModal?.classList.add('hidden');
   activeMode = 'battle';

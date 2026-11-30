@@ -69,19 +69,50 @@ export function calcBattleXpReward(enemyDexNumber: number, enemyLevel: number, i
   return Math.max(12, Math.round(((baseYield * enemyLevel) / 5) * rareBonus));
 }
 
+// Evolution stage lookup for Gen 1 (Stage 0 = basic, Stage 1 = 1st evo >= +22%, Stage 2 = final 3-stage evo >= +48%)
+const STAGE_1_EVOS = new Set([
+  2, 5, 8, 11, 14, 17, 20, 22, 24, 26, 28, 30, 33, 36, 38, 40, 42, 44, 47, 49, 51, 53, 55, 57, 59,
+  61, 64, 67, 70, 73, 75, 78, 80, 82, 85, 87, 89, 91, 93, 97, 99, 101, 103, 105, 110, 112, 117, 119,
+  121, 130, 134, 135, 136, 139, 141, 148,
+]);
+const STAGE_2_EVOS = new Set([3, 6, 9, 12, 15, 18, 31, 34, 45, 62, 65, 68, 71, 76, 94, 149]);
+
+export function getEvolutionStageMultiplier(dexNumber: number): number {
+  if (STAGE_2_EVOS.has(dexNumber)) return 1.48;
+  if (STAGE_1_EVOS.has(dexNumber)) return 1.22;
+  return 1.0;
+}
+
 /**
- * Official FireRed/Gen 3 level scaling + Action RPG Speed/Weight/Energy/Stamina/Accuracy mapping.
+ * Expands the power scale by ~2× around a medium base stat (65), so the strongest
+ * Pokémon (e.g., Dragonite, Mewtwo, Alakazam) feel dramatically stronger than medium ones.
+ */
+function amplifyBaseStat(base: number): number {
+  return Math.max(12, Math.round(base * Math.pow(base / 65, 0.72)));
+}
+
+/**
+ * Official FireRed/Gen 3 level scaling + 2× expanded power curve + >=20% evolution stage boost
+ * + Action RPG Speed/Weight/Energy/Stamina/Accuracy mapping.
  */
 export function computeBattleStats(dexNumber: number, level: number, weightKg = 20): ComputedStats {
   const b = getBaseStats(dexNumber);
   const lv = Math.max(1, Math.min(100, level));
+  const evoMult = getEvolutionStageMultiplier(dexNumber);
 
-  const maxHp = Math.floor((2 * b.hp * lv) / 100) + lv + 10;
-  const attack = Math.floor((2 * b.attack * lv) / 100) + 5;
-  const defense = Math.floor((2 * b.defense * lv) / 100) + 5;
-  const spAttack = Math.floor((2 * b.spAttack * lv) / 100) + 5;
-  const spDefense = Math.floor((2 * b.spDefense * lv) / 100) + 5;
-  const speed = Math.floor((2 * b.speed * lv) / 100) + 5;
+  const effHp = amplifyBaseStat(b.hp) * evoMult;
+  const effAtk = amplifyBaseStat(b.attack) * evoMult;
+  const effDef = amplifyBaseStat(b.defense) * evoMult;
+  const effSpA = amplifyBaseStat(b.spAttack) * evoMult;
+  const effSpD = amplifyBaseStat(b.spDefense) * evoMult;
+  const effSpd = amplifyBaseStat(b.speed) * evoMult;
+
+  const maxHp = Math.floor((2 * effHp * lv) / 100) + lv + 12;
+  const attack = Math.floor((2 * effAtk * lv) / 100) + 5;
+  const defense = Math.floor((2 * effDef * lv) / 100) + 5;
+  const spAttack = Math.floor((2 * effSpA * lv) / 100) + 5;
+  const spDefense = Math.floor((2 * effSpD * lv) / 100) + 5;
+  const speed = Math.floor((2 * effSpd * lv) / 100) + 5;
 
   // Max Energy (Special) & Max Stamina (Physical/Jump) share the same level scale
   const maxMp = Math.floor((2 * b.spAttack * lv) / 100) + lv * 2 + 65;

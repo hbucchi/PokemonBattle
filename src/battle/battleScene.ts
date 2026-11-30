@@ -3,7 +3,7 @@ import {
   pickRandomArenaEnemy,
   RandomEncounter,
 } from '../data/evolutions';
-import { getMoveUnlockLevel, isMoveUnlocked, MOVES, MoveDef } from '../data/moves';
+import { isMoveUnlocked, MOVES, MoveDef } from '../data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
 import {
   applyAccuracyDeviation,
@@ -46,6 +46,10 @@ import {
   EvolutionCutsceneState,
   renderEvolutionCutscene,
 } from './evolutionCutscene';
+import {
+  GymVictoryCutsceneState,
+  renderGymVictoryCutscene,
+} from './gymVictoryCutscene';
 
 export type ItemKind = 'potion' | 'pokeball';
 
@@ -124,10 +128,23 @@ export class BattleScene {
   private switchCutscene: PokeballCutsceneState | null = null;
   private fatalityCutscene: FatalityCutsceneState | null = null;
   private evolutionCutscene: EvolutionCutsceneState | null = null;
+  private gymVictoryCutscene: GymVictoryCutsceneState | null = null;
+  private defeatFreezeTimer = 0;
+  private pendingDefeatRevertedEvo = false;
   private pendingStoryVictoryChoice: { enemyName: string; pokeballs: number } | null = null;
   private enemyTotalBattleXp = 0;
   private enemyXpGrantedSoFar = 0;
   private speciesDefeatCount = new Map<string, number>();
+  private badges: string[] = [];
+  private wildTrackBag: number[] = [];
+  private gymTrackBag: number[] = [];
+  private activeGymRoster: Array<{ speciesId: string; level: number }> = [];
+  private activeGymInfo: {
+    leaderName: string;
+    leaderSpriteId: string;
+    badgeName: string;
+    victoryLines: string[];
+  } | null = null;
   private preBattlePartySnapshot: Array<{
     species: PokemonSpecies;
     level: number;
@@ -191,6 +208,33 @@ export class BattleScene {
     this.activePartyIndex = Math.min(this.storyActiveIndex, Math.max(0, this.storyParty.length - 1));
   }
 
+  public hasBadge(badgeName: string): boolean {
+    return this.badges.includes(badgeName);
+  }
+
+  public getBadges(): string[] {
+    return [...this.badges];
+  }
+
+  private drawFromShuffleBag(bag: number[], count: number): number {
+    if (bag.length === 0) {
+      for (let i = 1; i <= count; i++) bag.push(i);
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [bag[i], bag[j]] = [bag[j], bag[i]];
+      }
+    }
+    return bag.pop() ?? 1;
+  }
+
+  private nextWildTrackId(): string {
+    return `bgm_battle_wild_${this.drawFromShuffleBag(this.wildTrackBag, 5)}`;
+  }
+
+  private nextGymTrackId(): string {
+    return `bgm_battle_gym_${this.drawFromShuffleBag(this.gymTrackBag, 12)}`;
+  }
+
   public resetStorySave(): void {
     try {
       window.localStorage.removeItem(this.STORY_SAVE_KEY);
@@ -200,6 +244,7 @@ export class BattleScene {
     this.storyParty = [createPartyMember(POKEMON_SPECIES.charmander, 5)];
     this.storyActiveIndex = 0;
     this.caughtNames = [];
+    this.badges = [];
     this.speciesDefeatCount.clear();
     this.potions = 5;
     this.ethers = 5;
@@ -220,6 +265,7 @@ export class BattleScene {
         ethers: this.ethers,
         pokeballCount: this.pokeballCount,
         caughtNames: this.caughtNames,
+        badges: this.badges,
         speciesDefeatCount: Array.from(this.speciesDefeatCount.entries()),
         party: this.storyParty.map((m) => ({
           speciesId: m.species.id,
@@ -247,6 +293,7 @@ export class BattleScene {
           ethers?: number;
           pokeballCount?: number;
           caughtNames?: string[];
+          badges?: string[];
           speciesDefeatCount?: Array<[string, number]>;
           party?: Array<{
             speciesId: string;
@@ -278,6 +325,7 @@ export class BattleScene {
             if (typeof data.ethers === 'number') this.ethers = data.ethers;
             if (typeof data.pokeballCount === 'number') this.pokeballCount = data.pokeballCount;
             if (Array.isArray(data.caughtNames)) this.caughtNames = data.caughtNames;
+            if (Array.isArray(data.badges)) this.badges = data.badges;
             if (Array.isArray(data.speciesDefeatCount)) {
               this.speciesDefeatCount = new Map(data.speciesDefeatCount);
             }
@@ -326,6 +374,10 @@ export class BattleScene {
 
     const team = validSpecies.length > 0 ? validSpecies : [POKEMON_SPECIES.charmander, POKEMON_SPECIES.squirtle, POKEMON_SPECIES.bulbasaur];
     this.battleMode = 'arena';
+    this.activeGymRoster = [];
+    this.activeGymInfo = null;
+    this.gymVictoryCutscene = null;
+    this.defeatFreezeTimer = 0;
     // In Arena Mode, ALL Pokémon are Lv. 50!
     this.party = team.map((sp) => createPartyMember(sp, 50));
     this.activePartyIndex = 0;
@@ -345,6 +397,10 @@ export class BattleScene {
   public startSandboxAll151(): void {
     this.saveStoryState();
     this.battleMode = 'arena';
+    this.activeGymRoster = [];
+    this.activeGymInfo = null;
+    this.gymVictoryCutscene = null;
+    this.defeatFreezeTimer = 0;
     this.party = ALL_SPECIES_SORTED.map((sp) => createPartyMember(sp, 50));
     const charmanderIdx = this.party.findIndex((m) => m.species.id === 'charmander');
     this.activePartyIndex = charmanderIdx >= 0 ? charmanderIdx : 0;
@@ -366,6 +422,7 @@ export class BattleScene {
     caughtCount: number;
     winStreak: number;
     speciesDefeated: number;
+    badges: string[];
   } {
     let totalDefeats = 0;
     for (const c of this.speciesDefeatCount.values()) totalDefeats += c;
@@ -374,11 +431,32 @@ export class BattleScene {
       caughtCount: this.caughtNames.length,
       winStreak: this.winStreak,
       speciesDefeated: totalDefeats,
+      badges: [...this.badges],
     };
+  }
+
+  public startGymBattle(
+    leaderInfo: {
+      leaderName: string;
+      leaderSpriteId: string;
+      badgeName: string;
+      victoryLines: string[];
+    },
+    roster: Array<{ speciesId: string; level: number }>,
+  ): void {
+    if (roster.length === 0) return;
+    this.activeGymInfo = leaderInfo;
+    this.activeGymRoster = roster.slice(1);
+    const first = roster[0];
+    this.startWildStoryBattle(first.speciesId, first.level, true);
   }
 
   public startWildStoryBattle(speciesId: string, level = 5, isGymBattle = false): void {
     this.battleMode = 'story_wild';
+    if (!isGymBattle) {
+      this.activeGymRoster = [];
+      this.activeGymInfo = null;
+    }
     if (this.storyParty.length === 0) {
       this.loadStoryState();
     }
@@ -397,7 +475,7 @@ export class BattleScene {
     this.storyActiveIndex = this.activePartyIndex;
 
     const activeMember = this.party[this.activePartyIndex];
-    activeMember.mp = activeMember.stats.maxMp;
+    // Energy (MP) does NOT recover between battles — only in-battle CHG, Ethers, or Pokémon Center!
     activeMember.stamina = activeMember.stats.maxStamina;
     activeMember.flyEnergy = MAX_FLY_ENERGY;
 
@@ -414,18 +492,18 @@ export class BattleScene {
     this.awaitingDraft = false;
     this.fatalityCutscene = null;
     this.evolutionCutscene = null;
+    this.gymVictoryCutscene = null;
+    this.defeatFreezeTimer = 0;
     this.pendingStoryVictoryChoice = null;
     const baseXp = calcBattleXpReward(wildSpecies.dexNumber, level, isGymBattle);
-    const xpMult = this.getSpeciesXpMultiplier(wildSpecies.id);
+    const xpMult = isGymBattle ? 1.0 : this.getSpeciesXpMultiplier(wildSpecies.id);
     this.enemyTotalBattleXp = Math.max(1, Math.round(baseXp * xpMult));
     this.enemyXpGrantedSoFar = 0;
     this.snapshotPartyBeforeBattle();
     this.onMenuToggle?.(false);
 
     this.audio.setMusicDuck(false);
-    const gymTrack = `bgm_battle_gym_${1 + Math.floor(Math.random() * 12)}`;
-    const wildTrack = `bgm_battle_wild_${1 + Math.floor(Math.random() * 5)}`;
-    this.audio.playMusic(isGymBattle ? gymTrack : wildTrack, isGymBattle ? 0.28 : 0.24);
+    this.audio.playMusic(isGymBattle ? this.nextGymTrackId() : this.nextWildTrackId(), isGymBattle ? 0.28 : 0.24);
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
     this.enemy = this.makeFighter(createPartyMember(wildSpecies, level), true, 540, 235, -1, 0);
@@ -434,10 +512,11 @@ export class BattleScene {
     this.particles = [];
     this.floatingTexts = [];
     this.state = 'fighting';
-    const deflatorTag = xpMult < 0.995 ? ` (XP ${Math.round(xpMult * 100)}%)` : '';
+    const deflatorTag = !isGymBattle && xpMult < 0.995 ? ` (XP ${Math.round(xpMult * 100)}%)` : '';
+    const leaderName = this.activeGymInfo?.leaderName ?? 'BROCK';
     this.showBanner(
       isGymBattle
-        ? `GYM LEADER BROCK sent out ${wildSpecies.name} (Lv.${level})!`
+        ? `GYM LEADER ${leaderName.toUpperCase()} sent out ${wildSpecies.name} (Lv.${level})!`
         : `Wild ${wildSpecies.name} (Lv.${level}) appeared!${deflatorTag}`,
       2.4,
     );
@@ -535,7 +614,7 @@ export class BattleScene {
   public leaveWildBattle(): void {
     for (const m of this.party) {
       if (m.hp > 0) {
-        m.mp = m.stats.maxMp;
+        // Energy (MP) does NOT refill between battles!
         m.stamina = m.stats.maxStamina;
         m.flyEnergy = MAX_FLY_ENERGY;
       }
@@ -692,18 +771,12 @@ export class BattleScene {
     const basicMove = MOVES[basicId] ?? MOVES.scratch;
     const specSlot = this.getResolvedSpecialSlot(member);
 
-    let selectedMoveName = 'Locked';
+    let selectedMoveName = '—';
     let selectedMoveMp = 0;
     if (specSlot !== null) {
       const move = MOVES[member.species.moves[specSlot]] ?? MOVES.ember;
       selectedMoveName = move.name;
       selectedMoveMp = move.mpCost;
-    } else {
-      // Show earliest unlock level among slots 1-3
-      const nextLv = Math.min(
-        ...member.species.moves.slice(1).map((id, idx) => getMoveUnlockLevel(id, idx + 1)),
-      );
-      selectedMoveName = `Lv.${nextLv}`;
     }
 
     return {
@@ -719,7 +792,7 @@ export class BattleScene {
 
   private spawnNextRandomEncounter(silent: boolean): void {
     const activeMember = this.party[this.activePartyIndex];
-    activeMember.mp = activeMember.stats.maxMp;
+    // Energy (MP) does NOT recover between battles — only in-battle CHG, Ethers, or PC!
     activeMember.stamina = activeMember.stats.maxStamina;
     activeMember.flyEnergy = MAX_FLY_ENERGY;
 
@@ -742,8 +815,7 @@ export class BattleScene {
 
     if (!silent) {
       this.audio.setMusicDuck(false);
-      const wildTrack = `bgm_battle_wild_${1 + Math.floor(Math.random() * 5)}`;
-      this.audio.playMusic(enc.isRare ? 'bgm_battle_rare' : wildTrack, enc.isRare ? 0.28 : 0.24);
+      this.audio.playMusic(enc.isRare ? 'bgm_battle_rare' : this.nextWildTrackId(), enc.isRare ? 0.28 : 0.24);
       const prefix = enc.isRare ? '★ RARE ENCOUNTER! ' : 'Wild ';
       const deflatorTag = xpMult < 0.995 ? ` (XP ${Math.round(xpMult * 100)}%)` : '';
       this.showBanner(`${prefix}${enc.species.name} (Lv.${enc.level}) appeared!${deflatorTag}`, 2.4);
@@ -782,6 +854,11 @@ export class BattleScene {
       teleportTargetX: x,
       teleportTargetY: y,
       teleportMove: null,
+      digPhase: 'none',
+      digTimer: 0,
+      digTargetX: x,
+      digTargetY: y,
+      digCooldown: 0,
       castingMove: null,
       castTimer: 0,
       castDirX: facingX,
@@ -799,6 +876,40 @@ export class BattleScene {
 
   public update(dt: number): void {
     if (this.awaitingDraft) return;
+
+    // 5-second dramatic freeze screen on player defeat while defeat theme plays!
+    if (this.defeatFreezeTimer > 0) {
+      this.defeatFreezeTimer -= dt;
+      if (this.defeatFreezeTimer <= 0) {
+        this.defeatFreezeTimer = 0;
+        if (this.battleMode === 'story_wild') {
+          this.onStoryBattleDefeat?.(this.pendingDefeatRevertedEvo);
+        }
+      }
+      return;
+    }
+
+    // Classic GBA Gym Leader Victory dialog & Badge insignia award screen!
+    if (this.gymVictoryCutscene) {
+      this.gymVictoryCutscene.elapsed += dt;
+      const advance =
+        this.gymVictoryCutscene.elapsed > 0.45 &&
+        (this.input.wasPressed('confirm') ||
+          this.input.wasPressed('basicAttack') ||
+          this.input.wasPressed('attack') ||
+          this.input.canvasTap.pending);
+      if (advance) {
+        this.audio.play('switch_pokemon', 0.18);
+        this.gymVictoryCutscene.lineIndex += 1;
+        if (this.gymVictoryCutscene.lineIndex >= this.gymVictoryCutscene.lines.length) {
+          this.gymVictoryCutscene = null;
+          this.activeGymInfo = null;
+          this.activeGymRoster = [];
+          this.leaveWildBattle();
+        }
+      }
+      return;
+    }
 
     // Play slow, cinematic Mortal Kombat-style Fatality execution sequence (8.2s)!
     if (this.fatalityCutscene) {
@@ -984,15 +1095,19 @@ export class BattleScene {
   private handlePlayerInput(dt: number): void {
     const f = this.player;
 
-    // Tapping bottom HUD selects a Special move slot (2-4), fires Basic (slot 1), or opens SELECT menu
+    // Tapping bottom HUD selects an unlocked Special move slot, fires Basic (slot 1), or opens SELECT menu
     if (this.input.canvasTap.pending && this.input.canvasTap.y >= 414) {
       const px = this.input.canvasTap.x;
+      let drawIdx = 0;
       for (let i = 0; i < 4; i++) {
-        const sx = 16 + i * 142;
+        const moveId = f.member.species.moves[i];
+        const moveDef = MOVES[moveId];
+        if (!moveDef || !isMoveUnlocked(moveDef.id, i, f.member.level)) continue;
+        const sx = 16 + drawIdx * 142;
+        drawIdx += 1;
         if (px >= sx && px <= sx + 132) {
           if (i === 0) {
-            const basicDef = MOVES[f.member.species.moves[0]];
-            if (basicDef) this.tryUseMove(f, basicDef, this.enemy, 0);
+            this.tryUseMove(f, moveDef, this.enemy, 0);
           } else {
             this.selectedMoveIndex = i;
           }
@@ -1013,13 +1128,14 @@ export class BattleScene {
       this.switchParty(1);
     }
 
-    // Move selection via number keys 1-4 (slot 1 fires basic; slots 2-4 arm & fire special!)
+    // Move selection via number keys 1-4 (only for unlocked moves)
     const slotActions = ['move1', 'move2', 'move3', 'move4'] as const;
     for (let i = 0; i < 4; i++) {
       if (this.input.wasPressed(slotActions[i])) {
-        if (i >= 1) this.selectedMoveIndex = i;
         const moveDef = MOVES[f.member.species.moves[i]];
-        if (moveDef) this.tryUseMove(f, moveDef, this.enemy, i);
+        if (!moveDef || !isMoveUnlocked(moveDef.id, i, f.member.level)) continue;
+        if (i >= 1) this.selectedMoveIndex = i;
+        this.tryUseMove(f, moveDef, this.enemy, i);
       }
     }
 
@@ -1112,11 +1228,6 @@ export class BattleScene {
         const moveId = f.member.species.moves[specIdx];
         const moveDef = MOVES[moveId];
         if (moveDef) this.tryUseMove(f, moveDef, this.enemy, specIdx);
-      } else {
-        const nextLv = Math.min(
-          ...f.member.species.moves.slice(1).map((id, idx) => getMoveUnlockLevel(id, idx + 1)),
-        );
-        this.spawnText(f.x, f.y - 28, `UNLOCKS AT LV.${nextLv}`, '#94a3b8', 0.82);
       }
     }
   }
@@ -1148,12 +1259,15 @@ export class BattleScene {
   }
 
   private tryUseMove(fighter: Fighter, move: MoveDef, target: Fighter, slotIndex = 1): boolean {
-    if (fighter.castingMove || fighter.dashTimer > 0 || fighter.teleportTimer > 0) return false;
+    if (
+      fighter.castingMove ||
+      fighter.dashTimer > 0 ||
+      fighter.teleportTimer > 0 ||
+      fighter.digPhase !== 'none'
+    ) {
+      return false;
+    }
     if (!isMoveUnlocked(move.id, slotIndex, fighter.member.level)) {
-      if (!fighter.isEnemy) {
-        const reqLv = getMoveUnlockLevel(move.id, slotIndex);
-        this.spawnText(fighter.x, fighter.y - 28, `LOCKED (LV.${reqLv})`, '#94a3b8', 0.85);
-      }
       return false;
     }
     const cd = fighter.member.cooldowns[move.id] ?? 0;
@@ -1301,11 +1415,79 @@ export class BattleScene {
     }
   }
 
+  private startDigAbility(fighter: Fighter): void {
+    fighter.member.mp = Math.max(0, fighter.member.mp - 10);
+    fighter.digPhase = 'underground';
+    fighter.digTimer = 3.0; // 3 full seconds underground & 100% immune!
+    fighter.digCooldown = 9.0;
+    fighter.isCharging = false;
+    fighter.vx = 0;
+    fighter.vy = 0;
+    this.audio.play('aoe_burst', 0.24);
+    this.spawnBurst(fighter.x, fighter.y + 8, '#a8a29e', 18);
+    this.spawnBurst(fighter.x, fighter.y + 8, '#78350f', 12);
+    this.spawnText(fighter.x, fighter.y - 26, 'DIG!', '#fde047', 1.15);
+  }
+
+  private completeDigEruption(fighter: Fighter): void {
+    fighter.digPhase = 'none';
+    fighter.x = fighter.digTargetX;
+    fighter.y = fighter.digTargetY;
+    const target = fighter.isEnemy ? this.player : this.enemy;
+    const dir = this.getAimDirection(fighter, target);
+    fighter.facingX = dir.x;
+    fighter.facingY = dir.y;
+
+    this.audio.play('aoe_burst', 0.36);
+    this.triggerShake(0.28, 9);
+    this.spawnBurst(fighter.x, fighter.y, '#d6d3d1', 26);
+    this.spawnBurst(fighter.x, fighter.y, '#92400e', 18);
+    this.spawnText(fighter.x, fighter.y - 30, 'ERUPTION!', '#fb923c', 1.15);
+
+    const digMove: MoveDef = MOVES.dig ?? {
+      id: 'dig',
+      name: 'Dig',
+      type: 'ground',
+      category: 'physical',
+      archetype: 'aoe',
+      sizeTier: 'large',
+      vfxStyle: 'rock',
+      power: 80,
+      mpCost: 10,
+      cooldown: 6,
+      castTime: 0.1,
+      range: 0,
+      speed: 0,
+      radius: 68,
+      duration: 0.34,
+      knockback: 260,
+      color: '#a16207',
+      coreColor: '#fef08a',
+      sfxId: 'aoe_burst',
+      description: 'Burrows underground and erupts beneath the foe.',
+    };
+    this.attacks.push({
+      id: this.nextAttackId++,
+      move: { ...digMove, archetype: 'aoe', radius: 68, duration: 0.34 },
+      ownerIsEnemy: fighter.isEnemy,
+      x: fighter.x,
+      y: fighter.y,
+      vx: 0,
+      vy: 0,
+      dirX: dir.x,
+      dirY: dir.y,
+      elapsed: 0,
+      duration: 0.34,
+      distanceTraveled: 0,
+      hasHit: false,
+    });
+  }
+
   private updateEnemyAI(dt: number): void {
     const e = this.enemy;
     const p = this.player;
 
-    if (e.castingMove || e.dashTimer > 0 || e.teleportTimer > 0) return;
+    if (e.castingMove || e.dashTimer > 0 || e.teleportTimer > 0 || e.digPhase !== 'none') return;
 
     const dx = p.x - e.x;
     const dy = p.y - e.y;
@@ -1316,10 +1498,81 @@ export class BattleScene {
     e.facingX = nx;
     e.facingY = ny;
 
+    // Level-scaled tactical IQ (0.15 at Lv.3 -> 1.0 at Lv.30+; Gym Leaders get +0.35 bonus!)
+    const gymBoost = this.activeGymInfo ? 0.35 : 0;
+    const iq = Math.min(1, 0.12 + e.member.level / 32 + gymBoost);
+
+    // 1. ONIX SPECIAL ABILITY: DIG (10 EN cost -> 3s underground immune -> 1s cracked floor -> eruption!)
+    if (
+      (e.member.species.id === 'onix' || e.member.species.id === 'diglett' || e.member.species.id === 'dugtrio') &&
+      e.digCooldown <= 0 &&
+      e.member.mp >= 10 &&
+      Math.random() < 0.015 + iq * 0.02
+    ) {
+      this.startDigAbility(e);
+      return;
+    }
+
+    // 2. DETECT & DODGE INCOMING PLAYER ATTACKS (sidestep or JUMP over projectiles!)
+    let dodgeX = 0;
+    let dodgeY = 0;
+    for (const a of this.attacks) {
+      if (a.ownerIsEnemy) continue;
+      const adx = e.x - a.x;
+      const ady = e.y - a.y;
+      const adist = Math.hypot(adx, ady);
+      if (adist < 145) {
+        const headingDot = a.dirX * (adx / (adist || 1)) + a.dirY * (ady / (adist || 1));
+        if (headingDot > 0.45 && Math.random() < 0.35 + iq * 0.6) {
+          e.isCharging = false;
+          // Perpendicular evasive sidestep
+          dodgeX = -a.dirY * e.aiStrafeDir;
+          dodgeY = a.dirX * e.aiStrafeDir;
+          // Higher-level Pokémon jump over incoming ground/projectile attacks!
+          if (e.z <= 0.5 && e.member.stamina >= JUMP_STAMINA_COST && adist < 95 && Math.random() < iq * 0.45) {
+            e.member.stamina -= JUMP_STAMINA_COST;
+            e.vz = e.member.stats.jumpVelocity;
+          }
+          break;
+        }
+      }
+    }
+
+    // 3. TACTICAL CHARGING: step away to safe range & charge Energy when low on EN!
+    if (e.member.mp < e.member.stats.maxMp * 0.28 && dist > 140 && dodgeX === 0 && iq > 0.3) {
+      e.isCharging = true;
+      e.vx = 0;
+      e.vy = 0;
+      e.member.mp = Math.min(
+        e.member.stats.maxMp,
+        e.member.mp + getChargeMpPerSec(e.member.level) * 0.9 * dt,
+      );
+      e.member.stamina = Math.min(
+        e.member.stats.maxStamina,
+        e.member.stamina + PASSIVE_STAMINA_PER_SEC * 3.5 * dt,
+      );
+      if (Math.random() < 0.28) {
+        this.particles.push({
+          x: e.x + (Math.random() - 0.5) * 32,
+          y: e.y + 8,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -45 - Math.random() * 45,
+          radius: 2.5,
+          color: '#fbbf24',
+          life: 0.28,
+          maxLife: 0.28,
+        });
+      }
+      return;
+    } else {
+      e.isCharging = false;
+    }
+
+    // 4. ATTACK DECISION & FEINTING
     e.aiThinkTimer -= dt;
     if (e.aiThinkTimer <= 0) {
-      e.aiThinkTimer = 0.7 + Math.random() * 0.55;
-      if (Math.random() < 0.45) e.aiStrafeDir *= -1;
+      e.aiThinkTimer = Math.max(0.32, 0.88 - iq * 0.44) + Math.random() * 0.35;
+      if (Math.random() < 0.4 + iq * 0.25) e.aiStrafeDir *= -1;
 
       const candidates = e.member.species.moves
         .map((id, idx) => ({ move: MOVES[id], idx }))
@@ -1337,31 +1590,55 @@ export class BattleScene {
           return true;
         });
 
-      if (candidates.length > 0 && Math.random() < 0.72) {
-        // Bosses Mewtwo & Mew prioritize Teleport when ready and at medium/far range!
+      if (candidates.length > 0 && Math.random() < 0.62 + iq * 0.3) {
         const teleportEntry = candidates.find((c) => c.move.archetype === 'teleport');
+        // Smarter AI favors stronger special/ranged moves when available
+        candidates.sort((a, b) => b.move.power - a.move.power);
         const chosen =
           teleportEntry && (dist > 110 || Math.random() < 0.5)
             ? teleportEntry
-            : candidates[Math.floor(Math.random() * candidates.length)];
+            : Math.random() < iq * 0.65
+              ? candidates[0]
+              : candidates[Math.floor(Math.random() * candidates.length)];
         this.tryUseMove(e, chosen.move, p, chosen.idx);
         return;
       }
     }
 
-    const speed = e.member.stats.moveSpeed * 0.74;
+    // 5. TACTICAL MOVEMENT: Dodge, Corner Player near Arena Walls, or Feint & Kite!
+    const speed = e.member.stats.moveSpeed * (0.74 + iq * 0.22);
     const perpX = -ny * e.aiStrafeDir;
     const perpY = nx * e.aiStrafeDir;
 
-    if (dist > 175) {
-      e.vx = (nx * 0.85 + perpX * 0.25) * speed;
-      e.vy = (ny * 0.85 + perpY * 0.25) * speed;
-    } else if (dist < 62) {
-      e.vx = (-nx * 0.5 + perpX * 0.7) * speed;
-      e.vy = (-ny * 0.5 + perpY * 0.7) * speed;
+    if (dodgeX !== 0 || dodgeY !== 0) {
+      e.vx = dodgeX * speed * 1.15;
+      e.vy = dodgeY * speed * 1.15;
+      return;
+    }
+
+    // Check if player is near an arena wall -> push in to corner them!
+    const playerNearWall =
+      p.x < ARENA.left + 95 || p.x > ARENA.right - 95 || p.y < ARENA.top + 85 || p.y > ARENA.bottom - 85;
+    // Check if enemy needs space to charge Energy -> retreat!
+    const wantsSpace = e.member.mp < e.member.stats.maxMp * 0.3 && iq > 0.3;
+
+    if (wantsSpace && dist < 175) {
+      e.vx = (-nx * 0.8 + perpX * 0.45) * speed;
+      e.vy = (-ny * 0.8 + perpY * 0.45) * speed;
+    } else if (playerNearWall && iq > 0.4 && dist > 68) {
+      // Aggressive cornering pressure!
+      e.vx = (nx * 0.92 + perpX * 0.22) * speed;
+      e.vy = (ny * 0.92 + perpY * 0.22) * speed;
+    } else if (dist > 165) {
+      e.vx = (nx * 0.85 + perpX * 0.28) * speed;
+      e.vy = (ny * 0.85 + perpY * 0.28) * speed;
+    } else if (dist < 68) {
+      // Feint & retreat out of melee range after attacking
+      e.vx = (-nx * 0.65 + perpX * 0.7) * speed;
+      e.vy = (-ny * 0.65 + perpY * 0.7) * speed;
     } else {
-      e.vx = (nx * 0.2 + perpX * 0.85) * speed;
-      e.vy = (ny * 0.2 + perpY * 0.85) * speed;
+      e.vx = (nx * 0.18 + perpX * 0.88) * speed;
+      e.vy = (ny * 0.18 + perpY * 0.88) * speed;
     }
   }
 
@@ -1371,6 +1648,7 @@ export class BattleScene {
     if (f.invulnTimer > 0) f.invulnTimer = Math.max(0, f.invulnTimer - dt);
     if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt);
     if (f.basicCooldown > 0) f.basicCooldown = Math.max(0, f.basicCooldown - dt);
+    if (f.digCooldown > 0) f.digCooldown = Math.max(0, f.digCooldown - dt);
 
     // Slow passive Energy & Stamina recovery; hold CHG to speed up both!
     f.member.mp = Math.min(f.member.stats.maxMp, f.member.mp + PASSIVE_MP_PER_SEC * dt);
@@ -1385,6 +1663,46 @@ export class BattleScene {
       if (f.member.cooldowns[moveId] > 0) {
         f.member.cooldowns[moveId] = Math.max(0, f.member.cooldowns[moveId] - cdStep);
       }
+    }
+
+    // Active Underground DIG Ambush (3s underground immune -> 1s cracked floor telegraph -> eruption!)
+    if (f.digPhase === 'underground') {
+      f.digTimer -= dt;
+      f.vx = 0;
+      f.vy = 0;
+      if (f.digTimer <= 0) {
+        const target = f.isEnemy ? this.player : this.enemy;
+        const r = f.member.species.radius;
+        f.digTargetX = Math.max(ARENA.left + r + 12, Math.min(ARENA.right - r - 12, target.x));
+        f.digTargetY = Math.max(ARENA.top + r + 12, Math.min(ARENA.bottom - r - 12, target.y));
+        f.digPhase = 'telegraph';
+        f.digTimer = 1.0; // Cracked floor warning for 1 full second before erupting!
+        this.audio.play('hit_normal', 0.25);
+        this.triggerShake(0.25, 3.5);
+        this.spawnBurst(f.digTargetX, f.digTargetY, '#a8a29e', 14);
+      }
+      return;
+    }
+    if (f.digPhase === 'telegraph') {
+      f.digTimer -= dt;
+      f.vx = 0;
+      f.vy = 0;
+      if (Math.random() < 0.45) {
+        this.particles.push({
+          x: f.digTargetX + (Math.random() - 0.5) * 38,
+          y: f.digTargetY + (Math.random() - 0.5) * 18,
+          vx: (Math.random() - 0.5) * 35,
+          vy: -30 - Math.random() * 45,
+          radius: 3,
+          color: '#78716c',
+          life: 0.26,
+          maxLife: 0.26,
+        });
+      }
+      if (f.digTimer <= 0) {
+        this.completeDigEruption(f);
+      }
+      return;
     }
 
     // Active Boss Teleport blink (vanished in transit)
@@ -1459,12 +1777,14 @@ export class BattleScene {
   }
 
   private separateFighters(): void {
-    // Allow jumping right over or teleporting past the opponent!
+    // Allow jumping right over, teleporting past, or digging under the opponent!
     if (
       this.player.z > 18 ||
       this.enemy.z > 18 ||
       this.player.teleportTimer > 0 ||
-      this.enemy.teleportTimer > 0
+      this.enemy.teleportTimer > 0 ||
+      this.player.digPhase !== 'none' ||
+      this.enemy.digPhase !== 'none'
     ) {
       return;
     }
@@ -1545,6 +1865,7 @@ export class BattleScene {
         !a.hasHit &&
         !dodgedByJump &&
         target.teleportTimer <= 0 &&
+        target.digPhase === 'none' &&
         target.invulnTimer <= 0 &&
         this.checkAttackHit(a, target)
       ) {
@@ -1728,10 +2049,15 @@ export class BattleScene {
           this.triggerSwitchCutscene(nextMember.species);
         } else {
           this.state = 'defeat';
+          this.audio.setMusicDuck(false);
+          this.audio.playMusic('bgm_defeat', 0.28);
           const revertedEvolution = this.rollbackPartyAfterDefeat();
           if (this.battleMode === 'story_wild') {
-            this.showBanner('All POKéMON fainted! Scurrying back home...', 2.0);
-            setTimeout(() => this.onStoryBattleDefeat?.(revertedEvolution), 1200);
+            this.defeatFreezeTimer = 5.0; // Freeze battle screen for 5 full seconds with defeat song!
+            this.pendingDefeatRevertedEvo = revertedEvolution;
+            this.activeGymRoster = [];
+            this.activeGymInfo = null;
+            this.showBanner('All POKéMON fainted! Scurrying back to the Pokémon Center...', 5.0);
           } else {
             this.showBanner(`All Pokémon fainted! (Streak: ${this.winStreak}) Tap ATK to Draft`, 99);
           }
@@ -1741,8 +2067,6 @@ export class BattleScene {
   }
 
   private awardVictoryRewards(caught: boolean): void {
-    this.state = 'victory';
-    this.winStreak += 1;
     this.audio.play('catch_success', 0.26);
 
     const enemyMem = this.enemy.member;
@@ -1781,6 +2105,61 @@ export class BattleScene {
         this.spawnText(this.player.x, this.player.y - 54, `LV UP! ${m.level}`, '#38bdf8', 1.2);
       }
     });
+
+    // Multi-Pokémon Gym Leader Battle: send out the leader's next Pokémon!
+    if (this.activeGymInfo && this.activeGymRoster.length > 0) {
+      const nextEntry = this.activeGymRoster.shift()!;
+      const nextSpecies = POKEMON_SPECIES[nextEntry.speciesId] ?? POKEMON_SPECIES.onix;
+      this.currentEncounter = {
+        species: nextSpecies,
+        level: nextEntry.level,
+        isRare: false,
+        arenaTheme: 'gym',
+      };
+      this.enemyTotalBattleXp = Math.max(
+        1,
+        calcBattleXpReward(nextSpecies.dexNumber, nextEntry.level, true),
+      );
+      this.enemyXpGrantedSoFar = 0;
+      this.enemy = this.makeFighter(createPartyMember(nextSpecies, nextEntry.level), true, 540, 235, -1, 0);
+      this.enemy.invulnTimer = 0.7;
+      this.attacks = [];
+      this.pokeballs = [];
+      this.state = 'fighting';
+      this.audio.play('switch_pokemon', 0.28);
+      this.spawnBurst(this.enemy.x, this.enemy.y, '#fde047', 22);
+      this.showBanner(
+        `GYM LEADER ${this.activeGymInfo.leaderName.toUpperCase()} sent out ${nextSpecies.name} (Lv.${nextEntry.level})!`,
+        2.5,
+      );
+      this.saveStoryState();
+      return;
+    }
+
+    this.state = 'victory';
+    this.winStreak += 1;
+
+    // Gym Leader fully defeated -> Award Insignia (X / 8), play Victory Theme & open GBA Portrait Dialog!
+    if (this.activeGymInfo) {
+      const info = this.activeGymInfo;
+      this.activeGymInfo = null;
+      if (!this.badges.includes(info.badgeName)) {
+        this.badges.push(info.badgeName);
+      }
+      this.saveStoryState();
+      this.audio.setMusicDuck(false);
+      this.audio.playMusic('bgm_gym_victory', 0.30);
+      this.gymVictoryCutscene = {
+        elapsed: 0,
+        leaderName: info.leaderName,
+        leaderSpriteId: info.leaderSpriteId,
+        badgeName: info.badgeName,
+        badgeCount: this.badges.length,
+        lines: info.victoryLines,
+        lineIndex: 0,
+      };
+      return;
+    }
 
     if (this.battleMode === 'story_wild') {
       this.saveStoryState();
@@ -2012,6 +2391,15 @@ export class BattleScene {
     const fighters = [this.player, this.enemy].sort((a, b) => a.y - b.y);
     for (const f of fighters) {
       if (f.member.hp > 0) {
+        if (f.digPhase === 'underground') {
+          // Completely buried underground (100% hidden & immune!)
+          continue;
+        }
+        if (f.digPhase === 'telegraph') {
+          // Cracked floor warning for 1s right before Onix erupts!
+          this.drawDigCrackedFloor(ctx, f.digTargetX, f.digTargetY, 1 - Math.min(1, f.digTimer));
+          continue;
+        }
         if (f.teleportTimer > 0) {
           // Vanished in transit — draw pulsing neon Psychic Warp Star at destination!
           const p = 1 - Math.min(1, f.teleportTimer / 0.24);
@@ -2047,6 +2435,27 @@ export class BattleScene {
 
     this.drawHUD(ctx, width, height);
 
+    if (this.defeatFreezeTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
+      ctx.fillRect(0, 76, width, height - 142);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f87171';
+      ctx.font = 'bold 28px ui-monospace, monospace';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.strokeText('ALL POKéMON FAINTED!', width / 2, height / 2 - 12);
+      ctx.fillText('ALL POKéMON FAINTED!', width / 2, height / 2 - 12);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 13px ui-monospace, monospace';
+      ctx.fillText(
+        `Returning to Pokémon Center in ${Math.ceil(this.defeatFreezeTimer)}s...`,
+        width / 2,
+        height / 2 + 18,
+      );
+      ctx.restore();
+    }
+
     if (this.switchCutscene) {
       renderPokeballCutscene(ctx, width, height, this.switchCutscene);
     }
@@ -2058,6 +2467,51 @@ export class BattleScene {
     if (this.fatalityCutscene) {
       renderFatalityCutscene(ctx, width, height, this.fatalityCutscene);
     }
+
+    if (this.gymVictoryCutscene) {
+      renderGymVictoryCutscene(ctx, width, height, this.gymVictoryCutscene);
+    }
+  }
+
+  private drawDigCrackedFloor(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    progress: number,
+  ): void {
+    ctx.save();
+    ctx.translate(x, y);
+    const pulse = 0.85 + Math.sin(progress * Math.PI * 10) * 0.15;
+
+    // Dark fractured crater shadow
+    ctx.fillStyle = `rgba(28, 25, 23, ${0.42 + progress * 0.35})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 44 * pulse, 24 * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Jagged radial fissure cracks on the arena floor
+    ctx.strokeStyle = '#1c1917';
+    ctx.lineWidth = 3;
+    const rays = 8;
+    for (let i = 0; i < rays; i++) {
+      const ang = (Math.PI * 2 * i) / rays + 0.25;
+      const len = (22 + (i % 2) * 14) * (0.65 + progress * 0.55);
+      const midX = Math.cos(ang + 0.18) * (len * 0.5);
+      const midY = Math.sin(ang + 0.18) * (len * 0.3);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(midX, midY);
+      ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len * 0.58);
+      ctx.stroke();
+    }
+
+    // Glowing warning ring right before eruption
+    ctx.strokeStyle = `rgba(251, 146, 60, ${0.5 + progress * 0.5})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 52 * pulse, 28 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawArena(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -2161,20 +2615,30 @@ export class BattleScene {
 
     ctx.textAlign = 'center';
     ctx.font = 'bold 10.5px ui-monospace, monospace';
-    ctx.fillStyle = this.currentEncounter.isRare ? '#fde047' : '#94a3b8';
-    ctx.fillText(
-      this.currentEncounter.isRare ? '★ RARE ARENA ★' : 'RANDOM ARENA',
-      width / 2,
-      20,
-    );
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText(`WINS: ${this.winStreak}`, width / 2, 37);
-    if (this.caughtNames.length > 0) {
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`CAUGHT: ${this.caughtNames.length}`, width / 2, 54);
+    if (this.activeGymInfo) {
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(`GYM: ${this.activeGymInfo.leaderName.toUpperCase()}`, width / 2, 20);
+      const remaining = 1 + this.activeGymRoster.length;
+      ctx.fillStyle = '#fb923c';
+      ctx.fillText(`FOE LEFT: ${'●'.repeat(remaining)}`, width / 2, 37);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(`BADGES: ${this.badges.length}/8`, width / 2, 54);
+    } else {
+      ctx.fillStyle = this.currentEncounter.isRare ? '#fde047' : '#94a3b8';
+      ctx.fillText(
+        this.currentEncounter.isRare ? '★ RARE ARENA ★' : this.battleMode === 'story_wild' ? 'WILD BATTLE' : 'RANDOM ARENA',
+        width / 2,
+        20,
+      );
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(`WINS: ${this.winStreak}`, width / 2, 37);
+      if (this.caughtNames.length > 0) {
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillText(`CAUGHT: ${this.caughtNames.length}`, width / 2, 54);
+      }
     }
 
-    // Bottom Move Selector Tray (compact 66px height for extra arena room)
+    // Bottom Move Selector Tray (compact 66px height — ONLY unlocked moves are shown!)
     ctx.fillStyle = '#111827';
     ctx.fillRect(0, height - 66, width, 66);
     ctx.fillStyle = '#1f2937';
@@ -2188,85 +2652,77 @@ export class BattleScene {
 
     const resolvedSpec = this.getResolvedSpecialSlot(this.player.member);
 
+    let drawIdx = 0;
     for (let i = 0; i < 4; i++) {
       const move = MOVES[moves[i]];
       if (!move) continue;
-      const sx = startX + i * (slotW + 10);
       const unlocked = isMoveUnlocked(move.id, i, this.player.member.level);
-      const reqLv = getMoveUnlockLevel(move.id, i);
+      // Completely hide locked moves — players should NOT know future moves or unlock levels!
+      if (!unlocked) continue;
+
+      const sx = startX + drawIdx * (slotW + 10);
+      drawIdx += 1;
       const cd = this.player.member.cooldowns[move.id] ?? 0;
       const costs = this.getMoveCosts(move, i);
       const canAfford = this.player.member.mp >= costs.en && this.player.member.stamina >= costs.st;
-      const isArmedSpecial = unlocked && i === resolvedSpec;
+      const isArmedSpecial = i === resolvedSpec;
 
-      ctx.fillStyle = !unlocked
-        ? '#090e1a'
-        : isArmedSpecial
-          ? '#273552'
-          : canAfford && cd <= 0
-            ? '#1e293b'
-            : '#0f172a';
-      ctx.strokeStyle = !unlocked
-        ? '#334155'
-        : isArmedSpecial
-          ? '#fde047'
-          : i === 0
-            ? '#f59e0b'
-            : TYPE_COLORS[move.type];
+      ctx.fillStyle = isArmedSpecial
+        ? '#273552'
+        : canAfford && cd <= 0
+          ? '#1e293b'
+          : '#0f172a';
+      ctx.strokeStyle = isArmedSpecial
+        ? '#fde047'
+        : i === 0
+          ? '#f59e0b'
+          : TYPE_COLORS[move.type];
       ctx.lineWidth = isArmedSpecial ? 3 : 1.5;
       ctx.fillRect(sx, slotY, slotW, slotH);
       ctx.strokeRect(sx, slotY, slotW, slotH);
 
-      if (unlocked && cd > 0) {
+      if (cd > 0) {
         const ratio = Math.min(1, cd / this.getMoveCooldown(move));
         ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
         ctx.fillRect(sx, slotY, slotW, slotH * ratio);
       }
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = !unlocked ? '#64748b' : isArmedSpecial ? '#fde047' : i === 0 ? '#fbbf24' : '#94a3b8';
+      ctx.fillStyle = isArmedSpecial ? '#fde047' : i === 0 ? '#fbbf24' : '#94a3b8';
       ctx.font = 'bold 9.5px ui-monospace, monospace';
       ctx.fillText(
-        !unlocked
-          ? `[${i + 1}] LOCKED`
-          : i === 0
-            ? '[1] ATK (LEFT)'
-            : isArmedSpecial
-              ? `[${i + 1}] SPC ARMED`
-              : `[${i + 1}] ${move.sizeTier.toUpperCase()}`,
+        i === 0
+          ? '[1] ATK (LEFT)'
+          : isArmedSpecial
+            ? `[${i + 1}] SPC ARMED`
+            : `[${i + 1}] ${move.sizeTier.toUpperCase()}`,
         sx + 7,
         slotY + 13,
       );
 
-      ctx.fillStyle = !unlocked ? '#475569' : canAfford ? '#f8fafc' : '#64748b';
+      ctx.fillStyle = canAfford ? '#f8fafc' : '#64748b';
       ctx.font = 'bold 12px sans-serif';
       ctx.fillText(move.name, sx + 7, slotY + 29);
 
-      if (!unlocked) {
-        ctx.fillStyle = '#64748b';
-        ctx.font = 'bold 10.5px ui-monospace, monospace';
-        ctx.fillText(`UNLOCKS LV.${reqLv}`, sx + 7, slotY + 43);
-      } else {
-        const isPhys = move.category === 'physical';
-        ctx.fillStyle =
-          i === 0 ? '#4ade80' : !canAfford ? '#ef4444' : isPhys ? '#fb923c' : '#38bdf8';
-        ctx.font = 'bold 9.5px ui-monospace, monospace';
-        ctx.fillText(
-          i === 0
-            ? 'BASIC • FREE'
-            : isPhys
-              ? `${costs.st} ST • ${costs.en} EN`
-              : `${costs.en} EN • ${costs.st} ST`,
-          sx + 7,
-          slotY + 43,
-        );
+      const isPhys = move.category === 'physical';
+      ctx.fillStyle =
+        i === 0 ? '#4ade80' : !canAfford ? '#ef4444' : isPhys ? '#fb923c' : '#38bdf8';
+      ctx.font = 'bold 9.5px ui-monospace, monospace';
+      ctx.fillText(
+        i === 0
+          ? 'BASIC • FREE'
+          : isPhys
+            ? `${costs.st} ST • ${costs.en} EN`
+            : `${costs.en} EN • ${costs.st} ST`,
+        sx + 7,
+        slotY + 43,
+      );
 
-        if (cd > 0) {
-          const realSec = cd / Math.max(0.1, this.player.member.stats.cooldownRecoveryRate);
-          ctx.textAlign = 'right';
-          ctx.fillStyle = '#fde047';
-          ctx.fillText(`${realSec.toFixed(1)}s`, sx + slotW - 7, slotY + 43);
-        }
+      if (cd > 0) {
+        const realSec = cd / Math.max(0.1, this.player.member.stats.cooldownRecoveryRate);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(`${realSec.toFixed(1)}s`, sx + slotW - 7, slotY + 43);
       }
     }
 
