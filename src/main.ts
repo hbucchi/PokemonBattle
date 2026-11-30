@@ -231,6 +231,7 @@ const modeBtnSandbox = document.getElementById('mode-btn-sandbox') as HTMLButton
 modeBtnStory?.addEventListener('click', () => {
   modeSelectModal?.classList.add('hidden');
   draftModal?.classList.add('hidden');
+  scene.enterStoryMode();
   activeMode = 'story';
   storyScene.syncMusic();
   canvas.focus();
@@ -350,8 +351,10 @@ const draftStoryBtn = document.getElementById('draft-story-btn') as HTMLButtonEl
 
 draftStoryBtn?.addEventListener('click', () => {
   draftModal?.classList.add('hidden');
+  scene.enterStoryMode();
   activeMode = 'story';
   storyScene.closeMenu();
+  storyScene.syncMusic();
   canvas.focus();
 });
 

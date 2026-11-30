@@ -121,7 +121,6 @@ export class BattleScene {
   private menuOpen = false;
   private awaitingDraft = true;
   private battleMode: 'arena' | 'story_wild' = 'arena';
-  private storyPartyInitialized = false;
   private switchCutscene: PokeballCutsceneState | null = null;
   private fatalityCutscene: FatalityCutsceneState | null = null;
   private evolutionCutscene: EvolutionCutsceneState | null = null;
@@ -171,13 +170,126 @@ export class BattleScene {
     this.setupInitialBackdrop();
   }
 
+  private storyParty: PartyMember[] = [];
+  private storyActiveIndex = 0;
+  private readonly STORY_SAVE_KEY = 'pokemonbattle_story_save_v1';
+
   private setupInitialBackdrop(): void {
-    // Story Mode begins with a single Charmander Lv.5!
-    this.party = [createPartyMember(POKEMON_SPECIES.charmander, 5)];
-    this.storyPartyInitialized = true;
-    this.activePartyIndex = 0;
+    this.loadStoryState();
+    this.party = this.storyParty;
+    this.activePartyIndex = this.storyActiveIndex;
     this.awaitingDraft = true;
     this.spawnNextRandomEncounter(true);
+  }
+
+  public enterStoryMode(): void {
+    if (this.storyParty.length === 0) {
+      this.loadStoryState();
+    }
+    this.battleMode = 'story_wild';
+    this.party = this.storyParty;
+    this.activePartyIndex = Math.min(this.storyActiveIndex, Math.max(0, this.storyParty.length - 1));
+  }
+
+  public resetStorySave(): void {
+    try {
+      window.localStorage.removeItem(this.STORY_SAVE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    this.storyParty = [createPartyMember(POKEMON_SPECIES.charmander, 5)];
+    this.storyActiveIndex = 0;
+    this.caughtNames = [];
+    this.speciesDefeatCount.clear();
+    this.potions = 5;
+    this.ethers = 5;
+    this.pokeballCount = 10;
+    this.party = this.storyParty;
+    this.activePartyIndex = 0;
+    this.saveStoryState();
+  }
+
+  public saveStoryState(): void {
+    if (this.party === this.storyParty) {
+      this.storyActiveIndex = this.activePartyIndex;
+    }
+    try {
+      const payload = {
+        activeIndex: this.storyActiveIndex,
+        potions: this.potions,
+        ethers: this.ethers,
+        pokeballCount: this.pokeballCount,
+        caughtNames: this.caughtNames,
+        speciesDefeatCount: Array.from(this.speciesDefeatCount.entries()),
+        party: this.storyParty.map((m) => ({
+          speciesId: m.species.id,
+          gender: m.gender,
+          level: m.level,
+          xp: m.xp,
+          hp: m.hp,
+          mp: m.mp,
+          stamina: m.stamina,
+        })),
+      };
+      window.localStorage.setItem(this.STORY_SAVE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage quota/privacy errors
+    }
+  }
+
+  private loadStoryState(): void {
+    try {
+      const raw = window.localStorage.getItem(this.STORY_SAVE_KEY);
+      if (raw) {
+        const data = JSON.parse(raw) as {
+          activeIndex?: number;
+          potions?: number;
+          ethers?: number;
+          pokeballCount?: number;
+          caughtNames?: string[];
+          speciesDefeatCount?: Array<[string, number]>;
+          party?: Array<{
+            speciesId: string;
+            gender?: 'male' | 'female';
+            level: number;
+            xp: number;
+            hp: number;
+            mp: number;
+            stamina: number;
+          }>;
+        };
+        if (Array.isArray(data.party) && data.party.length > 0) {
+          const restored: PartyMember[] = [];
+          for (const p of data.party) {
+            const sp = POKEMON_SPECIES[p.speciesId];
+            if (!sp) continue;
+            const m = createPartyMember(sp, Math.max(1, Math.min(100, p.level || 5)));
+            if (p.gender === 'male' || p.gender === 'female') m.gender = p.gender;
+            m.xp = Math.max(m.xp, p.xp || m.xp);
+            m.hp = Math.max(0, Math.min(m.stats.maxHp, p.hp ?? m.stats.maxHp));
+            m.mp = Math.max(0, Math.min(m.stats.maxMp, p.mp ?? m.stats.maxMp));
+            m.stamina = Math.max(0, Math.min(m.stats.maxStamina, p.stamina ?? m.stats.maxStamina));
+            restored.push(m);
+          }
+          if (restored.length > 0) {
+            this.storyParty = restored;
+            this.storyActiveIndex = Math.max(0, Math.min(restored.length - 1, data.activeIndex ?? 0));
+            if (typeof data.potions === 'number') this.potions = data.potions;
+            if (typeof data.ethers === 'number') this.ethers = data.ethers;
+            if (typeof data.pokeballCount === 'number') this.pokeballCount = data.pokeballCount;
+            if (Array.isArray(data.caughtNames)) this.caughtNames = data.caughtNames;
+            if (Array.isArray(data.speciesDefeatCount)) {
+              this.speciesDefeatCount = new Map(data.speciesDefeatCount);
+            }
+            return;
+          }
+        }
+      }
+    } catch {
+      // fall through to fresh save
+    }
+    this.storyParty = [createPartyMember(POKEMON_SPECIES.charmander, 5)];
+    this.storyActiveIndex = 0;
   }
 
   public setMenuToggleListener(cb: (open: boolean) => void): void {
@@ -206,19 +318,19 @@ export class BattleScene {
   }
 
   public startArenaWithTeam(speciesIds: string[]): void {
+    // Preserve Story Mode team untouched when entering Arena Mode!
+    this.saveStoryState();
     const validSpecies = speciesIds
       .map((id) => POKEMON_SPECIES[id])
       .filter((sp): sp is NonNullable<typeof sp> => Boolean(sp));
 
     const team = validSpecies.length > 0 ? validSpecies : [POKEMON_SPECIES.charmander, POKEMON_SPECIES.squirtle, POKEMON_SPECIES.bulbasaur];
     this.battleMode = 'arena';
-    this.storyPartyInitialized = false;
     // In Arena Mode, ALL Pokémon are Lv. 50!
     this.party = team.map((sp) => createPartyMember(sp, 50));
     this.activePartyIndex = 0;
     this.selectedMoveIndex = 1;
     this.winStreak = 0;
-    this.caughtNames = [];
     this.potions = 5;
     this.ethers = 5;
     this.pokeballCount = 10;
@@ -231,14 +343,13 @@ export class BattleScene {
   }
 
   public startSandboxAll151(): void {
+    this.saveStoryState();
     this.battleMode = 'arena';
-    this.storyPartyInitialized = false;
     this.party = ALL_SPECIES_SORTED.map((sp) => createPartyMember(sp, 50));
     const charmanderIdx = this.party.findIndex((m) => m.species.id === 'charmander');
     this.activePartyIndex = charmanderIdx >= 0 ? charmanderIdx : 0;
     this.selectedMoveIndex = 1;
     this.winStreak = 0;
-    this.caughtNames = [];
     this.potions = 10;
     this.ethers = 10;
     this.pokeballCount = 20;
@@ -268,19 +379,22 @@ export class BattleScene {
 
   public startWildStoryBattle(speciesId: string, level = 5, isGymBattle = false): void {
     this.battleMode = 'story_wild';
-    if (!this.storyPartyInitialized || this.party.length === 0) {
-      // Story Mode starts with ONLY Charmander Lv.5!
-      this.party = [createPartyMember(POKEMON_SPECIES.charmander, 5)];
-      this.storyPartyInitialized = true;
-      this.activePartyIndex = 0;
-    } else if (this.party.every((m) => m.hp <= 0)) {
+    if (this.storyParty.length === 0) {
+      this.loadStoryState();
+    }
+    // Always use the persistent Story Mode party — NEVER wipe back to Lv.5!
+    this.party = this.storyParty;
+    if (this.party.every((m) => m.hp <= 0)) {
       for (const m of this.party) {
         m.hp = m.stats.maxHp;
       }
-      this.activePartyIndex = 0;
+      this.storyActiveIndex = 0;
     }
-    const aliveIdx = this.party.findIndex((m) => m.hp > 0);
+    const aliveIdx = this.party[this.storyActiveIndex]?.hp > 0
+      ? this.storyActiveIndex
+      : this.party.findIndex((m) => m.hp > 0);
     this.activePartyIndex = aliveIdx >= 0 ? aliveIdx : 0;
+    this.storyActiveIndex = this.activePartyIndex;
 
     const activeMember = this.party[this.activePartyIndex];
     activeMember.mp = activeMember.stats.maxMp;
@@ -336,6 +450,7 @@ export class BattleScene {
       m.flyEnergy = MAX_FLY_ENERGY;
       m.cooldowns = {};
     }
+    if (this.party === this.storyParty) this.saveStoryState();
   }
 
   private getSpeciesXpMultiplier(speciesId: string): number {
@@ -380,6 +495,7 @@ export class BattleScene {
         m.flyEnergy = MAX_FLY_ENERGY;
       }
     }
+    if (this.party === this.storyParty) this.saveStoryState();
     return revertedEvolution;
   }
 
@@ -398,6 +514,7 @@ export class BattleScene {
       if (this.party.length < 6) {
         this.party.push(createPartyMember(sp, this.enemy.member.level));
       }
+      if (this.party === this.storyParty) this.saveStoryState();
       this.onStoryBattleExit?.();
       return {
         caught: true,
@@ -406,6 +523,7 @@ export class BattleScene {
       };
     }
 
+    if (this.party === this.storyParty) this.saveStoryState();
     return {
       caught: false,
       message: `${this.enemy.member.species.name} broke free! Try again or leave.`,
@@ -421,6 +539,7 @@ export class BattleScene {
         m.flyEnergy = MAX_FLY_ENERGY;
       }
     }
+    if (this.party === this.storyParty) this.saveStoryState();
     this.onStoryBattleExit?.();
   }
 
@@ -435,6 +554,7 @@ export class BattleScene {
     if (res.evolvedFromSpecies && res.evolvedToSpecies) {
       this.triggerEvolutionCutscene(res.evolvedFromSpecies, res.evolvedToSpecies);
     }
+    if (this.party === this.storyParty) this.saveStoryState();
     this.fatalityCutscene = {
       winner: this.player.member.species,
       victim: this.enemy.member.species,
@@ -1661,6 +1781,7 @@ export class BattleScene {
     });
 
     if (this.battleMode === 'story_wild') {
+      this.saveStoryState();
       if (caught) {
         this.showBanner(`Gotcha! ${enemyMem.species.name} was caught! Returning to Pallet Town...`, 2.0);
         if (!this.evolutionCutscene) {
