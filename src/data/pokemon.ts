@@ -1,3 +1,4 @@
+import { GEN1_EXTENDED_SPECIES } from './gen1Extended';
 import { computePokemonScale } from './scale';
 import { PokemonType } from './types';
 
@@ -531,6 +532,7 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
     moves: ['tackle', 'rock_throw', 'earthquake', 'rock_throw'],
     palette: { body: '#94a3b8', accent: '#475569', belly: '#cbd5e1', eye: '#0f172a', outline: '#1e293b', shape: 'serpent' },
   }),
+  ...GEN1_EXTENDED_SPECIES,
 };
 
 export const ALL_SPECIES_SORTED: PokemonSpecies[] = Object.values(POKEMON_SPECIES).sort(

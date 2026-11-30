@@ -403,6 +403,23 @@ body {
   color: #475569;
 }
 
+.poke-search {
+  width: 100%;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border: 2px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  background: #ffffff;
+  outline: none;
+}
+
+.poke-search:focus {
+  border-color: #2563eb;
+}
+
 .poke-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));

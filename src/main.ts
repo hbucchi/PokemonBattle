@@ -288,34 +288,52 @@ function renderMenu(): void {
   }
 
   if (currentMenuView === 'pokemon') {
-    menuTitle.textContent = `POKéMON ROSTER (${scene.getParty().length})`;
-    menuBack.classList.remove('hidden');
     const party = scene.getParty();
     const activeIdx = scene.getActivePartyIndex();
+    menuTitle.textContent = `POKéMON ROSTER (${party.length})`;
+    menuBack.classList.remove('hidden');
+
+    menuBody.innerHTML = '';
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'poke-search';
+    search.placeholder = 'Filter by name, #number, or type (e.g. mewtwo, 150, fire)...';
+    search.addEventListener('keydown', (e) => e.stopPropagation());
 
     const grid = document.createElement('div');
     grid.className = 'poke-grid';
 
-    party.forEach((m, idx) => {
-      const maxHp = scene.getMemberMaxHp(m);
-      const pct = Math.max(0, Math.round((m.hp / maxHp) * 100));
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `poke-card${idx === activeIdx ? ' active' : ''}${m.hp <= 0 ? ' fainted' : ''}`;
-      card.innerHTML = `
-        <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(m.species.id)}')"></div>
-        <div class="poke-card-name">#${String(m.species.dexNumber).padStart(3, '0')} ${m.species.name}</div>
-        <div class="poke-card-meta">${m.species.heightM.toFixed(1)}m • ${m.species.types.join('/').toUpperCase()}</div>
-        <div class="poke-hp-track"><div class="poke-hp-fill" style="width:${pct}%"></div></div>
-        <div class="poke-card-meta">${idx === activeIdx ? 'ACTIVE' : `HP ${m.hp}/${maxHp}`}</div>
-      `;
-      card.addEventListener('click', () => {
-        scene.selectPartyMember(idx);
+    const drawGrid = (query: string) => {
+      grid.innerHTML = '';
+      const q = query.trim().toLowerCase();
+      party.forEach((m, idx) => {
+        if (q) {
+          const hay = `${m.species.dexNumber} #${String(m.species.dexNumber).padStart(3, '0')} ${m.species.name} ${m.species.types.join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return;
+        }
+        const maxHp = scene.getMemberMaxHp(m);
+        const pct = Math.max(0, Math.round((m.hp / maxHp) * 100));
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `poke-card${idx === activeIdx ? ' active' : ''}${m.hp <= 0 ? ' fainted' : ''}`;
+        card.innerHTML = `
+          <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(m.species.id)}')"></div>
+          <div class="poke-card-name">#${String(m.species.dexNumber).padStart(3, '0')} ${m.species.name}</div>
+          <div class="poke-card-meta">${m.species.heightM.toFixed(1)}m • ${m.species.types.join('/').toUpperCase()}</div>
+          <div class="poke-hp-track"><div class="poke-hp-fill" style="width:${pct}%"></div></div>
+          <div class="poke-card-meta">${idx === activeIdx ? 'ACTIVE' : `HP ${m.hp}/${maxHp}`}</div>
+        `;
+        card.addEventListener('click', () => {
+          scene.selectPartyMember(idx);
+        });
+        grid.appendChild(card);
       });
-      grid.appendChild(card);
-    });
+    };
 
-    menuBody.innerHTML = '';
+    search.addEventListener('input', () => drawGrid(search.value));
+    drawGrid('');
+
+    menuBody.appendChild(search);
     menuBody.appendChild(grid);
     return;
   }
