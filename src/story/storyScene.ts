@@ -13,6 +13,39 @@ import {
 const TILE = 32;
 const PLAYER_SPEED = 128; // crisp GBA walking speed (px/sec)
 
+const STORY_SPRITE_IDS = [
+  'tile_grass',
+  'tile_path',
+  'tile_tree',
+  'tile_water',
+  'bldg_house',
+  'bldg_lab',
+  'npc_red',
+  'npc_oak',
+  'npc_blue',
+  'npc_mom',
+  'npc_daisy',
+  'npc_aide',
+] as const;
+
+const storySpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
+
+function getStorySprite(id: string): HTMLImageElement | null {
+  const cached = storySpriteCache.get(id);
+  if (cached instanceof HTMLImageElement) return cached;
+  if (cached === 'loading' || cached === 'missing') return null;
+
+  storySpriteCache.set(id, 'loading');
+  const img = new Image();
+  img.onload = () => storySpriteCache.set(id, img);
+  img.onerror = () => storySpriteCache.set(id, 'missing');
+
+  const embedded = (window as unknown as { __EMBEDDED_SPRITES__?: Record<string, string> })
+    .__EMBEDDED_SPRITES__?.[id];
+  img.src = embedded ? `data:image/png;base64,${embedded}` : `./sprites/${id}.png`;
+  return null;
+}
+
 export class StoryScene {
   private mapId: StoryMapId = 'pallet_town';
   // Start right outside Red's House in Pallet Town (classic overview!)
@@ -39,7 +72,9 @@ export class StoryScene {
   constructor(
     private readonly input: InputManager,
     private readonly audio: AudioManager,
-  ) {}
+  ) {
+    for (const id of STORY_SPRITE_IDS) getStorySprite(id);
+  }
 
   public setMenuToggleListener(cb: (open: boolean) => void): void {
     this.onMenuToggle = cb;
@@ -260,10 +295,30 @@ export class StoryScene {
     ctx.translate(-Math.round(camX), -Math.round(camY));
 
     // Draw all tiles
+    ctx.imageSmoothingEnabled = false;
     for (let row = 0; row < map.height; row++) {
       for (let col = 0; col < map.width; col++) {
         this.drawTile(ctx, map.tiles[row][col], col * TILE, row * TILE, col, row);
       }
+    }
+
+    // Draw crisp AI-generated FireRed buildings over their exact tile footprints in Pallet Town!
+    if (this.mapId === 'pallet_town') {
+      const houseImg = getStorySprite('bldg_house');
+      const labImg = getStorySprite('bldg_lab');
+      if (houseImg) {
+        // Red's House (5×4 tiles at col 3, row 3)
+        ctx.drawImage(houseImg, 3 * TILE, 3 * TILE, 5 * TILE, 4 * TILE);
+        // Blue's House (5×4 tiles at col 14, row 3)
+        ctx.drawImage(houseImg, 14 * TILE, 3 * TILE, 5 * TILE, 4 * TILE);
+      }
+      if (labImg) {
+        // Prof. Oak's Research Lab (8×5 tiles at col 12, row 10)
+        ctx.drawImage(labImg, 12 * TILE, 10 * TILE, 8 * TILE, 5 * TILE);
+      }
+      // Draw mailboxes neatly in front of Red's & Blue's houses
+      this.drawTile(ctx, 'mailbox', 3 * TILE, 6 * TILE, 3, 6);
+      this.drawTile(ctx, 'mailbox', 14 * TILE, 6 * TILE, 14, 6);
     }
 
     // Y-sort NPCs + Player Red for proper depth
@@ -355,8 +410,13 @@ export class StoryScene {
       tile === 'window_lab';
 
     if (isOutdoorTile) {
-      ctx.fillStyle = (col + row) % 2 === 0 ? '#5fc45a' : '#56ba51';
-      ctx.fillRect(x, y, TILE, TILE);
+      const grassImg = getStorySprite('tile_grass');
+      if (grassImg) {
+        ctx.drawImage(grassImg, x, y, TILE, TILE);
+      } else {
+        ctx.fillStyle = (col + row) % 2 === 0 ? '#5fc45a' : '#56ba51';
+        ctx.fillRect(x, y, TILE, TILE);
+      }
     } else if (tile === 'floor_lab') {
       ctx.fillStyle = (col + row) % 2 === 0 ? '#e2e8f0' : '#cbd5e1';
       ctx.fillRect(x, y, TILE, TILE);
@@ -369,34 +429,53 @@ export class StoryScene {
     }
 
     switch (tile) {
-      case 'path':
-        ctx.fillStyle = (col + row) % 2 === 0 ? '#e8d5a8' : '#dfc996';
-        ctx.fillRect(x, y, TILE, TILE);
+      case 'path': {
+        const pathImg = getStorySprite('tile_path');
+        if (pathImg) {
+          ctx.drawImage(pathImg, x, y, TILE, TILE);
+        } else {
+          ctx.fillStyle = (col + row) % 2 === 0 ? '#e8d5a8' : '#dfc996';
+          ctx.fillRect(x, y, TILE, TILE);
+        }
         break;
+      }
 
-      case 'tree':
-        // FireRed lush evergreen tree
-        ctx.fillStyle = '#14532d';
-        ctx.fillRect(x + 2, y + 6, TILE - 4, TILE - 6);
-        ctx.fillStyle = '#15803d';
-        ctx.beginPath();
-        ctx.arc(x + 16, y + 14, 14, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#22c55e';
-        ctx.beginPath();
-        ctx.arc(x + 14, y + 10, 9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(x + 12, y + 25, 8, 7);
+      case 'tree': {
+        const treeImg = getStorySprite('tile_tree');
+        if (treeImg) {
+          ctx.drawImage(treeImg, x, y, TILE, TILE);
+        } else {
+          ctx.fillStyle = '#14532d';
+          ctx.fillRect(x + 2, y + 6, TILE - 4, TILE - 6);
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.arc(x + 16, y + 14, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath();
+          ctx.arc(x + 14, y + 10, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(x + 12, y + 25, 8, 7);
+        }
         break;
+      }
 
       case 'water': {
-        ctx.fillStyle = '#2563eb';
-        ctx.fillRect(x, y, TILE, TILE);
-        const wave = Math.sin(this.worldTime * 3.5 + col + row) * 3;
-        ctx.fillStyle = '#60a5fa';
-        ctx.fillRect(x + 4 + wave, y + 8, 12, 3);
-        ctx.fillRect(x + 14 - wave, y + 20, 12, 3);
+        const waterImg = getStorySprite('tile_water');
+        if (waterImg) {
+          ctx.drawImage(waterImg, x, y, TILE, TILE);
+          const shimmer = 0.08 + 0.08 * Math.sin(this.worldTime * 3.5 + col + row);
+          ctx.fillStyle = `rgba(224, 242, 254, ${shimmer})`;
+          ctx.fillRect(x, y, TILE, TILE);
+        } else {
+          ctx.fillStyle = '#2563eb';
+          ctx.fillRect(x, y, TILE, TILE);
+          const wave = Math.sin(this.worldTime * 3.5 + col + row) * 3;
+          ctx.fillStyle = '#60a5fa';
+          ctx.fillRect(x + 4 + wave, y + 8, 12, 3);
+          ctx.fillRect(x + 14 - wave, y + 20, 12, 3);
+        }
         break;
       }
 
@@ -638,8 +717,8 @@ export class StoryScene {
   }
 
   private drawPlayerRed(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    const bob = this.isMoving ? Math.sin(this.walkAnim) * 2.5 : 0;
-    const stride = this.isMoving ? Math.sin(this.walkAnim) * 3 : 0;
+    const bob = this.isMoving ? Math.abs(Math.sin(this.walkAnim)) * -3.5 : 0;
+    const tilt = this.isMoving ? Math.sin(this.walkAnim) * 0.08 : 0;
 
     ctx.save();
     ctx.translate(x, y);
@@ -650,40 +729,46 @@ export class StoryScene {
     ctx.ellipse(0, 11, 10, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Legs (blue jeans)
+    const redImg = getStorySprite('npc_red');
+    if (redImg) {
+      ctx.save();
+      ctx.translate(0, bob);
+      ctx.rotate(tilt);
+      if (this.facing === 'left') ctx.scale(-1, 1);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(redImg, -16, -24, 32, 36);
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    const stride = this.isMoving ? Math.sin(this.walkAnim) * 3 : 0;
     ctx.fillStyle = '#1d4ed8';
     ctx.fillRect(-6, 2 + stride * 0.5, 5, 9);
     ctx.fillRect(1, 2 - stride * 0.5, 5, 9);
-
-    // Red FireRed Jacket
     ctx.fillStyle = '#dc2626';
     ctx.fillRect(-8, -7 + bob, 16, 11);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(-2, -7 + bob, 4, 11);
-
-    // Head
     ctx.fillStyle = '#fed7aa';
     ctx.beginPath();
     ctx.arc(0, -13 + bob, 8, 0, Math.PI * 2);
     ctx.fill();
-
-    // Iconic Red Cap + White Front Patch
-    ctx.fillStyle = '#dc2626';
-    ctx.beginPath();
-    ctx.arc(0, -15 + bob, 8.5, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(-4, -18 + bob, 8, 3);
-
-    // Eyes (directional)
-    if (this.facing !== 'up') {
-      ctx.fillStyle = '#0f172a';
-      const ex = this.facing === 'left' ? -3 : this.facing === 'right' ? 3 : 0;
-      ctx.fillRect(-3.5 + ex, -13 + bob, 2, 3);
-      ctx.fillRect(1.5 + ex, -13 + bob, 2, 3);
-    }
-
     ctx.restore();
+  }
+
+  private getNpcSpriteId(npcId: string): string {
+    switch (npcId) {
+      case 'prof_oak':
+        return 'npc_oak';
+      case 'rival_blue':
+        return 'npc_blue';
+      case 'mom':
+        return 'npc_mom';
+      case 'daisy':
+      case 'pallet_girl':
+        return 'npc_daisy';
+      default:
+        return 'npc_aide';
+    }
   }
 
   private drawNpc(ctx: CanvasRenderingContext2D, npc: NpcDef): void {
@@ -693,42 +778,36 @@ export class StoryScene {
     ctx.save();
     ctx.translate(x, y);
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
     ctx.beginPath();
     ctx.ellipse(0, 11, 10, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Legs
+    const img = getStorySprite(this.getNpcSpriteId(npc.id));
+    if (img) {
+      ctx.save();
+      if (npc.facing === 'left') ctx.scale(-1, 1);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, -16, -24, 32, 36);
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    // Fallback geometric sprite
     ctx.fillStyle = '#334155';
     ctx.fillRect(-6, 2, 5, 9);
     ctx.fillRect(1, 2, 5, 9);
-
-    // Torso / Lab Coat
     ctx.fillStyle = npc.shirtColor;
     ctx.fillRect(-8, -7, 16, npc.isLabCoat ? 14 : 11);
-    if (npc.isLabCoat) {
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(-1, -6, 2, 13);
-    }
-
-    // Head
     ctx.fillStyle = '#fed7aa';
     ctx.beginPath();
     ctx.arc(0, -13, 8, 0, Math.PI * 2);
     ctx.fill();
-
-    // Hair
     ctx.fillStyle = npc.hairColor;
     ctx.beginPath();
     ctx.arc(0, -15, 8.2, Math.PI, 0);
     ctx.fill();
-
-    if (npc.facing !== 'up') {
-      ctx.fillStyle = '#0f172a';
-      const ex = npc.facing === 'left' ? -3 : npc.facing === 'right' ? 3 : 0;
-      ctx.fillRect(-3.5 + ex, -13, 2, 3);
-      ctx.fillRect(1.5 + ex, -13, 2, 3);
-    }
 
     ctx.restore();
   }
