@@ -1,5 +1,7 @@
 import './styles.css';
 import { BattleScene } from './battle/battleScene';
+import { getLv1DraftableSpecies } from './data/evolutions';
+import { POKEMON_SPECIES } from './data/pokemon';
 import { AudioManager } from './engine/audio';
 import { ActionName, InputManager } from './engine/input';
 
@@ -226,7 +228,7 @@ if (itemTogglePill) {
   });
 }
 
-// FireRed-style SELECT Menu Controller (POKéMON + BAG)
+// FireRed-style SELECT Menu Controller (POKéMON + BAG + DRAFT)
 const menuEl = document.getElementById('gb-menu') as HTMLDivElement | null;
 const menuTitle = document.getElementById('gb-menu-title') as HTMLSpanElement | null;
 const menuBody = document.getElementById('gb-menu-body') as HTMLDivElement | null;
@@ -243,6 +245,110 @@ function getSpriteThumbUrl(speciesId: string): string {
   return embedded ? `data:image/png;base64,${embedded}` : `./sprites/${speciesId}.png`;
 }
 
+// Random Arena 3-Pokémon Lv.1 Starter Draft Controller
+const draftModal = document.getElementById('draft-modal') as HTMLDivElement | null;
+const draftGrid = document.getElementById('draft-grid') as HTMLDivElement | null;
+const draftSlots = document.getElementById('draft-slots') as HTMLDivElement | null;
+const draftSearch = document.getElementById('draft-search') as HTMLInputElement | null;
+const draftRandomBtn = document.getElementById('draft-random-btn') as HTMLButtonElement | null;
+const draftStartBtn = document.getElementById('draft-start-btn') as HTMLButtonElement | null;
+
+const draftPool = getLv1DraftableSpecies();
+let selectedDraftIds: string[] = [];
+
+function renderDraftSlotsAndButton(): void {
+  if (draftSlots) {
+    draftSlots.innerHTML = '';
+    for (let i = 0; i < 3; i++) {
+      const id = selectedDraftIds[i];
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      if (id && POKEMON_SPECIES[id]) {
+        pill.className = 'draft-slot-pill';
+        pill.textContent = `${POKEMON_SPECIES[id].name} ✕`;
+        pill.addEventListener('click', () => {
+          selectedDraftIds = selectedDraftIds.filter((x) => x !== id);
+          renderDraftModal();
+        });
+      } else {
+        pill.className = 'draft-slot-pill empty';
+        pill.textContent = `Slot ${i + 1}`;
+      }
+      draftSlots.appendChild(pill);
+    }
+  }
+  if (draftStartBtn) {
+    draftStartBtn.textContent = `START (${selectedDraftIds.length}/3)`;
+    draftStartBtn.disabled = selectedDraftIds.length !== 3;
+  }
+}
+
+function renderDraftModal(): void {
+  renderDraftSlotsAndButton();
+  if (!draftGrid) return;
+  const q = (draftSearch?.value ?? '').trim().toLowerCase();
+  draftGrid.innerHTML = '';
+
+  draftPool.forEach((sp) => {
+    if (q) {
+      const hay = `${sp.dexNumber} #${String(sp.dexNumber).padStart(3, '0')} ${sp.name} ${sp.types.join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return;
+    }
+    const isPicked = selectedDraftIds.includes(sp.id);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `poke-card${isPicked ? ' picked' : ''}`;
+    card.innerHTML = `
+      <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(sp.id)}')"></div>
+      <div class="poke-card-name">#${String(sp.dexNumber).padStart(3, '0')} ${sp.name}</div>
+      <div class="poke-card-meta">Lv.1 • ${sp.weightKg}kg • ${sp.types.join('/').toUpperCase()}</div>
+      <div class="poke-card-meta">${isPicked ? '✓ SELECTED' : 'TAP TO PICK'}</div>
+    `;
+    card.addEventListener('click', () => {
+      if (isPicked) {
+        selectedDraftIds = selectedDraftIds.filter((x) => x !== sp.id);
+      } else if (selectedDraftIds.length < 3) {
+        selectedDraftIds.push(sp.id);
+      }
+      renderDraftModal();
+    });
+    draftGrid.appendChild(card);
+  });
+}
+
+function openDraftModal(): void {
+  if (!draftModal) return;
+  selectedDraftIds = [];
+  if (draftSearch) draftSearch.value = '';
+  draftModal.classList.remove('hidden');
+  renderDraftModal();
+}
+
+draftSearch?.addEventListener('keydown', (e) => e.stopPropagation());
+draftSearch?.addEventListener('input', () => renderDraftModal());
+
+draftRandomBtn?.addEventListener('click', () => {
+  const copy = [...draftPool];
+  const picks: string[] = [];
+  while (picks.length < 3 && copy.length > 0) {
+    const idx = Math.floor(Math.random() * copy.length);
+    picks.push(copy.splice(idx, 1)[0].id);
+  }
+  selectedDraftIds = picks;
+  renderDraftModal();
+});
+
+draftStartBtn?.addEventListener('click', () => {
+  if (selectedDraftIds.length !== 3) return;
+  draftModal?.classList.add('hidden');
+  scene.startArenaWithTeam(selectedDraftIds);
+  canvas.focus();
+});
+
+scene.setDraftRequestListener(() => {
+  openDraftModal();
+});
+
 function renderMenu(): void {
   if (!menuEl || !menuTitle || !menuBody || !menuBack) return;
 
@@ -255,12 +361,20 @@ function renderMenu(): void {
     menuBody.innerHTML = `
       <div class="menu-main-list">
         <button type="button" class="menu-main-btn" data-nav="pokemon">
-          <span>▶ POKéMON</span>
-          <span class="menu-main-sub">${party.length} available (testing mode)</span>
+          <span>▶ POKéMON TEAM</span>
+          <span class="menu-main-sub">${party.length} in party</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="bag">
           <span>▶ BAG (INVENTORY)</span>
           <span class="menu-main-sub">Potions ×${inv.potions} • Ethers ×${inv.ethers} • Balls ×${inv.pokeballs}</span>
+        </button>
+        <button type="button" class="menu-main-btn" data-nav="draft">
+          <span>▶ NEW 3-POKéMON LV.1 DRAFT</span>
+          <span class="menu-main-sub">Start fresh Random Arena run</span>
+        </button>
+        <button type="button" class="menu-main-btn" data-nav="sandbox">
+          <span>▶ SANDBOX: ALL 151 POKéMON</span>
+          <span class="menu-main-sub">Free-play test mode (Lv.14)</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="close">
           <span>▶ RESUME BATTLE</span>
@@ -279,6 +393,11 @@ function renderMenu(): void {
           currentMenuView = 'bag';
           bagFeedback = '';
           renderMenu();
+        } else if (nav === 'draft') {
+          scene.requestNewDraft();
+        } else if (nav === 'sandbox') {
+          draftModal?.classList.add('hidden');
+          scene.startSandboxAll151();
         } else {
           scene.closeMenu();
         }
@@ -290,14 +409,14 @@ function renderMenu(): void {
   if (currentMenuView === 'pokemon') {
     const party = scene.getParty();
     const activeIdx = scene.getActivePartyIndex();
-    menuTitle.textContent = `POKéMON ROSTER (${party.length})`;
+    menuTitle.textContent = `POKéMON TEAM (${party.length})`;
     menuBack.classList.remove('hidden');
 
     menuBody.innerHTML = '';
     const search = document.createElement('input');
     search.type = 'search';
     search.className = 'poke-search';
-    search.placeholder = 'Filter by name, #number, or type (e.g. mewtwo, 150, fire)...';
+    search.placeholder = 'Filter by name, #number, or type...';
     search.addEventListener('keydown', (e) => e.stopPropagation());
 
     const grid = document.createElement('div');
@@ -318,8 +437,8 @@ function renderMenu(): void {
         card.className = `poke-card${idx === activeIdx ? ' active' : ''}${m.hp <= 0 ? ' fainted' : ''}`;
         card.innerHTML = `
           <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(m.species.id)}')"></div>
-          <div class="poke-card-name">#${String(m.species.dexNumber).padStart(3, '0')} ${m.species.name}</div>
-          <div class="poke-card-meta">${m.species.heightM.toFixed(1)}m • ${m.species.types.join('/').toUpperCase()}</div>
+          <div class="poke-card-name">Lv.${m.level} ${m.species.name}</div>
+          <div class="poke-card-meta">${m.species.weightKg}kg • ${m.species.types.join('/').toUpperCase()}</div>
           <div class="poke-hp-track"><div class="poke-hp-fill" style="width:${pct}%"></div></div>
           <div class="poke-card-meta">${idx === activeIdx ? 'ACTIVE' : `HP ${m.hp}/${maxHp}`}</div>
         `;
@@ -399,6 +518,8 @@ menuClose?.addEventListener('click', () => {
   scene.closeMenu();
 });
 
+// Show 3-Pokémon Lv.1 Draft modal on initial launch
+openDraftModal();
 canvas.focus();
 
 let lastTime = performance.now();

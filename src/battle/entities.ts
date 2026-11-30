@@ -1,6 +1,6 @@
 import { MoveDef } from '../data/moves';
 import { PokemonSpecies } from '../data/pokemon';
-import { computeBattleStats, ComputedStats } from '../data/stats';
+import { computeBattleStats, ComputedStats, xpRequiredForLevel } from '../data/stats';
 
 export interface PartyMember {
   species: PokemonSpecies;
@@ -8,6 +8,7 @@ export interface PartyMember {
   mp: number;
   flyEnergy: number; // 0..100 for Flying-type Pokémon
   level: number;
+  xp: number;
   stats: ComputedStats;
   cooldowns: Record<string, number>;
 }
@@ -58,6 +59,7 @@ export interface ActiveAttack {
   duration: number;
   distanceTraveled: number;
   hasHit: boolean;
+  immuneShown?: boolean;
   isBasicMelee?: boolean;
 }
 
@@ -92,14 +94,15 @@ export interface FloatingText {
   scale: number;
 }
 
-export function createPartyMember(species: PokemonSpecies, level = 14): PartyMember {
-  const stats = computeBattleStats(species.dexNumber, level);
+export function createPartyMember(species: PokemonSpecies, level = 1): PartyMember {
+  const stats = computeBattleStats(species.dexNumber, level, species.weightKg);
   return {
     species,
     hp: stats.maxHp,
     mp: stats.maxMp,
     flyEnergy: 100,
     level,
+    xp: xpRequiredForLevel(level),
     stats,
     cooldowns: {},
   };

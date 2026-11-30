@@ -1,6 +1,17 @@
+import {
+  checkEvolution,
+  pickRandomArenaEnemy,
+  RandomEncounter,
+} from '../data/evolutions';
 import { MOVES, MoveDef } from '../data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from '../data/pokemon';
-import { applyAccuracyDeviation, calculateDamage } from '../data/stats';
+import {
+  applyAccuracyDeviation,
+  calcBattleXpReward,
+  calculateDamage,
+  computeBattleStats,
+  xpRequiredForLevel,
+} from '../data/stats';
 import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
 import { AudioManager } from '../engine/audio';
 import { InputManager } from '../engine/input';
@@ -16,14 +27,6 @@ import {
   PokeballProjectile,
 } from './entities';
 
-interface EncounterDef {
-  title: string;
-  speciesId: string;
-  level: number;
-  arenaTheme: 'grass' | 'forest' | 'gym';
-  isWild: boolean;
-}
-
 export type ItemKind = 'potion' | 'pokeball';
 
 export interface BattleUiSnapshot {
@@ -34,14 +37,6 @@ export interface BattleUiSnapshot {
   pokeballs: number;
   canAdvance: boolean;
 }
-
-const ENCOUNTERS: EncounterDef[] = [
-  { title: 'Route 1 — Wild Pidgey', speciesId: 'pidgey', level: 10, arenaTheme: 'grass', isWild: true },
-  { title: 'Route 1 — Wild Rattata', speciesId: 'rattata', level: 11, arenaTheme: 'grass', isWild: true },
-  { title: 'Viridian Forest — Wild Pikachu', speciesId: 'pikachu', level: 12, arenaTheme: 'forest', isWild: true },
-  { title: 'Pewter Gym — Geodude', speciesId: 'geodude', level: 13, arenaTheme: 'gym', isWild: false },
-  { title: 'Pewter Gym Leader Brock — Onix', speciesId: 'onix', level: 15, arenaTheme: 'gym', isWild: false },
-];
 
 const ARENA = {
   left: 24,
@@ -58,8 +53,8 @@ const FLY_HOVER_Z = 42;
 
 /**
  * Level-scaled energy charge rate:
- *   Lv 1  ->  2 MP/sec
- *   Lv 70 -> 25 MP/sec
+ *   Lv 1  ->  2 EN/sec
+ *   Lv 70 -> 25 EN/sec
  */
 function getChargeMpPerSec(level: number): number {
   const clamped = Math.max(1, level);
@@ -69,8 +64,14 @@ function getChargeMpPerSec(level: number): number {
 export class BattleScene {
   private party: PartyMember[] = [];
   private activePartyIndex = 0;
-  private selectedMoveIndex = 1; // Default to iconic elemental move (e.g. Ember / Water Gun)
-  private encounterIndex = 0;
+  private selectedMoveIndex = 1;
+  private winStreak = 0;
+  private currentEncounter: RandomEncounter = {
+    species: POKEMON_SPECIES.pidgey,
+    level: 1,
+    isRare: false,
+    arenaTheme: 'grass',
+  };
   private caughtNames: string[] = [];
 
   private selectedItem: ItemKind = 'potion';
@@ -92,10 +93,12 @@ export class BattleScene {
   private hitstopTimer = 0;
   private bannerText = '';
   private bannerTimer = 0;
-  private state: 'fighting' | 'victory' | 'defeat' | 'campaign_clear' = 'fighting';
+  private state: 'fighting' | 'victory' | 'defeat' = 'fighting';
   private isPaused = false;
   private menuOpen = false;
+  private awaitingDraft = true;
   private onMenuToggle?: (open: boolean) => void;
+  private onDraftRequest?: () => void;
 
   constructor(
     private readonly input: InputManager,
@@ -119,11 +122,72 @@ export class BattleScene {
     ]);
     preloadPokemonSprites(Object.keys(POKEMON_SPECIES));
     preloadVfxSprites();
-    this.startNewRun();
+    // Initialize a safe Lv 1 backdrop while the 3-Pokémon Draft modal is open
+    this.setupInitialBackdrop();
+  }
+
+  private setupInitialBackdrop(): void {
+    this.party = ['charmander', 'squirtle', 'bulbasaur'].map((id) =>
+      createPartyMember(POKEMON_SPECIES[id], 1),
+    );
+    this.activePartyIndex = 0;
+    this.awaitingDraft = true;
+    this.spawnNextRandomEncounter(true);
   }
 
   public setMenuToggleListener(cb: (open: boolean) => void): void {
     this.onMenuToggle = cb;
+  }
+
+  public setDraftRequestListener(cb: () => void): void {
+    this.onDraftRequest = cb;
+  }
+
+  public requestNewDraft(): void {
+    this.closeMenu();
+    this.isPaused = false;
+    this.awaitingDraft = true;
+    this.onDraftRequest?.();
+  }
+
+  public startArenaWithTeam(speciesIds: string[]): void {
+    const validSpecies = speciesIds
+      .map((id) => POKEMON_SPECIES[id])
+      .filter((sp): sp is NonNullable<typeof sp> => Boolean(sp));
+
+    const team = validSpecies.length > 0 ? validSpecies : [POKEMON_SPECIES.charmander, POKEMON_SPECIES.squirtle, POKEMON_SPECIES.bulbasaur];
+    this.party = team.map((sp) => createPartyMember(sp, 1));
+    this.activePartyIndex = 0;
+    this.selectedMoveIndex = 1;
+    this.winStreak = 0;
+    this.caughtNames = [];
+    this.potions = 5;
+    this.ethers = 5;
+    this.pokeballCount = 10;
+    this.selectedItem = 'potion';
+    this.isPaused = false;
+    this.menuOpen = false;
+    this.awaitingDraft = false;
+    this.onMenuToggle?.(false);
+    this.spawnNextRandomEncounter(false);
+  }
+
+  public startSandboxAll151(): void {
+    this.party = ALL_SPECIES_SORTED.map((sp) => createPartyMember(sp, 14));
+    const charmanderIdx = this.party.findIndex((m) => m.species.id === 'charmander');
+    this.activePartyIndex = charmanderIdx >= 0 ? charmanderIdx : 0;
+    this.selectedMoveIndex = 1;
+    this.winStreak = 0;
+    this.caughtNames = [];
+    this.potions = 10;
+    this.ethers = 10;
+    this.pokeballCount = 20;
+    this.selectedItem = 'potion';
+    this.isPaused = false;
+    this.menuOpen = false;
+    this.awaitingDraft = false;
+    this.onMenuToggle?.(false);
+    this.spawnNextRandomEncounter(false);
   }
 
   public isMenuOpen(): boolean {
@@ -222,41 +286,27 @@ export class BattleScene {
     };
   }
 
-  private startNewRun(): void {
-    // Testing mode: enable all 32 Pokémon (#001–#030 + Geodude + Onix) in party!
-    this.party = ALL_SPECIES_SORTED.map((sp) => createPartyMember(sp, 14));
-    const charmanderIdx = this.party.findIndex((m) => m.species.id === 'charmander');
-    this.activePartyIndex = charmanderIdx >= 0 ? charmanderIdx : 0;
-    this.selectedMoveIndex = 1;
-    this.encounterIndex = 0;
-    this.caughtNames = [];
-    this.potions = 5;
-    this.ethers = 5;
-    this.pokeballCount = 10;
-    this.selectedItem = 'potion';
-    this.isPaused = false;
-    this.menuOpen = false;
-    this.onMenuToggle?.(false);
-    this.loadEncounter(0);
-  }
-
-  private loadEncounter(index: number): void {
-    this.encounterIndex = index;
-    const enc = ENCOUNTERS[index];
-    const enemySpecies = POKEMON_SPECIES[enc.speciesId];
-
+  private spawnNextRandomEncounter(silent: boolean): void {
     const activeMember = this.party[this.activePartyIndex];
     activeMember.mp = activeMember.stats.maxMp;
+    activeMember.flyEnergy = MAX_FLY_ENERGY;
+
+    const enc = pickRandomArenaEnemy(activeMember.level);
+    this.currentEncounter = enc;
 
     this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
-    this.enemy = this.makeFighter(createPartyMember(enemySpecies, enc.level), true, 540, 235, -1, 0);
+    this.enemy = this.makeFighter(createPartyMember(enc.species, enc.level), true, 540, 235, -1, 0);
 
     this.attacks = [];
     this.pokeballs = [];
     this.particles = [];
     this.floatingTexts = [];
     this.state = 'fighting';
-    this.showBanner(enc.title, 2.4);
+
+    if (!silent) {
+      const prefix = enc.isRare ? '★ RARE ENCOUNTER! ' : 'Wild ';
+      this.showBanner(`${prefix}${enc.species.name} (Lv.${enc.level}) appeared!`, 2.4);
+    }
   }
 
   private makeFighter(
@@ -303,6 +353,8 @@ export class BattleScene {
   }
 
   public update(dt: number): void {
+    if (this.awaitingDraft) return;
+
     if (this.input.wasPressed('select') && this.state === 'fighting') {
       this.menuOpen = !this.menuOpen;
       if (this.menuOpen) this.isPaused = false;
@@ -337,19 +389,17 @@ export class BattleScene {
 
       if (this.input.wasPressed('confirm') || this.input.wasPressed('attack') || this.input.wasPressed('jump')) {
         if (this.state === 'victory') {
-          if (this.encounterIndex + 1 < ENCOUNTERS.length) {
-            for (const m of this.party) {
-              if (m.hp > 0) {
-                const maxHp = this.getMaxHp(m);
-                m.hp = Math.min(maxHp, m.hp + Math.round(maxHp * 0.35));
-              }
+          for (const m of this.party) {
+            if (m.hp > 0) {
+              const maxHp = this.getMaxHp(m);
+              m.hp = Math.min(maxHp, m.hp + Math.round(maxHp * 0.4));
+              m.mp = m.stats.maxMp;
+              m.flyEnergy = MAX_FLY_ENERGY;
             }
-            this.loadEncounter(this.encounterIndex + 1);
-          } else {
-            this.state = 'campaign_clear';
           }
+          this.spawnNextRandomEncounter(false);
         } else {
-          this.startNewRun();
+          this.requestNewDraft();
         }
       }
       return;
@@ -793,14 +843,27 @@ export class BattleScene {
         }
       }
 
-      // Jumping high dodges ground attacks, projectiles, cones, and beams!
-      const dodgedByJump = target.z > 16;
+      // Airborne combat rules:
+      // - Flying-type Pokémon hovering in air: IMMUNE to Physical attacks, but Special attacks HIT for 1.2× damage!
+      // - Non-flying Pokémon at peak jump height: briefly dodges ground/projectile/beam attacks.
+      const targetIsAirborneFlying =
+        target.isFlying || (target.z > 16 && target.member.species.types.includes('flying'));
+      const isPhysical = a.move.category === 'physical';
+      const dodgedByJump = !targetIsAirborneFlying && target.z > 16;
+
       if (!a.hasHit && !dodgedByJump && target.invulnTimer <= 0 && this.checkAttackHit(a, target)) {
-        a.hasHit = true;
-        this.applyHit(a, owner, target);
-        if (a.move.archetype === 'projectile') {
-          this.attacks.splice(i, 1);
-          continue;
+        if (targetIsAirborneFlying && isPhysical) {
+          if (!a.immuneShown) {
+            a.immuneShown = true;
+            this.spawnText(target.x, target.y - 34, 'FLYING IMMUNE!', '#a78bfa', 0.85);
+          }
+        } else {
+          a.hasHit = true;
+          this.applyHit(a, owner, target, targetIsAirborneFlying && !isPhysical ? 1.2 : 1.0);
+          if (a.move.archetype === 'projectile') {
+            this.attacks.splice(i, 1);
+            continue;
+          }
         }
       }
 
@@ -858,7 +921,7 @@ export class BattleScene {
     return Math.hypot(target.x - a.x, target.y - a.y) <= a.move.radius + tr;
   }
 
-  private applyHit(a: ActiveAttack, attacker: Fighter, target: Fighter): void {
+  private applyHit(a: ActiveAttack, attacker: Fighter, target: Fighter, extraMultiplier = 1.0): void {
     const typeMult = getTypeMultiplier(a.move.type, target.member.species.types);
     const stab = attacker.member.species.types.includes(a.move.type) ? 1.2 : 1.0;
     const isPhysical = a.move.category === 'physical';
@@ -873,6 +936,7 @@ export class BattleScene {
       stab,
       typeMultiplier: typeMult,
       isCrit,
+      extraMultiplier,
     });
 
     target.member.hp = Math.max(0, target.member.hp - damage);
@@ -910,6 +974,9 @@ export class BattleScene {
         this.triggerShake(0.09, 2.5);
       }
 
+      if (extraMultiplier > 1.05) {
+        this.spawnText(target.x, target.y - 58, 'AIRBORNE 1.2×!', '#c084fc', 0.85);
+      }
       if (isCrit) {
         this.spawnText(target.x, target.y - 42, 'CRITICAL HIT!', '#fb7185', 0.9);
       } else if (typeMult >= 2) {
@@ -922,9 +989,7 @@ export class BattleScene {
     if (target.member.hp <= 0) {
       this.spawnBurst(target.x, target.y, target.member.species.palette.body, 22);
       if (target.isEnemy) {
-        this.state = 'victory';
-        this.audio.play('catch_success', 0.25);
-        this.showBanner(`${target.member.species.name} fainted! Tap ATK or Enter for next battle`, 99);
+        this.awardVictoryRewards(false);
       } else {
         const aliveIdx = this.party.findIndex((m) => m.hp > 0);
         if (aliveIdx !== -1) {
@@ -943,10 +1008,84 @@ export class BattleScene {
           this.showBanner(`Go, ${nextMember.species.name}!`, 1.5);
         } else {
           this.state = 'defeat';
-          this.showBanner('All your Pokémon fainted! Tap ATK or Enter to retry', 99);
+          this.showBanner(`All Pokémon fainted! (Streak: ${this.winStreak}) Tap ATK to Draft`, 99);
         }
       }
     }
+  }
+
+  private awardVictoryRewards(caught: boolean): void {
+    this.state = 'victory';
+    this.winStreak += 1;
+    this.audio.play('catch_success', 0.26);
+
+    const enemyMem = this.enemy.member;
+    const xpGain = calcBattleXpReward(
+      enemyMem.species.dexNumber,
+      enemyMem.level,
+      this.currentEncounter.isRare,
+    );
+
+    const notes: string[] = [];
+    this.spawnText(this.player.x, this.player.y - 36, `+${xpGain} XP`, '#fde047', 1.15);
+
+    this.party.forEach((m, idx) => {
+      if (m.hp <= 0) return;
+      const gained = idx === this.activePartyIndex ? xpGain : Math.max(4, Math.round(xpGain * 0.4));
+      const res = this.applyXpAndEvolution(m, gained);
+      if (res.evolvedTo) {
+        notes.push(`${res.evolvedFrom} evolved into ${res.evolvedTo}!`);
+        if (idx === this.activePartyIndex) {
+          this.spawnBurst(this.player.x, this.player.y, '#fde047', 30);
+          this.spawnText(this.player.x, this.player.y - 56, `EVOLVED!`, '#fde047', 1.3);
+        }
+      } else if (res.leveledUp && idx === this.activePartyIndex) {
+        notes.push(`${m.species.name} grew to Lv.${m.level}!`);
+        this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 18);
+        this.spawnText(this.player.x, this.player.y - 54, `LV UP! ${m.level}`, '#38bdf8', 1.2);
+      }
+    });
+
+    const prefix = caught
+      ? `Gotcha! ${enemyMem.species.name} caught!`
+      : `${enemyMem.species.name} fainted!`;
+    const extra = notes.length > 0 ? ` ${notes[0]}` : ` +${xpGain} XP!`;
+    this.showBanner(`${prefix}${extra} Tap ATK for next battle`, 99);
+  }
+
+  private applyXpAndEvolution(
+    member: PartyMember,
+    xpGain: number,
+  ): { leveledUp: boolean; evolvedFrom?: string; evolvedTo?: string } {
+    member.xp += xpGain;
+    let leveledUp = false;
+    let evolvedFrom: string | undefined;
+    let evolvedTo: string | undefined;
+
+    while (member.level < 100 && member.xp >= xpRequiredForLevel(member.level + 1)) {
+      member.level += 1;
+      leveledUp = true;
+
+      const oldMaxHp = member.stats.maxHp;
+      const oldMaxMp = member.stats.maxMp;
+      member.stats = computeBattleStats(member.species.dexNumber, member.level, member.species.weightKg);
+      member.hp = Math.min(member.stats.maxHp, member.hp + Math.max(1, member.stats.maxHp - oldMaxHp));
+      member.mp = Math.min(member.stats.maxMp, member.mp + Math.max(1, member.stats.maxMp - oldMaxMp));
+
+      const nextSpecies = checkEvolution(member.species.id, member.level);
+      if (nextSpecies) {
+        if (!evolvedFrom) evolvedFrom = member.species.name;
+        const preEvoMaxHp = member.stats.maxHp;
+        const preEvoMaxMp = member.stats.maxMp;
+        member.species = nextSpecies;
+        member.stats = computeBattleStats(nextSpecies.dexNumber, member.level, nextSpecies.weightKg);
+        member.hp = Math.min(member.stats.maxHp, member.hp + Math.max(0, member.stats.maxHp - preEvoMaxHp));
+        member.mp = Math.min(member.stats.maxMp, member.mp + Math.max(0, member.stats.maxMp - preEvoMaxMp));
+        evolvedTo = nextSpecies.name;
+      }
+    }
+
+    return { leveledUp, evolvedFrom, evolvedTo };
   }
 
   private switchParty(delta: number): void {
@@ -974,11 +1113,6 @@ export class BattleScene {
   }
 
   private throwPokeball(): void {
-    const enc = ENCOUNTERS[this.encounterIndex];
-    if (!enc.isWild) {
-      this.showBanner("Can't catch a Trainer's Pokémon!", 1.3);
-      return;
-    }
     if (this.pokeballCount <= 0) {
       this.showBanner('No Poké Balls left!', 1.2);
       return;
@@ -1014,14 +1148,12 @@ export class BattleScene {
 
         this.pokeballs.splice(i, 1);
         if (Math.random() <= catchChance) {
-          this.audio.play('catch_success', 0.28);
           this.spawnBurst(this.enemy.x, this.enemy.y, '#fde047', 24);
           this.caughtNames.push(this.enemy.member.species.name);
-          this.state = 'victory';
-          this.showBanner(
-            `Gotcha! ${this.enemy.member.species.name} was caught! Tap ATK to continue`,
-            99,
-          );
+          if (this.party.length < 6) {
+            this.party.push(createPartyMember(this.enemy.member.species, this.enemy.member.level));
+          }
+          this.awardVictoryRewards(true);
         } else {
           this.spawnBurst(this.enemy.x, this.enemy.y, '#ef4444', 10);
           this.spawnText(this.enemy.x, this.enemy.y - 26, 'BROKE FREE!', '#f87171', 0.95);
@@ -1142,7 +1274,7 @@ export class BattleScene {
   }
 
   private drawArena(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    const theme = ENCOUNTERS[this.encounterIndex].arenaTheme;
+    const theme = this.currentEncounter.arenaTheme;
 
     ctx.fillStyle = theme === 'gym' ? '#27272a' : theme === 'forest' ? '#14291d' : '#1b3824';
     ctx.fillRect(0, 0, width, height);
@@ -1237,16 +1369,22 @@ export class BattleScene {
     ctx.fillStyle = '#1f2937';
     ctx.fillRect(0, 66, width, 2);
 
-    this.drawFighterBar(ctx, this.player.member, 16, 10, 270, false);
-    this.drawFighterBar(ctx, this.enemy.member, width - 286, 10, 270, true);
+    this.drawFighterBar(ctx, this.player.member, 16, 7, 270, false);
+    this.drawFighterBar(ctx, this.enemy.member, width - 286, 7, 270, true);
 
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`BATTLE ${this.encounterIndex + 1}/${ENCOUNTERS.length}`, width / 2, 24);
+    ctx.font = 'bold 10.5px ui-monospace, monospace';
+    ctx.fillStyle = this.currentEncounter.isRare ? '#fde047' : '#94a3b8';
+    ctx.fillText(
+      this.currentEncounter.isRare ? '★ RARE ARENA ★' : 'RANDOM ARENA',
+      width / 2,
+      20,
+    );
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(`WINS: ${this.winStreak}`, width / 2, 36);
     if (this.caughtNames.length > 0) {
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`CAUGHT: ${this.caughtNames.length}`, width / 2, 42);
+      ctx.fillText(`CAUGHT: ${this.caughtNames.length}`, width / 2, 52);
     }
 
     // Bottom Move Selector Tray (compact 66px height for extra arena room)
@@ -1321,18 +1459,18 @@ export class BattleScene {
     ctx.font = 'bold 12px sans-serif';
     ctx.fillText(`POKéMON (${this.party.length})`, partyX + 57, slotY + 34);
 
-    if (this.bannerTimer > 0 && this.bannerText && !this.isPaused) {
+    if (this.bannerTimer > 0 && this.bannerText && !this.isPaused && !this.awaitingDraft) {
       ctx.save();
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2;
-      const bw = Math.min(width - 60, Math.max(260, this.bannerText.length * 8.2 + 36));
+      const bw = Math.min(width - 40, Math.max(260, this.bannerText.length * 7.6 + 36));
       const bx = (width - bw) / 2;
       const by = 88;
       ctx.fillRect(bx, by, bw, 34);
       ctx.strokeRect(bx, by, bw, 34);
       ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 13px sans-serif';
+      ctx.font = 'bold 12.5px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(this.bannerText, width / 2, by + 22);
       ctx.restore();
@@ -1351,38 +1489,20 @@ export class BattleScene {
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 13px sans-serif';
       ctx.fillText(
-        `#${String(pSp.dexNumber).padStart(3, '0')} ${pSp.name} (${pSp.heightM.toFixed(1)}m • Lv.${this.player.member.level})  vs  #${String(eSp.dexNumber).padStart(3, '0')} ${eSp.name} (${eSp.heightM.toFixed(1)}m • Lv.${this.enemy.member.level})`,
+        `#${String(pSp.dexNumber).padStart(3, '0')} ${pSp.name} (${pSp.weightKg}kg • Lv.${this.player.member.level})  vs  #${String(eSp.dexNumber).padStart(3, '0')} ${eSp.name} (${eSp.weightKg}kg • Lv.${this.enemy.member.level})`,
         width / 2,
         205,
       );
       ctx.fillStyle = '#38bdf8';
       ctx.font = 'bold 11.5px ui-monospace, monospace';
       ctx.fillText(
-        `HP ${ps.maxHp} • ATK ${ps.attack} • DEF ${ps.defense} • SP.A ${ps.spAttack} • SP.D ${ps.spDefense} • SPD ${ps.speed} • ACC ${ps.accuracy} (±${ps.maxDeviationDeg.toFixed(1)}°)`,
+        `HP ${ps.maxHp} • ATK ${ps.attack} • DEF ${ps.defense} • SP.A ${ps.spAttack} • SP.D ${ps.spDefense} • SPD ${ps.speed} (${ps.moveSpeed}px/s) • ACC ${ps.accuracy}`,
         width / 2,
         238,
       );
       ctx.fillStyle = '#93c5fd';
       ctx.font = '12.5px sans-serif';
-      ctx.fillText('Press START to resume  •  Press SELECT for Pokédex & Bag', width / 2, 272);
-    }
-
-    if (this.state === 'campaign_clear') {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-      ctx.fillRect(0, 68, width, height - 134);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 26px sans-serif';
-      ctx.fillText('BOULDER BADGE EARNED!', width / 2, 210);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '15px sans-serif';
-      ctx.fillText(
-        `You cleared Route 1 → Pewter Gym! Caught: ${this.caughtNames.join(', ') || 'None'}`,
-        width / 2,
-        245,
-      );
-      ctx.fillStyle = '#93c5fd';
-      ctx.fillText('Tap ATK or press Enter to play again', width / 2, 282);
+      ctx.fillText('Press START to resume  •  Press SELECT for Party, Draft & Bag', width / 2, 272);
     }
   }
 
@@ -1400,58 +1520,72 @@ export class BattleScene {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 12.5px sans-serif';
+    ctx.font = 'bold 12px sans-serif';
     ctx.fillText(
-      `#${String(member.species.dexNumber).padStart(3, '0')} ${member.species.name} (${member.species.heightM.toFixed(1)}m)`,
+      `Lv.${member.level} ${member.species.name} (${member.species.heightM.toFixed(1)}m)`,
       x,
-      y + 13,
+      y + 12,
     );
 
     const primaryType = member.species.types[0];
     ctx.fillStyle = TYPE_COLORS[primaryType];
-    ctx.fillRect(x + w - 58, y + 1, 58, 15);
+    ctx.fillRect(x + w - 58, y, 58, 14);
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.font = 'bold 9.5px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(primaryType.toUpperCase(), x + w - 29, y + 12);
+    ctx.fillText(primaryType.toUpperCase(), x + w - 29, y + 10.5);
 
-    const barY = y + 21;
+    const barY = y + 17;
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(x, barY, w, 12);
+    ctx.fillRect(x, barY, w, 11);
     ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.22 ? '#facc15' : '#ef4444';
-    ctx.fillRect(x + 1, barY + 1, (w - 2) * hpRatio, 10);
+    ctx.fillRect(x + 1, barY + 1, (w - 2) * hpRatio, 9);
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 9px ui-monospace, monospace';
+    ctx.font = 'bold 8.5px ui-monospace, monospace';
     ctx.textAlign = isEnemy ? 'right' : 'left';
-    ctx.fillText(`HP ${member.hp}/${maxHp}`, isEnemy ? x + w - 4 : x + 4, barY + 9);
+    ctx.fillText(`HP ${member.hp}/${maxHp}`, isEnemy ? x + w - 4 : x + 4, barY + 8.5);
 
-    const mpY = y + 37;
+    const mpY = y + 30;
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(x, mpY, w, 10);
     ctx.fillStyle = '#38bdf8';
     ctx.fillRect(x + 1, mpY + 1, (w - 2) * mpRatio, 8);
     ctx.fillStyle = '#e0f2fe';
-    ctx.font = 'bold 9px ui-monospace, monospace';
+    ctx.font = 'bold 8.5px ui-monospace, monospace';
     ctx.fillText(
       `EN ${Math.floor(member.mp)}/${member.stats.maxMp}`,
       isEnemy ? x + w - 4 : x + 4,
       mpY + 8,
     );
 
+    let nextY = y + 42;
     if (member.species.types.includes('flying')) {
-      const flyY = y + 49;
       const flyRatio = Math.max(0, member.flyEnergy / MAX_FLY_ENERGY);
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(x, flyY, w, 8);
+      ctx.fillRect(x, nextY, w, 8);
       ctx.fillStyle = '#a78bfa';
-      ctx.fillRect(x + 1, flyY + 1, (w - 2) * flyRatio, 6);
+      ctx.fillRect(x + 1, nextY + 1, (w - 2) * flyRatio, 6);
       ctx.fillStyle = '#f5f3ff';
-      ctx.font = 'bold 8px ui-monospace, monospace';
+      ctx.font = 'bold 7.5px ui-monospace, monospace';
       ctx.fillText(
         `FLY ${Math.floor(member.flyEnergy)}/${MAX_FLY_ENERGY}`,
         isEnemy ? x + w - 4 : x + 4,
-        flyY + 6.5,
+        nextY + 6.5,
       );
+      nextY += 9;
+    }
+
+    if (!isEnemy) {
+      const curLvXp = xpRequiredForLevel(member.level);
+      const nextLvXp = xpRequiredForLevel(member.level + 1);
+      const xpRatio =
+        member.level >= 100
+          ? 1
+          : Math.max(0, Math.min(1, (member.xp - curLvXp) / Math.max(1, nextLvXp - curLvXp)));
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x, nextY, w, 6);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(x + 1, nextY + 1, (w - 2) * xpRatio, 4);
     }
   }
 }

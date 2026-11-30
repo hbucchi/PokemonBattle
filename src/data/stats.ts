@@ -9,14 +9,15 @@ export interface ComputedStats {
   spDefense: number;
   speed: number;
   accuracy: number; // 1 to 100 (scales logarithmically with level)
-  maxDeviationDeg: number; // max angle deviation in degrees: max(0, 4.6 - ln(lv))
-  moveSpeed: number; // pixels/sec (60% to 220% of baseline)
+  maxDeviationDeg: number; // max angle deviation in degrees: (4.6 - ln(lv))^2
+  moveSpeed: number; // pixels/sec (slower baseline + 60%-220% Speed + 1.1x-0.8x Weight factor)
   jumpVelocity: number; // vertical launch speed scaled by Speed
   jumpGravity: number; // gravity scaled so fast Pokémon jump snappier
   critChance: number; // 0.04 to 0.16 scaled by Speed
 }
 
-const BASELINE_MOVE_SPEED = 180;
+// Slower tactical GBA pacing baseline
+const BASELINE_MOVE_SPEED = 118;
 const MIN_BASE_SPEED = 15; // #079 Slowpoke
 const MAX_BASE_SPEED = 150; // #101 Electrode
 
@@ -34,13 +35,42 @@ export function getBaseStats(dexNumber: number): BaseStats {
 }
 
 /**
- * Official FireRed/Gen 3 level scaling + Action RPG Speed/Energy/Accuracy mapping:
- * - HP / ATK / DEF / SP.ATK / SP.DEF / SPD follow the official FireRed formula.
- * - Max Energy scales with SP.ATK + Level just like HP.
- * - Accuracy (1..100) scales with Level; attacks deviate by up to ±(4.6 - ln(lv))°.
- * - Speed controls movement & jump speed (60% slowest to 220% fastest).
+ * Weight speed factor:
+ * - Very light Pokémon (<= 5 kg)   -> 1.10× speed
+ * - Very heavy Pokémon (>= 150 kg) -> 0.80× speed
  */
-export function computeBattleStats(dexNumber: number, level: number): ComputedStats {
+export function getWeightSpeedFactor(weightKg: number): number {
+  const minW = Math.log(5);
+  const maxW = Math.log(150);
+  const w = Math.log(Math.max(1, weightKg));
+  const t = Math.max(0, Math.min(1, (w - minW) / (maxW - minW)));
+  return 1.1 - t * 0.3;
+}
+
+/**
+ * Game Boy Medium-Fast experience curve: total XP needed to reach `level`.
+ *   Lv 1 -> 0, Lv 2 -> 8, Lv 5 -> 125, Lv 10 -> 1000, Lv 40 -> 64000
+ */
+export function xpRequiredForLevel(level: number): number {
+  if (level <= 1) return 0;
+  return level * level * level;
+}
+
+/**
+ * Game Boy experience gained from defeating an enemy Pokémon.
+ */
+export function calcBattleXpReward(enemyDexNumber: number, enemyLevel: number, isRare: boolean): number {
+  const b = getBaseStats(enemyDexNumber);
+  const baseStatTotal = b.hp + b.attack + b.defense + b.spAttack + b.spDefense + b.speed;
+  const baseYield = Math.round(baseStatTotal * 0.36);
+  const rareBonus = isRare ? 1.5 : 1.0;
+  return Math.max(12, Math.round(((baseYield * enemyLevel) / 5) * rareBonus));
+}
+
+/**
+ * Official FireRed/Gen 3 level scaling + Action RPG Speed/Weight/Energy/Accuracy mapping.
+ */
+export function computeBattleStats(dexNumber: number, level: number, weightKg = 20): ComputedStats {
   const b = getBaseStats(dexNumber);
   const lv = Math.max(1, Math.min(100, level));
 
@@ -59,14 +89,15 @@ export function computeBattleStats(dexNumber: number, level: number): ComputedSt
   const maxDeviationDeg = baseSpread * baseSpread;
   const accuracy = Math.max(1, Math.min(100, Math.round(1 + ((4.6 - baseSpread) / 4.6) * 99)));
 
-  // Linear map from 60% (slowest) to 220% (fastest) of current baseline speed
+  // Speed mapped 60%..220% of slower baseline, modified by Weight (1.1x light -> 0.8x heavy)
   const t = Math.max(0, Math.min(1, (b.speed - MIN_BASE_SPEED) / (MAX_BASE_SPEED - MIN_BASE_SPEED)));
   const speedMult = 0.6 + t * (2.2 - 0.6);
+  const weightFactor = getWeightSpeedFactor(weightKg);
 
-  const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedMult);
-  const jumpScale = 0.78 + t * 0.55;
-  const jumpVelocity = Math.round(310 * jumpScale);
-  const jumpGravity = Math.round(880 * (0.85 + t * 0.45));
+  const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedMult * weightFactor);
+  const jumpScale = 0.78 + t * 0.45;
+  const jumpVelocity = Math.round(300 * jumpScale * Math.min(1.05, weightFactor));
+  const jumpGravity = Math.round(880 * (0.85 + t * 0.4));
 
   const critChance = 0.04 + t * 0.12;
 
@@ -89,8 +120,7 @@ export function computeBattleStats(dexNumber: number, level: number): ComputedSt
 
 /**
  * Deviates an aimed 360-degree direction vector by a random angle within
- * ±(4.6 - ln(level))^2 degrees so low-level Pokémon have wilder aim and
- * high-level Pokémon converge to laser precision.
+ * ±(4.6 - ln(level))^2 degrees.
  */
 export function applyAccuracyDeviation(
   dirX: number,
@@ -118,8 +148,19 @@ export function calculateDamage(params: {
   stab: number;
   typeMultiplier: number;
   isCrit: boolean;
+  extraMultiplier?: number;
 }): number {
-  const { level, power, isPhysical, attacker, defender, stab, typeMultiplier, isCrit } = params;
+  const {
+    level,
+    power,
+    isPhysical,
+    attacker,
+    defender,
+    stab,
+    typeMultiplier,
+    isCrit,
+    extraMultiplier = 1,
+  } = params;
   if (typeMultiplier === 0) return 0;
 
   const off = isPhysical ? attacker.attack : attacker.spAttack;
@@ -128,5 +169,5 @@ export function calculateDamage(params: {
   const variance = 0.88 + Math.random() * 0.12;
   const critMult = isCrit ? 1.5 : 1.0;
 
-  return Math.max(1, Math.round(base * stab * typeMultiplier * critMult * variance));
+  return Math.max(1, Math.round(base * stab * typeMultiplier * critMult * extraMultiplier * variance));
 }

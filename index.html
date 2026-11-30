@@ -73,6 +73,36 @@
             <div id="gb-menu-body" class="gb-menu-body"></div>
           </div>
         </div>
+
+        <!-- Random Arena 3-Pokémon Lv.1 Starter Draft Modal -->
+        <div id="draft-modal" class="gb-menu" role="dialog" aria-label="Random Arena Team Draft">
+          <div class="gb-menu-window draft-window">
+            <div class="gb-menu-header">
+              <span>RANDOM ARENA — PICK 3 LV.1 POKéMON</span>
+              <div class="gb-menu-header-actions">
+                <button type="button" id="draft-random-btn" class="gb-menu-small">🎲 RANDOM 3</button>
+                <button type="button" id="draft-start-btn" class="gb-menu-small draft-go-btn" disabled>
+                  START (0/3)
+                </button>
+              </div>
+            </div>
+            <div class="gb-menu-body draft-body">
+              <div class="draft-bar">
+                <input
+                  type="search"
+                  id="draft-search"
+                  class="poke-search draft-search"
+                  placeholder="Search Lv.1 Pokémon by name, #number, or type..."
+                />
+                <div id="draft-slots" class="draft-slots"></div>
+              </div>
+              <div class="draft-note">
+                Battle random wild Pokémon at your level, gain Game Boy XP &amp; evolve! Rare Pokémon unlock at Lv.40 (Mewtwo &amp; Mew at Lv.50).
+              </div>
+              <div id="draft-grid" class="poke-grid"></div>
+            </div>
+          </div>
+        </div>
       </main>
     </div>
     <script type="module" src="/src/main.ts"></script>

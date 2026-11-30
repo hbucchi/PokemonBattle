@@ -536,3 +536,76 @@ body {
   font-size: 12px;
   font-weight: 700;
 }
+
+/* Random Arena 3-Pokémon Lv.1 Draft Modal */
+.draft-window {
+  width: min(660px, 95%);
+  max-height: 92%;
+}
+
+.draft-go-btn {
+  background: #16a34a;
+  border-color: #86efac;
+  color: #ffffff;
+}
+
+.draft-go-btn:disabled {
+  background: #475569;
+  border-color: #94a3b8;
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.draft-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.draft-search {
+  flex: 1 1 220px;
+  margin-bottom: 0;
+}
+
+.draft-slots {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.draft-slot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #dbeafe;
+  border: 1.5px solid #2563eb;
+  color: #1e3a8a;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.draft-slot-pill.empty {
+  background: #f1f5f9;
+  border: 1.5px dashed #94a3b8;
+  color: #64748b;
+  cursor: default;
+}
+
+.draft-note {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 10px;
+  line-height: 1.35;
+}
+
+.poke-card.picked {
+  border-color: #16a34a;
+  background: #dcfce7;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.25);
+}
