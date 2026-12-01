@@ -676,9 +676,10 @@ export class BattleScene {
         const pool = Array.from({ length: 6 }, (_, i) => `${cfg.pre}_${String(i + 1).padStart(2, '0')}`);
         id = this.pullFromVoiceBag(cfg.bags[0], pool);
       } else if (phase === 'ko') {
+        const koNums = group === 'carmen_young' ? [1, 2, 4] : [1, 2, 3, 4];
         id = this.pullFromVoiceBag(
           cfg.bags[1],
-          [1, 2, 3, 4].map((i) => `${cfg.pre}_ko_${i}`),
+          koNums.map((i) => `${cfg.pre}_ko_${i}`),
         );
         const idx = Number(id.split('_').pop()) || 1;
         quote = cfg.koQuotes[(idx - 1) % cfg.koQuotes.length];
