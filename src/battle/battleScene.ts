@@ -313,6 +313,7 @@ export class BattleScene {
     }
     try {
       const payload = {
+        hpScale3x: true,
         activeIndex: this.storyActiveIndex,
         potions: this.potions,
         ethers: this.ethers,
@@ -341,6 +342,7 @@ export class BattleScene {
       const raw = window.localStorage.getItem(this.STORY_SAVE_KEY);
       if (raw) {
         const data = JSON.parse(raw) as {
+          hpScale3x?: boolean;
           activeIndex?: number;
           potions?: number;
           ethers?: number;
@@ -359,6 +361,7 @@ export class BattleScene {
           }>;
         };
         if (Array.isArray(data.party) && data.party.length > 0) {
+          const hpSaveMult = data.hpScale3x ? 1 : 3;
           const restored: PartyMember[] = [];
           for (const p of data.party) {
             const sp = POKEMON_SPECIES[p.speciesId];
@@ -366,7 +369,8 @@ export class BattleScene {
             const m = createPartyMember(sp, Math.max(1, Math.min(100, p.level || 5)));
             if (p.gender === 'male' || p.gender === 'female') m.gender = p.gender;
             m.xp = Math.max(m.xp, p.xp || m.xp);
-            m.hp = Math.max(0, Math.min(m.stats.maxHp, p.hp ?? m.stats.maxHp));
+            const savedHp = typeof p.hp === 'number' ? p.hp * hpSaveMult : m.stats.maxHp;
+            m.hp = Math.max(0, Math.min(m.stats.maxHp, savedHp));
             m.mp = Math.max(0, Math.min(m.stats.maxMp, p.mp ?? m.stats.maxMp));
             m.stamina = Math.max(0, Math.min(m.stats.maxStamina, p.stamina ?? m.stats.maxStamina));
             restored.push(m);
@@ -961,7 +965,7 @@ export class BattleScene {
       const maxHp = this.getMaxHp(this.player.member);
       if (this.player.member.hp >= maxHp) return `${this.player.member.species.name}'s HP is already full!`;
       this.potions -= 1;
-      const healed = Math.min(70, maxHp - this.player.member.hp);
+      const healed = Math.min(210, maxHp - this.player.member.hp);
       this.player.member.hp += healed;
       this.audio.play('switch_pokemon', 0.24);
       this.spawnBurst(this.player.x, this.player.y, '#4ade80', 14);

@@ -1025,7 +1025,7 @@ function buildPewterPokecenter(): StoryMapDef {
       { x: 11, y: 2, lines: ['RED booted up the POKéMON Storage PC!'] },
       { x: 12, y: 2, lines: ['POKéMON Care Manuals & First-Aid Guides.'] },
       { x: 1, y: 5, lines: ['POKéMON NURSERY BED — Warm, cozy cushions for resting baby POKéMON!'] },
-      { x: 1, y: 6, lines: ['POKéMON NURSERY BED — A small nest warmed by gentle healing lamps.'] },
+      { x: 1, y: 7, lines: ['POKéMON NURSERY BED — A small nest warmed by gentle healing lamps.'] },
       { x: 2, y: 8, lines: ['NURSERY INCUBATION BAY — Special Poké Balls resting safely here.'] },
       { x: 11, y: 5, lines: ['POKéMON CENTER TV: "Tip: Visiting NURSE JOY saves your respawn checkpoint!"'] },
     ],
@@ -1124,7 +1124,7 @@ function buildPewterGym(): StoryMapDef {
       {
         id: 'gym_guide',
         name: 'GUIDE',
-        x: 8,
+        x: 9,
         y: 9,
         facing: 'left',
         shirtColor: '#2563eb',

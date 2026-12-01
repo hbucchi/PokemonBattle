@@ -11,8 +11,10 @@ import {
 } from './palletTownMaps';
 
 const TILE = 32;
-const PLAYER_SPEED = 196; // Crisp GBA Running Shoes walking speed (px/sec)
+const TILE_STEP_DURATION = 0.165; // Crisp Tibia / GBA tile-stepping cadence (~6 tiles/sec)
 const WILD_GRASS_CHANCE_PER_STEP = 0.10; // 10% chance per tall-grass tile step
+
+type CardinalDir = 'up' | 'down' | 'left' | 'right';
 
 const STORY_SPRITE_IDS = [
   'tile_grass',
@@ -90,11 +92,15 @@ const PROP_SPRITE_MAP: Partial<Record<TileKind, string>> = {
 
 export class StoryScene {
   private mapId: StoryMapId = 'pallet_town';
-  private px = 5 * TILE + TILE / 2;
-  private py = 7 * TILE + TILE / 2;
-  private lastStepTx = 5;
-  private lastStepTy = 7;
-  private facing: 'up' | 'down' | 'left' | 'right' = 'down';
+  // Strict integer tile occupancy (Tibia-style tile movement: always up, down, left, right!)
+  private tileX = 5;
+  private tileY = 7;
+  private stepFromX = 5;
+  private stepFromY = 7;
+  private stepProgress = 1; // 1 = resting squarely centered in (tileX, tileY); 0..1 = stepping 1 cardinal tile
+  private autoWalkPath: Array<{ tx: number; ty: number }> = [];
+  private autoWalkFaceAtEnd: CardinalDir | null = null;
+  private facing: CardinalDir = 'down';
   private walkAnim = 0;
   private isMoving = false;
   private worldTime = 0;
@@ -121,7 +127,7 @@ export class StoryScene {
       badgeName?: string;
       isGym: boolean;
       voiceGroup?: VoiceGroup;
-    posePrefix?: string;
+      posePrefix?: string;
       victoryLines: string[];
     },
     roster: Array<{ speciesId: string; level: number }>,
@@ -136,6 +142,28 @@ export class StoryScene {
   ) {
     for (const id of STORY_SPRITE_IDS) getStorySprite(id);
     this.syncMusic();
+  }
+
+  private snapToTile(tx: number, ty: number, facing?: CardinalDir): void {
+    this.tileX = Math.round(tx);
+    this.tileY = Math.round(ty);
+    this.stepFromX = this.tileX;
+    this.stepFromY = this.tileY;
+    this.stepProgress = 1;
+    this.isMoving = false;
+    this.autoWalkPath = [];
+    this.autoWalkFaceAtEnd = null;
+    if (facing) this.facing = facing;
+  }
+
+  private getVisualPos(): { px: number; py: number } {
+    const p = Math.max(0, Math.min(1, this.stepProgress));
+    const gx = this.stepFromX + (this.tileX - this.stepFromX) * p;
+    const gy = this.stepFromY + (this.tileY - this.stepFromY) * p;
+    return {
+      px: gx * TILE + TILE / 2,
+      py: gy * TILE + TILE / 2,
+    };
   }
 
   public setHealPartyListener(cb: () => void): void {
@@ -154,7 +182,7 @@ export class StoryScene {
         badgeName?: string;
         isGym: boolean;
         voiceGroup?: VoiceGroup;
-    posePrefix?: string;
+        posePrefix?: string;
         victoryLines: string[];
       },
       roster: Array<{ speciesId: string; level: number }>,
@@ -205,14 +233,10 @@ export class StoryScene {
 
   public resetToPalletTown(): void {
     this.mapId = 'pallet_town';
-    this.px = 5 * TILE + TILE / 2;
-    this.py = 7 * TILE + TILE / 2;
-    this.lastStepTx = 5;
-    this.lastStepTy = 7;
-    this.facing = 'down';
+    this.snapToTile(5, 7, 'down');
     this.dialogLines = [
       'Welcome to PALLET TOWN!',
-      'Explore the houses, visit PROF. OAK\'S LAB, or walk into the tall grass up north to battle wild POKéMON!',
+      'Move tile-by-tile (WASD / Arrows / Stick, or tap any tile like Tibia!) — explore houses, talk to trainers, or step through tall grass!',
     ];
     this.dialogIndex = 0;
     this.pendingWarp = null;
@@ -235,7 +259,7 @@ export class StoryScene {
       badgeName?: string;
       isGym: boolean;
       voiceGroup?: VoiceGroup;
-    posePrefix?: string;
+      posePrefix?: string;
       victoryLines: string[];
     };
     roster: Array<{ speciesId: string; level: number }>;
@@ -245,11 +269,7 @@ export class StoryScene {
   public respawnAtSafePoint(revertedEvolution?: boolean): void {
     // Return to last visited Pokémon Center OR right in front of Red's House!
     this.mapId = this.lastSafePoint.mapId;
-    this.px = this.lastSafePoint.x * TILE + TILE / 2;
-    this.py = this.lastSafePoint.y * TILE + TILE / 2;
-    this.lastStepTx = this.lastSafePoint.x;
-    this.lastStepTy = this.lastSafePoint.y;
-    this.facing = 'down';
+    this.snapToTile(this.lastSafePoint.x, this.lastSafePoint.y, 'down');
     this.pendingWarp = null;
     this.pendingNpcBattle = null;
     this.pendingGymChallenge = null;
@@ -303,14 +323,10 @@ export class StoryScene {
       this.fadeAlpha = Math.min(1, this.fadeAlpha + dt * 5.2);
       if (this.fadeAlpha >= 1 && this.pendingWarp) {
         this.mapId = this.pendingWarp.toMap;
-        this.px = this.pendingWarp.toX * TILE + TILE / 2;
-        this.py = this.pendingWarp.toY * TILE + TILE / 2;
-        this.lastStepTx = this.pendingWarp.toX;
-        this.lastStepTy = this.pendingWarp.toY;
-        this.facing = this.pendingWarp.facing;
+        this.snapToTile(this.pendingWarp.toX, this.pendingWarp.toY, this.pendingWarp.facing);
         this.pendingWarp = null;
         this.fadeDir = 'in';
-        this.warpCooldown = 0.4;
+        this.warpCooldown = 0.25;
         this.syncMusic();
       }
       return;
@@ -330,6 +346,7 @@ export class StoryScene {
 
     if (this.dialogLines.length > 0) {
       if (interactPressed) {
+        this.input.canvasTap.pending = false;
         this.audio.play('switch_pokemon', 0.16);
         this.dialogIndex += 1;
         if (this.dialogIndex >= this.dialogLines.length) {
@@ -351,175 +368,363 @@ export class StoryScene {
 
     const map = STORY_MAPS[this.mapId];
 
-    // Interaction check (NPCs, signs, mailboxes, TV, PC, Poké Balls — NOT tall grass!)
-    if (interactPressed) {
-      const target = this.getFacingTile();
-      const npc = this.findInteractableNpc(map);
-      if (npc) {
-        npc.facing =
-          this.facing === 'up'
-            ? 'down'
-            : this.facing === 'down'
-              ? 'up'
-              : this.facing === 'left'
-                ? 'right'
-                : 'left';
-        if (npc.id === 'nurse_joy') {
-          this.lastSafePoint = {
-            mapId: 'pewter_city',
-            x: 18,
-            y: 16,
-            label: 'the PEWTER POKéMON CENTER',
-          };
-          this.onHealParty?.();
-          this.audio.play('catch_success', 0.25);
-          this.openDialog(npc.lines);
-          return;
+    // Interaction check when resting on a tile (NPCs, signs, mailboxes, TV, PC — NOT tall grass!)
+    if (interactPressed && this.stepProgress >= 1) {
+      if (this.tryInteractFacing(map)) return;
+    }
+
+    // Tibia-style Click/Tap-a-Tile on the map:
+    // - Tapping an adjacent NPC / sign / counter talks or reads immediately!
+    // - Tapping any other tile computes a 4-directional cardinal path and walks tile-by-tile!
+    if (this.input.canvasTap.pending) {
+      this.input.canvasTap.pending = false;
+      const worldX = this.input.canvasTap.x + this.lastCamX;
+      const worldY = this.input.canvasTap.y + this.lastCamY;
+      const tapTx = Math.floor(worldX / TILE);
+      const tapTy = Math.floor(worldY / TILE);
+      if (tapTx >= 0 && tapTy >= 0 && tapTx < map.width && tapTy < map.height) {
+        const manhattan = Math.abs(tapTx - this.tileX) + Math.abs(tapTy - this.tileY);
+        if (this.stepProgress >= 1 && manhattan === 1 && this.isTileBlocked(map, tapTx, tapTy)) {
+          this.facing = this.dirBetween(this.tileX, this.tileY, tapTx, tapTy);
+          if (this.tryInteractFacing(map)) return;
         }
-        if (npc.id === 'trainer_route2') {
-          this.pendingGymChallenge = {
-            leaderInfo: {
-              leaderName: 'Ace Trainer Aria',
-              leaderSpriteId: 'npc_trainer_female',
-              isGym: false,
-              voiceGroup: 'aria_young',
-              posePrefix: 'aria',
-              victoryLines: [
-                'ARIA: Mmm, impressive! You really know how to handle your POKéMON, trainer.',
-                'ARIA: Talk to me anytime on ROUTE 2 if you want another round!',
-              ],
-            },
-            roster: [],
-            randomTeamCount: 3,
-          };
-          this.openDialog([
-            'ACE TRAINER ARIA: Oh, hello trainer... Care for a thrilling 3-on-3 battle right here on ROUTE 2?',
-          ]);
-          return;
-        }
-        if (npc.id === 'trainer_pallet_dancer') {
-          this.pendingGymChallenge = {
-            leaderInfo: {
-              leaderName: 'Dancer Carmen',
-              leaderSpriteId: 'npc_dancer',
-              isGym: false,
-              voiceGroup: 'trainer_female',
-              posePrefix: 'dancer',
-              victoryLines: [
-                'CARMEN: Ahh... you led that dance beautifully, darling. I lost my rhythm.',
-                'CARMEN: Come find me in PALLET TOWN whenever you want another dance!',
-              ],
-            },
-            roster: [
-              { speciesId: 'rattata', level: 5 },
-              { speciesId: 'machoke', level: 5 },
-            ],
-          };
-          this.openDialog([
-            'DANCER CARMEN: Mmm, a new face in PALLET TOWN... Shall we dance, darling? My RATTATA and MACHOKE lead!',
-          ]);
-          return;
-        }
-        if (npc.id === 'gym_brock') {
-          if (this.hasBadgeCheck?.('Boulder Badge')) {
-            this.openDialog([
-              'BROCK: You already earned the BOULDER BADGE! Your bond with your POKéMON is rock-solid!',
-              'There are 7 more Gym Leaders waiting across Kanto. Keep training hard, Trainer!',
-            ]);
-            return;
-          }
-          this.pendingGymChallenge = {
-            leaderInfo: {
-              leaderName: 'Brock',
-              leaderSpriteId: 'npc_blue',
-              badgeName: 'Boulder Badge',
-              isGym: true,
-              voiceGroup: 'brock',
-              victoryLines: [
-                'BROCK: I took you for granted! As proof of your victory, here is the BOULDER BADGE!',
-                'You received the BOULDER BADGE! (1 / 8 INSIGNIAS)',
-                'BROCK: The world is huge, Trainer. Keep pushing your POKéMON to new heights!',
-              ],
-            },
-            roster: [
-              { speciesId: 'geodude', level: 10 },
-              { speciesId: 'machop', level: 12 },
-              { speciesId: 'onix', level: 14 },
-            ],
-          };
-          this.openDialog([
-            'BROCK: I\'m BROCK! I\'m PEWTER\'s GYM LEADER! My rock-hard willpower is evident even in my POKéMON!',
-            'BROCK: Show me your best against my GEODUDE, MACHOP, and ONIX!',
-          ]);
-          return;
-        }
-        this.openDialog(npc.lines);
-        return;
-      }
-      const inter = map.interactables.find((it) => it.x === target.tx && it.y === target.ty);
-      if (inter) {
-        this.openDialog(inter.lines);
-        return;
+        this.planCardinalAutoWalk(map, tapTx, tapTy);
       }
     }
 
-    // Smooth responsive walking with joystick or WASD/Arrows
+    // Advance any in-progress 1-tile step first (always completes onto exact tile center!)
+    let remDt = dt;
+    if (this.stepProgress < 1) {
+      this.isMoving = true;
+      this.walkAnim += dt * 11.5;
+      const needed = (1 - this.stepProgress) * TILE_STEP_DURATION;
+      if (remDt < needed) {
+        this.stepProgress += remDt / TILE_STEP_DURATION;
+        return;
+      }
+      remDt -= needed;
+      this.stepProgress = 1;
+      this.stepFromX = this.tileX;
+      this.stepFromY = this.tileY;
+      if (this.onTileStepArrived(map)) return;
+    }
+
+    // Read manual cardinal direction (WASD / Arrow keys / Thumbstick — strictly 4-way, never diagonal!)
+    const manualDir = this.readCardinalDirection();
+    if (manualDir) {
+      this.autoWalkPath = [];
+      this.autoWalkFaceAtEnd = null;
+      this.beginCardinalStep(map, manualDir, remDt);
+      return;
+    }
+
+    // Follow queued Tibia click-to-walk cardinal path if active
+    if (this.autoWalkPath.length > 0) {
+      const next = this.autoWalkPath.shift()!;
+      const dir = this.dirBetween(this.tileX, this.tileY, next.tx, next.ty);
+      if (Math.abs(next.tx - this.tileX) + Math.abs(next.ty - this.tileY) === 1) {
+        this.beginCardinalStep(map, dir, remDt);
+        return;
+      }
+      this.autoWalkPath = [];
+    }
+
+    if (this.autoWalkFaceAtEnd) {
+      this.facing = this.autoWalkFaceAtEnd;
+      this.autoWalkFaceAtEnd = null;
+    }
+
+    this.isMoving = false;
+  }
+
+  private readCardinalDirection(): CardinalDir | null {
+    // Instant single-tap responsiveness even if a key was tapped & released within 1 frame
+    if (this.input.wasPressed('up')) return 'up';
+    if (this.input.wasPressed('down')) return 'down';
+    if (this.input.wasPressed('left')) return 'left';
+    if (this.input.wasPressed('right')) return 'right';
+
     const mv = this.input.getMoveVector();
-    this.isMoving = Math.hypot(mv.x, mv.y) > 0.12;
-    if (this.isMoving) {
-      this.walkAnim += dt * 11;
-      if (Math.abs(mv.x) > Math.abs(mv.y)) {
-        this.facing = mv.x > 0 ? 'right' : 'left';
-      } else {
-        this.facing = mv.y > 0 ? 'down' : 'up';
-      }
+    if (Math.hypot(mv.x, mv.y) <= 0.22) return null;
+    if (Math.abs(mv.x) >= Math.abs(mv.y)) {
+      return mv.x > 0 ? 'right' : 'left';
+    }
+    return mv.y > 0 ? 'down' : 'up';
+  }
 
-      const nextX = this.px + mv.x * PLAYER_SPEED * dt;
-      const nextY = this.py + mv.y * PLAYER_SPEED * dt;
+  private dirBetween(x0: number, y0: number, x1: number, y1: number): CardinalDir {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'right' : 'left';
+    return dy >= 0 ? 'down' : 'up';
+  }
 
-      if (!this.isBlockedAt(map, nextX, this.py)) {
-        this.px = nextX;
-      }
-      if (!this.isBlockedAt(map, this.px, nextY)) {
-        this.py = nextY;
-      }
+  private beginCardinalStep(map: StoryMapDef, dir: CardinalDir, carryDt: number): void {
+    this.facing = dir;
+    const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+    const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+    const nx = this.tileX + dx;
+    const ny = this.tileY + dy;
 
-      const tx = Math.floor(this.px / TILE);
-      const ty = Math.floor(this.py / TILE);
+    if (this.isTileBlocked(map, nx, ny)) {
+      this.autoWalkPath = [];
+      this.isMoving = false;
+      return;
+    }
 
-      // Check Route 1 exit block trigger (keep player inside Pallet Town!)
-      const blocked = map.blockedTriggers?.find((b) => b.x === tx && b.y === ty);
-      if (blocked) {
-        this.py = (ty + 1) * TILE + TILE * 0.55;
-        this.facing = 'down';
-        this.lastStepTx = tx;
-        this.lastStepTy = ty + 1;
-        this.openDialog(blocked.lines);
-        return;
-      }
+    const blocked = map.blockedTriggers?.find((b) => b.x === nx && b.y === ny);
+    if (blocked) {
+      this.autoWalkPath = [];
+      this.isMoving = false;
+      this.openDialog(blocked.lines);
+      return;
+    }
 
-      // 10% wild Pokémon encounter chance every time Red steps onto a new tall_grass tile!
-      if (tx !== this.lastStepTx || ty !== this.lastStepTy) {
-        this.lastStepTx = tx;
-        this.lastStepTy = ty;
-        if (map.tiles[ty]?.[tx] === 'tall_grass') {
-          if (Math.random() < WILD_GRASS_CHANCE_PER_STEP) {
-            this.triggerWildGrassEncounter();
-            return;
-          }
-        }
-      }
+    this.stepFromX = this.tileX;
+    this.stepFromY = this.tileY;
+    this.tileX = nx;
+    this.tileY = ny;
+    this.stepProgress = Math.min(0.99, Math.max(0, carryDt / TILE_STEP_DURATION));
+    this.walkAnim += carryDt * 11.5;
+    this.isMoving = true;
+  }
 
-      // Check door / stair / exit mat warps
-      if (this.warpCooldown <= 0) {
-        const warp = map.warps.find((w) => w.x === tx && w.y === ty);
-        if (warp) {
-          this.audio.play('switch_pokemon', 0.2);
-          this.pendingWarp = warp;
-          this.fadeDir = 'out';
-        }
+  /**
+   * Fires at the exact instant Red finishes stepping onto (tileX, tileY).
+   * Returns true if a warp or wild encounter interrupted further movement.
+   */
+  private onTileStepArrived(map: StoryMapDef): boolean {
+    const tx = this.tileX;
+    const ty = this.tileY;
+
+    // 1. Door / stair / exit-mat / route-border warps
+    if (this.warpCooldown <= 0) {
+      const warp = map.warps.find((w) => w.x === tx && w.y === ty);
+      if (warp) {
+        this.isMoving = false;
+        this.autoWalkPath = [];
+        this.audio.play('switch_pokemon', 0.2);
+        this.pendingWarp = warp;
+        this.fadeDir = 'out';
+        return true;
       }
     }
+
+    // 2. 10% wild Pokémon encounter roll per tall_grass tile step
+    if (map.tiles[ty]?.[tx] === 'tall_grass') {
+      if (Math.random() < WILD_GRASS_CHANCE_PER_STEP) {
+        this.isMoving = false;
+        this.autoWalkPath = [];
+        this.triggerWildGrassEncounter();
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private planCardinalAutoWalk(map: StoryMapDef, goalX: number, goalY: number): void {
+    this.autoWalkPath = [];
+    this.autoWalkFaceAtEnd = null;
+    if (goalX === this.tileX && goalY === this.tileY) return;
+
+    let destX = goalX;
+    let destY = goalY;
+
+    // If player clicked a solid tile / NPC, walk to the nearest open cardinal tile adjacent to it & face it!
+    if (this.isTileBlocked(map, goalX, goalY)) {
+      const candidates: Array<{ x: number; y: number; face: CardinalDir; dist: number }> = [];
+      for (const [dx, dy, face] of [
+        [0, 1, 'up'],
+        [0, -1, 'down'],
+        [1, 0, 'left'],
+        [-1, 0, 'right'],
+      ] as Array<[number, number, CardinalDir]>) {
+        let cx = goalX + dx;
+        let cy = goalY + dy;
+        // Also support walking in front of a counter ('table') to face Nurse Joy!
+        if (map.tiles[cy]?.[cx] === 'table' && !this.isTileBlocked(map, cx + dx, cy + dy)) {
+          cx += dx;
+          cy += dy;
+        }
+        if (!this.isTileBlocked(map, cx, cy)) {
+          candidates.push({
+            x: cx,
+            y: cy,
+            face,
+            dist: Math.abs(cx - this.tileX) + Math.abs(cy - this.tileY),
+          });
+        }
+      }
+      candidates.sort((a, b) => a.dist - b.dist);
+      if (candidates.length === 0) return;
+      destX = candidates[0].x;
+      destY = candidates[0].y;
+      this.autoWalkFaceAtEnd = candidates[0].face;
+      if (destX === this.tileX && destY === this.tileY) {
+        this.facing = candidates[0].face;
+        this.autoWalkFaceAtEnd = null;
+        this.tryInteractFacing(map);
+        return;
+      }
+    }
+
+    // 4-directional BFS shortest cardinal path (strictly Up / Down / Left / Right!)
+    const startKey = `${this.tileX},${this.tileY}`;
+    const prev = new Map<string, { x: number; y: number } | null>([[startKey, null]]);
+    const queue: Array<{ x: number; y: number }> = [{ x: this.tileX, y: this.tileY }];
+    const maxVisited = 900;
+
+    while (queue.length > 0 && prev.size < maxVisited) {
+      const cur = queue.shift()!;
+      if (cur.x === destX && cur.y === destY) break;
+      for (const [dx, dy] of [
+        [0, -1],
+        [0, 1],
+        [-1, 0],
+        [1, 0],
+      ]) {
+        const nx = cur.x + dx;
+        const ny = cur.y + dy;
+        const key = `${nx},${ny}`;
+        if (prev.has(key)) continue;
+        if (this.isTileBlocked(map, nx, ny)) continue;
+        // Don't route THROUGH warps unless the warp itself is the clicked tile!
+        if ((nx !== destX || ny !== destY) && map.warps.some((w) => w.x === nx && w.y === ny)) {
+          continue;
+        }
+        prev.set(key, cur);
+        queue.push({ x: nx, y: ny });
+      }
+    }
+
+    const goalKey = `${destX},${destY}`;
+    if (!prev.has(goalKey)) return;
+
+    const steps: Array<{ tx: number; ty: number }> = [];
+    let curX = destX;
+    let curY = destY;
+    while (curX !== this.tileX || curY !== this.tileY) {
+      steps.push({ tx: curX, ty: curY });
+      const p = prev.get(`${curX},${curY}`);
+      if (!p) break;
+      curX = p.x;
+      curY = p.y;
+    }
+    steps.reverse();
+    this.autoWalkPath = steps;
+  }
+
+  private tryInteractFacing(map: StoryMapDef): boolean {
+    const target = this.getFacingTile();
+    const npc = this.findInteractableNpc(map);
+    if (npc) {
+      npc.facing =
+        this.facing === 'up'
+          ? 'down'
+          : this.facing === 'down'
+            ? 'up'
+            : this.facing === 'left'
+              ? 'right'
+              : 'left';
+      if (npc.id === 'nurse_joy') {
+        this.lastSafePoint = {
+          mapId: 'pewter_city',
+          x: 18,
+          y: 16,
+          label: 'the PEWTER POKéMON CENTER',
+        };
+        this.onHealParty?.();
+        this.audio.play('catch_success', 0.25);
+        this.openDialog(npc.lines);
+        return true;
+      }
+      if (npc.id === 'trainer_route2') {
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Ace Trainer Aria',
+            leaderSpriteId: 'npc_trainer_female',
+            isGym: false,
+            voiceGroup: 'aria_young',
+            posePrefix: 'aria',
+            victoryLines: [
+              'ARIA: Mmm, impressive! You really know how to handle your POKéMON, trainer.',
+              'ARIA: Talk to me anytime on ROUTE 2 if you want another round!',
+            ],
+          },
+          roster: [],
+          randomTeamCount: 3,
+        };
+        this.openDialog([
+          'ACE TRAINER ARIA: Oh, hello trainer... Care for a thrilling 3-on-3 battle right here on ROUTE 2?',
+        ]);
+        return true;
+      }
+      if (npc.id === 'trainer_pallet_dancer') {
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Dancer Carmen',
+            leaderSpriteId: 'npc_dancer',
+            isGym: false,
+            voiceGroup: 'trainer_female',
+            posePrefix: 'dancer',
+            victoryLines: [
+              'CARMEN: Ahh... you led that dance beautifully, darling. I lost my rhythm.',
+              'CARMEN: Come find me in PALLET TOWN whenever you want another dance!',
+            ],
+          },
+          roster: [
+            { speciesId: 'rattata', level: 5 },
+            { speciesId: 'machoke', level: 5 },
+          ],
+        };
+        this.openDialog([
+          'DANCER CARMEN: Mmm, a new face in PALLET TOWN... Shall we dance, darling? My RATTATA and MACHOKE lead!',
+        ]);
+        return true;
+      }
+      if (npc.id === 'gym_brock') {
+        if (this.hasBadgeCheck?.('Boulder Badge')) {
+          this.openDialog([
+            'BROCK: You already earned the BOULDER BADGE! Your bond with your POKéMON is rock-solid!',
+            'There are 7 more Gym Leaders waiting across Kanto. Keep training hard, Trainer!',
+          ]);
+          return true;
+        }
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Brock',
+            leaderSpriteId: 'npc_blue',
+            badgeName: 'Boulder Badge',
+            isGym: true,
+            voiceGroup: 'brock',
+            victoryLines: [
+              'BROCK: I took you for granted! As proof of your victory, here is the BOULDER BADGE!',
+              'You received the BOULDER BADGE! (1 / 8 INSIGNIAS)',
+              'BROCK: The world is huge, Trainer. Keep pushing your POKéMON to new heights!',
+            ],
+          },
+          roster: [
+            { speciesId: 'geodude', level: 10 },
+            { speciesId: 'machop', level: 12 },
+            { speciesId: 'onix', level: 14 },
+          ],
+        };
+        this.openDialog([
+          "BROCK: I'm BROCK! I'm PEWTER's GYM LEADER! My rock-hard willpower is evident even in my POKéMON!",
+          'BROCK: Show me your best against my GEODUDE, MACHOP, and ONIX!',
+        ]);
+        return true;
+      }
+      this.openDialog(npc.lines);
+      return true;
+    }
+    const inter = map.interactables.find((it) => it.x === target.tx && it.y === target.ty);
+    if (inter) {
+      this.openDialog(inter.lines);
+      return true;
+    }
+    return false;
   }
 
   private openDialog(lines: string[]): void {
@@ -529,8 +734,8 @@ export class StoryScene {
   }
 
   private getFacingTile(): { tx: number; ty: number } {
-    const cx = Math.floor(this.px / TILE);
-    const cy = Math.floor(this.py / TILE);
+    const cx = this.tileX;
+    const cy = this.tileY;
     if (this.facing === 'up') return { tx: cx, ty: cy - 1 };
     if (this.facing === 'down') return { tx: cx, ty: cy + 1 };
     if (this.facing === 'left') return { tx: cx - 1, ty: cy };
@@ -552,22 +757,11 @@ export class StoryScene {
     return undefined;
   }
 
-  private isBlockedAt(map: StoryMapDef, x: number, y: number): boolean {
-    const r = 9;
-    const pts = [
-      { x: x - r, y: y - r },
-      { x: x + r, y: y - r },
-      { x: x - r, y: y + r },
-      { x: x + r, y: y + r },
-    ];
-    for (const p of pts) {
-      const tx = Math.floor(p.x / TILE);
-      const ty = Math.floor(p.y / TILE);
-      if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return true;
-      const tile = map.tiles[ty][tx];
-      if (isTileSolid(tile)) return true;
-      if (map.npcs.some((n) => n.x === tx && n.y === ty)) return true;
-    }
+  private isTileBlocked(map: StoryMapDef, tx: number, ty: number): boolean {
+    if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return true;
+    const tile = map.tiles[ty][tx];
+    if (isTileSolid(tile)) return true;
+    if (map.npcs.some((n) => n.x === tx && n.y === ty)) return true;
     return false;
   }
 
@@ -575,12 +769,13 @@ export class StoryScene {
     const map = STORY_MAPS[this.mapId];
     const worldW = map.width * TILE;
     const worldH = map.height * TILE;
+    const { px, py } = this.getVisualPos();
 
     ctx.fillStyle = map.isOutdoor ? '#14331b' : '#0f172a';
     ctx.fillRect(0, 0, width, height);
 
-    let camX = this.px - width / 2;
-    let camY = this.py - height / 2;
+    let camX = px - width / 2;
+    let camY = py - height / 2;
     if (worldW <= width) {
       camX = -(width - worldW) / 2;
     } else {
@@ -599,7 +794,7 @@ export class StoryScene {
     ctx.translate(-this.lastCamX, -this.lastCamY);
     ctx.imageSmoothingEnabled = false;
 
-    // LAYER 1: Seamless Base Ground (never cut out by props or buildings!)
+    // LAYER 1: Seamless Base Ground (every cell is strictly TILE × TILE!)
     for (let row = 0; row < map.height; row++) {
       for (let col = 0; col < map.width; col++) {
         const tile = map.tiles[row][col];
@@ -607,12 +802,12 @@ export class StoryScene {
       }
     }
 
-    // LAYER 1B: Unified Seamless Water Bodies (one single continuous lake surface + shoreline banks!)
+    // LAYER 1B: Unified Seamless Water Bodies
     if (map.isOutdoor) {
       this.drawUnifiedWaterLayer(ctx, map);
     }
 
-    // LAYER 2: Walkable Ground Overlays (Flowers, Tall Grass, Rugs, Stairs)
+    // LAYER 2: Walkable Ground Overlays (Flowers, Tall Grass, Rugs, Stairs — strictly inside each tile!)
     for (let row = 0; row < map.height; row++) {
       for (let col = 0; col < map.width; col++) {
         const tile = map.tiles[row][col];
@@ -620,8 +815,11 @@ export class StoryScene {
       }
     }
 
+    // LAYER 2B: Subtle Tibia-style Tile Grid + Occupied & Auto-Walk Target Tile Frames
+    this.drawTileGridOverlay(ctx, map, worldW, worldH);
+
     // LAYER 3: Y-Sorted Transparent Objects (Buildings, Props, Trees, Signs, Mailboxes, NPCs, Red)
-    // Overlapping sprites NEVER replace or erase what is behind them!
+    // Every single component sits on exact integer tile coordinates!
     type DepthItem = { sortY: number; draw: () => void };
     const depthItems: DepthItem[] = [];
 
@@ -696,13 +894,21 @@ export class StoryScene {
     for (const npc of map.npcs) {
       depthItems.push({
         sortY: (npc.y + 1) * TILE - 2,
-        draw: () => this.drawCharacterSprite(ctx, this.getNpcSpriteId(npc.id), npc.x * TILE + TILE / 2, npc.y * TILE + TILE / 2, npc.facing, false),
+        draw: () =>
+          this.drawCharacterSprite(
+            ctx,
+            this.getNpcSpriteId(npc.id),
+            npc.x * TILE + TILE / 2,
+            npc.y * TILE + TILE / 2,
+            npc.facing,
+            false,
+          ),
       });
     }
 
     depthItems.push({
-      sortY: this.py + 12,
-      draw: () => this.drawCharacterSprite(ctx, 'npc_red', this.px, this.py, this.facing, this.isMoving),
+      sortY: py + 12,
+      draw: () => this.drawCharacterSprite(ctx, 'npc_red', px, py, this.facing, this.isMoving),
     });
 
     depthItems.sort((a, b) => a.sortY - b.sortY);
@@ -710,17 +916,17 @@ export class StoryScene {
 
     ctx.restore();
 
-    // Top-left FireRed Location Sign Banner
+    // Top-left FireRed Location Sign Banner + Tile Coords
     ctx.save();
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
     ctx.strokeStyle = '#60a5fa';
     ctx.lineWidth = 2;
-    ctx.fillRect(14, 12, 206, 30);
-    ctx.strokeRect(14, 12, 206, 30);
+    ctx.fillRect(14, 12, 236, 30);
+    ctx.strokeRect(14, 12, 236, 30);
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(map.title, 24, 31);
+    ctx.fillText(`${map.title} [${this.tileX},${this.tileY}]`, 24, 31);
     ctx.restore();
 
     // Context prompt if facing an NPC (including across a counter!) or interactable
@@ -752,6 +958,43 @@ export class StoryScene {
       ctx.fillStyle = `rgba(0, 0, 0, ${this.fadeAlpha})`;
       ctx.fillRect(0, 0, width, height);
     }
+  }
+
+  private drawTileGridOverlay(
+    ctx: CanvasRenderingContext2D,
+    map: StoryMapDef,
+    worldW: number,
+    worldH: number,
+  ): void {
+    ctx.save();
+    ctx.strokeStyle = map.isOutdoor ? 'rgba(15, 23, 42, 0.14)' : 'rgba(15, 23, 42, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let c = 0; c <= map.width; c++) {
+      const x = c * TILE + 0.5;
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, worldH);
+    }
+    for (let r = 0; r <= map.height; r++) {
+      const y = r * TILE + 0.5;
+      ctx.moveTo(0, y);
+      ctx.lineTo(worldW, y);
+    }
+    ctx.stroke();
+
+    // Subtle Tibia-style occupied tile outline under Red
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(this.tileX * TILE + 1, this.tileY * TILE + 1, TILE - 2, TILE - 2);
+
+    // Highlight destination tile when Tibia click-to-walk path is active
+    if (this.autoWalkPath.length > 0) {
+      const dest = this.autoWalkPath[this.autoWalkPath.length - 1];
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.78)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(dest.tx * TILE + 2, dest.ty * TILE + 2, TILE - 4, TILE - 4);
+    }
+    ctx.restore();
   }
 
   private drawUnifiedWaterLayer(ctx: CanvasRenderingContext2D, map: StoryMapDef): void {
@@ -799,10 +1042,10 @@ export class StoryScene {
       const waveOff = Math.sin(this.worldTime * 1.8 + ry * 0.08) * 6;
       ctx.beginPath();
       for (let rx = -64; rx < worldW + 64; rx += 24) {
-        const px = rx + rippleShift;
-        const py = ry + Math.sin((rx + this.worldTime * 24) * 0.06) * 2.5 + waveOff;
-        if (rx === -64) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+        const wx = rx + rippleShift;
+        const wy = ry + Math.sin((rx + this.worldTime * 24) * 0.06) * 2.5 + waveOff;
+        if (rx === -64) ctx.moveTo(wx, wy);
+        else ctx.lineTo(wx, wy);
       }
       ctx.stroke();
     }
@@ -857,7 +1100,6 @@ export class StoryScene {
   ): void {
     if (map.isOutdoor) {
       if (tile === 'water') {
-        // Rendered as one continuous unified lake in drawUnifiedWaterLayer()!
         return;
       }
 
@@ -872,7 +1114,6 @@ export class StoryScene {
       return;
     }
 
-    // Indoor base floor or wall trim (100% generated image textures!)
     if (tile === 'wall_in') {
       const wallImg = getStorySprite('tile_wall_in');
       if (wallImg) ctx.drawImage(wallImg, x, y, TILE, TILE);
@@ -897,22 +1138,30 @@ export class StoryScene {
     if (tile === 'flower') {
       const img = getStorySprite('prop_flower');
       if (!img) return;
-      const sway = Math.sin(this.worldTime * 3.8 + col * 0.9) * 1.4;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, TILE, TILE);
+      ctx.clip();
+      const sway = Math.sin(this.worldTime * 3.8 + col * 0.9) * 1.2;
       ctx.drawImage(img, x + sway, y, TILE, TILE);
+      ctx.restore();
       return;
     }
 
     if (tile === 'tall_grass') {
       const img = getStorySprite('prop_tall_grass');
       if (!img) return;
-      const windSkew = Math.sin(this.worldTime * 3.8 + col * 0.75 + row * 0.5) * 0.1;
+      const windSkew = Math.sin(this.worldTime * 3.8 + col * 0.75 + row * 0.5) * 0.08;
       const rustleSlot = Math.floor(this.worldTime / 2.8) % 6;
       const tileHash = (col * 7 + row * 13) % 6;
       const rustlePhase = (this.worldTime % 2.8) / 2.8;
       const isRustling = tileHash === rustleSlot && rustlePhase < 0.45;
-      const shakeX = isRustling ? Math.sin(this.worldTime * 42) * 2.4 : 0;
+      const shakeX = isRustling ? Math.sin(this.worldTime * 42) * 1.8 : 0;
 
       ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, TILE, TILE);
+      ctx.clip();
       ctx.translate(x + TILE / 2 + shakeX, y + TILE);
       ctx.transform(1, 0, windSkew, 1, 0, 0);
       ctx.drawImage(img, -TILE / 2, -TILE, TILE, TILE);

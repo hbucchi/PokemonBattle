@@ -107,7 +107,8 @@ export function computeBattleStats(dexNumber: number, level: number, weightKg = 
   const effSpD = amplifyBaseStat(b.spDefense) * evoMult;
   const effSpd = amplifyBaseStat(b.speed) * evoMult;
 
-  const maxHp = Math.floor((2 * effHp * lv) / 100) + lv + 12;
+  // 3× HP scale for all Pokémon so battles are longer and more tactical!
+  const maxHp = (Math.floor((2 * effHp * lv) / 100) + lv + 12) * 3;
   const attack = Math.floor((2 * effAtk * lv) / 100) + 5;
   const defense = Math.floor((2 * effDef * lv) / 100) + 5;
   const spAttack = Math.floor((2 * effSpA * lv) / 100) + 5;
