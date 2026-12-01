@@ -29,7 +29,7 @@ jobs:
           node-version: 22
 
       - name: Ensure ffmpeg is available
-        run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+        uses: FedericoCarboni/setup-ffmpeg@v3
 
       - name: Generate sound effects via ElevenLabs API
         env:

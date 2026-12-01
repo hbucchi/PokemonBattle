@@ -224,12 +224,10 @@ export class StoryScene {
       this.mapId === 'pewter_gym'
     ) {
       this.audio.playMusic('bgm_pewter_city', 0.22);
-    } else if (
-      this.mapId === 'route_1' ||
-      this.mapId === 'route1_house' ||
-      this.mapId === 'route_2'
-    ) {
-      this.audio.playMusic('bgm_route', 0.22);
+    } else if (this.mapId === 'route_1' || this.mapId === 'route1_house') {
+      this.audio.playMusic('bgm_route_classical_1', 0.21);
+    } else if (this.mapId === 'route_2') {
+      this.audio.playMusic('bgm_route_classical_2', 0.21);
     } else {
       this.audio.playMusic('bgm_pallet_town', 0.22);
     }

@@ -141,7 +141,7 @@ function getBattleObstacleSprite(id: string): HTMLImageElement | null {
 }
 
 function preloadBattleObstacleSprites(): void {
-  for (const id of Object.values(OBSTACLE_SPRITE_MAP)) {
+  for (const id of [...Object.values(OBSTACLE_SPRITE_MAP), 'bf_grass_floor', 'tile_floor_lab']) {
     getBattleObstacleSprite(id);
   }
 }
@@ -288,28 +288,25 @@ export class BattleScene {
       'switch_pokemon',
       'voice_finish_him',
       'voice_fatality',
-      'voice_brock_1',
-      'voice_brock_2',
-      'voice_brock_ko_1',
-      'voice_brock_ko_2',
-      'voice_brock_ko_3_v2',
-      'voice_brock_ko_4',
-      'voice_brock_win_1',
-      'voice_brock_win_2',
-      'voice_brock_lose_1',
-      'voice_brock_lose_2',
-      ...Array.from({ length: 6 }, (_, i) => `voice_yf_aria_${String(i + 1).padStart(2, '0')}`),
-      ...[1, 2, 3, 4].map((i) => `voice_yf_aria_ko_${i}`),
-      ...[1, 2, 3].map((i) => `voice_yf_aria_win_${i}`),
-      ...[1, 2, 3, 4].map((i) => `voice_yf_aria_lose_${i}`),
-      ...Array.from({ length: 6 }, (_, i) => `voice_yf_charming_${String(i + 1).padStart(2, '0')}`),
-      ...[1, 2, 3, 4].map((i) => `voice_yf_charming_ko_${i}`),
-      ...[1, 2, 3].map((i) => `voice_yf_charming_win_${i}`),
-      ...[1, 2, 3].map((i) => `voice_yf_charming_lose_${i}`),
-      ...Array.from({ length: 6 }, (_, i) => `voice_yf_carmen_${String(i + 1).padStart(2, '0')}`),
-      ...[1, 2, 3, 4].map((i) => `voice_yf_carmen_ko_${i}`),
-      ...[1, 2, 3].map((i) => `voice_yf_carmen_win_${i}`),
-      ...[1, 2, 3].map((i) => `voice_yf_carmen_lose_${i}`),
+      'voice_v3_brock_01',
+      'voice_v3_brock_02',
+      ...[1, 2, 3, 4].map((i) => `voice_v3_brock_ko_${i}`),
+      'voice_v3_brock_win_1',
+      'voice_v3_brock_win_2',
+      'voice_v3_brock_lose_1',
+      'voice_v3_brock_lose_2',
+      ...Array.from({ length: 6 }, (_, i) => `voice_v3_aria_${String(i + 1).padStart(2, '0')}`),
+      ...[1, 2, 3, 4].map((i) => `voice_v3_aria_ko_${i}`),
+      ...[1, 2, 3].map((i) => `voice_v3_aria_win_${i}`),
+      ...[1, 2, 3, 4].map((i) => `voice_v3_aria_lose_${i}`),
+      ...Array.from({ length: 6 }, (_, i) => `voice_v3_charming_${String(i + 1).padStart(2, '0')}`),
+      ...[1, 2, 3, 4].map((i) => `voice_v3_charming_ko_${i}`),
+      ...[1, 2, 3].map((i) => `voice_v3_charming_win_${i}`),
+      ...[1, 2, 3].map((i) => `voice_v3_charming_lose_${i}`),
+      ...Array.from({ length: 6 }, (_, i) => `voice_v3_carmen_${String(i + 1).padStart(2, '0')}`),
+      ...[1, 2, 3, 4].map((i) => `voice_v3_carmen_ko_${i}`),
+      ...[1, 2, 3].map((i) => `voice_v3_carmen_win_${i}`),
+      ...[1, 2, 3].map((i) => `voice_v3_carmen_lose_${i}`),
       ...ALL_SCREAM_IDS,
       ...VOICE_WINS_IDS,
     ]);
@@ -594,25 +591,29 @@ export class BattleScene {
     let quote: string | null = null;
     if (group === 'brock') {
       if (phase === 'intro') {
-        id = this.pullFromVoiceBag(this.brockVoiceBag, ['voice_brock_1', 'voice_brock_2']);
+        id = this.pullFromVoiceBag(this.brockVoiceBag, ['voice_v3_brock_01', 'voice_v3_brock_02']);
       } else if (phase === 'ko') {
-        id = this.pullFromVoiceBag(this.brockKoVoiceBag, [
-          'voice_brock_ko_1',
-          'voice_brock_ko_2',
-          'voice_brock_ko_3_v2',
-          'voice_brock_ko_4',
-        ]);
+        id = this.pullFromVoiceBag(
+          this.brockKoVoiceBag,
+          [1, 2, 3, 4].map((i) => `voice_v3_brock_ko_${i}`),
+        );
         const koQuotes: Record<string, string> = {
-          voice_brock_ko_1: "Dammit! You won't get away with this!",
-          voice_brock_ko_2: 'Wow, I underestimated you!',
-          voice_brock_ko_3_v2: "Impressive hit! Don't celebrate yet!",
-          voice_brock_ko_4: 'You took that one down?! Step up to my next fighter!',
+          voice_v3_brock_ko_1: "DAMMIT!! You won't get away with this!!",
+          voice_v3_brock_ko_2: "ARGH!! My rock defense isn't broken yet!!",
+          voice_v3_brock_ko_3: "IMPRESSIVE HIT!! My real power starts NOW!!",
+          voice_v3_brock_ko_4: 'YOU TOOK THAT ONE DOWN?! Step up to my next fighter!!',
         };
-        quote = koQuotes[id] ?? "Dammit! You won't get away with this!";
+        quote = koQuotes[id] ?? "DAMMIT!! You won't get away with this!!";
       } else if (phase === 'win') {
-        id = this.pullFromVoiceBag(this.brockWinVoiceBag, ['voice_brock_win_1', 'voice_brock_win_2']);
+        id = this.pullFromVoiceBag(this.brockWinVoiceBag, [
+          'voice_v3_brock_win_1',
+          'voice_v3_brock_win_2',
+        ]);
       } else {
-        id = this.pullFromVoiceBag(this.brockLoseVoiceBag, ['voice_brock_lose_1', 'voice_brock_lose_2']);
+        id = this.pullFromVoiceBag(this.brockLoseVoiceBag, [
+          'voice_v3_brock_lose_1',
+          'voice_v3_brock_lose_2',
+        ]);
       }
     } else if (
       group === 'aria_young_v2' ||
@@ -622,7 +623,7 @@ export class BattleScene {
       const cfg =
         group === 'aria_young_v2'
           ? {
-              pre: 'voice_yf_aria',
+              pre: 'voice_v3_aria',
               bags: [
                 this.ariaV2VoiceBag,
                 this.ariaV2KoVoiceBag,
@@ -631,15 +632,15 @@ export class BattleScene {
               ],
               loseCount: 4,
               koQuotes: [
-                "Dammit!! You won't get away with this!",
-                "Whoa, I underestimated you! Now I'm fired up!",
-                "Argh, lucky hit! Watch what my next partner can do!",
-                "Ugh, dammit! This battle isn't over yet!",
+                "DAMMIT!! You are NOT getting away with this!!",
+                "ARGH!! Now you made me REALLY mad!!",
+                "HEY, LUCKY HIT!! Watch what my next partner does!!",
+                "UGH, DAMMIT!! This battle is NOT over yet!!",
               ],
             }
           : group === 'charming_young'
             ? {
-                pre: 'voice_yf_charming',
+                pre: 'voice_v3_charming',
                 bags: [
                   this.charmingVoiceBag,
                   this.charmingKoVoiceBag,
@@ -648,14 +649,14 @@ export class BattleScene {
                 ],
                 loseCount: 3,
                 koQuotes: [
-                  "Hey, dammit!! You won't get away with that!",
-                  "Whoa, you're tougher than you look! No more playing nice!",
-                  'Ugh, rude!! That really ticked me off!',
-                  "Argh, dammit! I underestimated you!",
+                  "HEY, DAMMIT!! You won't get away with that!!",
+                  'WHAT?! HOW DARE YOU!! No more playing nice!!',
+                  'UGH, SO RUDE!! That REALLY ticked me off!!',
+                  'ARGH, DAMMIT!! You are NOT winning this!!',
                 ],
               }
             : {
-                pre: 'voice_yf_carmen',
+                pre: 'voice_v3_carmen',
                 bags: [
                   this.carmenVoiceBag,
                   this.carmenKoVoiceBag,
@@ -664,10 +665,10 @@ export class BattleScene {
                 ],
                 loseCount: 3,
                 koQuotes: [
-                  "Dammit!! You broke my rhythm! You won't get away with this!",
-                  'Whoa, I underestimated you! Time to turn up the heat!',
-                  'Ugh, dammit! Watch how hard my next partner strikes!',
-                  'Hey!! Nobody knocks us down like that!',
+                  "DAMMIT!! You broke my rhythm!! You won't get away with this!!",
+                  "ARGH!! Now I'm turning up the HEAT!!",
+                  'UGH, DAMMIT!! Watch how hard my next partner strikes!!',
+                  'HEY!! Nobody knocks us down like that!!',
                 ],
               };
 
@@ -1326,17 +1327,25 @@ export class BattleScene {
   }
 
   /**
-   * Spawns 3 to 4 solid, untrespassable AI-sprite battlefield obstacles,
-   * strictly choosing ONLY from obstacle kinds that were visible pre-battle!
+   * Spawns solid, untrespassable AI-sprite battlefield obstacles strictly from pre-battle visible kinds,
+   * and aligns ALL obstacles on either the exact same X (vertical column) or exact same Y (horizontal row)!
    */
   private generateBattleObstacles(allowedKinds?: ObstacleKind[]): void {
     const validPool: ObstacleKind[] =
       allowedKinds && allowedKinds.length > 0 ? [...allowedKinds] : ['tree', 'bush'];
 
-    const targetCount = validPool.length === 1 && validPool[0] === 'house' ? 2 : Math.random() < 0.65 ? 4 : 3;
-    const kinds: ObstacleKind[] = [];
+    const alignMode: 'same_x' | 'same_y' = Math.random() < 0.5 ? 'same_x' : 'same_y';
+    const hasLarge = validPool.includes('lake') || validPool.includes('house');
+    const alignedXOptions = [322, 360, 398];
+    const alignedYOptions = [148, 243, 338];
+    const alignedX = alignedXOptions[Math.floor(Math.random() * alignedXOptions.length)];
+    const alignedY = alignedYOptions[Math.floor(Math.random() * alignedYOptions.length)];
 
-    // Include up to 1 of each visible kind first (capping 'house' and 'lake' at 1 so the arena stays roomy!)
+    // Center row (y=243) sits directly between spawns (156,240) and (564,240), so use 2 obstacles there for wide lanes!
+    const targetCount =
+      (alignMode === 'same_y' && alignedY === 243) || (alignMode === 'same_x' && hasLarge) ? 2 : 3;
+
+    const kinds: ObstacleKind[] = [];
     const shuffledUnique = [...validPool];
     for (let i = shuffledUnique.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -1355,11 +1364,11 @@ export class BattleScene {
     const getRadii = (kind: ObstacleKind): { rx: number; ry: number } => {
       switch (kind) {
         case 'lake':
-          return { rx: 42 + Math.random() * 10, ry: 25 + Math.random() * 6 };
+          return { rx: 42, ry: 25 };
         case 'house':
-          return { rx: 34, ry: 23 };
+          return { rx: 33, ry: 22 };
         case 'fence':
-          return { rx: 29, ry: 14 };
+          return { rx: 28, ry: 14 };
         case 'tower':
           return { rx: 24, ry: 20 };
         case 'block':
@@ -1372,48 +1381,38 @@ export class BattleScene {
       }
     };
 
-    const placed: BattleObstacle[] = [];
-    const spawnPoints = [
-      { x: 156, y: 240, clear: 92 },
-      { x: 564, y: 240, clear: 92 },
-    ];
-
-    for (const kind of kinds) {
-      const { rx, ry } = getRadii(kind);
-
-      for (let attempt = 0; attempt < 48; attempt++) {
-        const x = ARENA.left + rx + 58 + Math.random() * (ARENA.right - ARENA.left - (rx + 58) * 2);
-        const y = ARENA.top + ry + 34 + Math.random() * (ARENA.bottom - ARENA.top - (ry + 34) * 2);
-
-        const blocksSpawn = spawnPoints.some(
-          (sp) => Math.hypot(x - sp.x, y - sp.y) < sp.clear + Math.max(rx, ry),
-        );
-        if (blocksSpawn) continue;
-
-        // Leave generous >= 68px navigation corridors between all obstacles so giant Pokémon never wedge!
-        const tooClose = placed.some(
-          (o) => Math.hypot(x - o.x, y - o.y) < Math.max(rx, ry) + Math.max(o.rx, o.ry) + 68,
-        );
-        if (tooClose) continue;
-
-        placed.push({ kind, x: Math.round(x), y: Math.round(y), rx: Math.round(rx), ry: Math.round(ry) });
-        break;
-      }
-    }
-
-    if (placed.length < 2) {
-      const k0 = kinds[0] ?? 'tree';
-      const k1 = kinds[1] ?? k0;
-      const r0 = getRadii(k0);
-      const r1 = getRadii(k1);
-      this.obstacles = [
-        { kind: k0, x: 358, y: 156, rx: Math.round(r0.rx), ry: Math.round(r0.ry) },
-        { kind: k1, x: 360, y: 322, rx: Math.round(r1.rx), ry: Math.round(r1.ry) },
-      ];
+    if (alignMode === 'same_x') {
+      const ySlots = targetCount === 2 ? [170, 316] : [132, 243, 354];
+      this.obstacles = kinds.map((kind, idx) => {
+        const { rx, ry } = getRadii(kind);
+        return {
+          kind,
+          x: alignedX,
+          y: ySlots[idx],
+          rx: Math.round(rx),
+          ry: Math.round(ry),
+        };
+      });
       return;
     }
 
-    this.obstacles = placed;
+    // alignMode === 'same_y': every obstacle shares the exact same Y coordinate!
+    const xSlots =
+      targetCount === 2
+        ? [296, 424]
+        : alignedY === 243
+          ? [272, 360, 448]
+          : [224, 360, 496];
+    this.obstacles = kinds.map((kind, idx) => {
+      const { rx, ry } = getRadii(kind);
+      return {
+        kind,
+        x: xSlots[idx],
+        y: alignedY,
+        rx: Math.round(rx),
+        ry: Math.round(ry),
+      };
+    });
   }
 
   private pushPointOutOfObstacles(
@@ -3497,19 +3496,30 @@ export class BattleScene {
 
   private drawArena(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     const theme = this.currentEncounter.arenaTheme;
+    const floorImg = getBattleObstacleSprite(theme === 'gym' ? 'tile_floor_lab' : 'bf_grass_floor');
+    const floorPattern = floorImg ? ctx.createPattern(floorImg, 'repeat') : null;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
 
     // Extended surrounding backdrop so zoomed/shifted views never show blank edges
-    ctx.fillStyle = theme === 'gym' ? '#27272a' : theme === 'forest' ? '#14291d' : '#1b3824';
-    ctx.fillRect(-320, -240, width + 640, height + 480);
+    if (floorPattern) {
+      ctx.fillStyle = floorPattern;
+      ctx.fillRect(-320, -240, width + 640, height + 480);
+      // Slightly shade outside the playable bounds so the battle boundary stays readable
+      ctx.fillStyle = theme === 'gym' ? 'rgba(15, 23, 42, 0.48)' : 'rgba(10, 36, 18, 0.42)';
+      ctx.fillRect(-320, -240, width + 640, ARENA.top + 240);
+      ctx.fillRect(-320, ARENA.bottom, width + 640, height + 240 - ARENA.bottom);
+      ctx.fillRect(-320, ARENA.top, ARENA.left + 320, ARENA.bottom - ARENA.top);
+      ctx.fillRect(ARENA.right, ARENA.top, width + 320 - ARENA.right, ARENA.bottom - ARENA.top);
+    } else {
+      ctx.fillStyle = theme === 'gym' ? '#27272a' : theme === 'forest' ? '#14291d' : '#1b3824';
+      ctx.fillRect(-320, -240, width + 640, height + 480);
+      ctx.fillStyle = theme === 'gym' ? '#57534e' : theme === 'forest' ? '#244a32' : '#3b7a44';
+      ctx.fillRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
+    }
 
-    ctx.fillStyle = theme === 'gym' ? '#57534e' : theme === 'forest' ? '#244a32' : '#3b7a44';
-    ctx.fillRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(360, 240, 130, 72, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.restore();
 
     // Draw AI-generated untrespassable ground Lakes on the battlefield floor!
     for (const obs of this.obstacles) {
