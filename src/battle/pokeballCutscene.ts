@@ -44,6 +44,9 @@ export function preloadTrainerBattleSprites(): void {
     'dancer_throw',
     'dancer_victory',
     'dancer_defeat',
+    'charming_throw',
+    'charming_victory',
+    'charming_defeat',
   ]) {
     getThrowSprite(id);
   }

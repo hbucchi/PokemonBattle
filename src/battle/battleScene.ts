@@ -102,7 +102,7 @@ function getChargeMpPerSec(level: number): number {
   return 2 + ((clamped - 1) / 69) * 23;
 }
 
-export type ObstacleKind = 'tower' | 'tree' | 'lake';
+export type ObstacleKind = 'tree' | 'lake' | 'bush' | 'fence' | 'house' | 'block' | 'tower';
 
 export interface BattleObstacle {
   kind: ObstacleKind;
@@ -112,7 +112,47 @@ export interface BattleObstacle {
   ry: number;
 }
 
-export type VoiceGroup = 'brock' | 'aria_young' | 'trainer_female';
+const OBSTACLE_SPRITE_MAP: Record<ObstacleKind, string> = {
+  tree: 'bf_tree',
+  lake: 'bf_lake',
+  bush: 'bf_bush',
+  fence: 'bf_fence',
+  house: 'bf_house',
+  block: 'bf_block',
+  tower: 'bf_tower',
+};
+
+const battleObstacleSpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
+
+function getBattleObstacleSprite(id: string): HTMLImageElement | null {
+  const cached = battleObstacleSpriteCache.get(id);
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
+  if (cached === 'loading' || cached === 'missing') return null;
+
+  battleObstacleSpriteCache.set(id, 'loading');
+  const img = new Image();
+  img.onload = () => battleObstacleSpriteCache.set(id, img);
+  img.onerror = () => battleObstacleSpriteCache.set(id, 'missing');
+
+  const embedded = (window as unknown as { __EMBEDDED_SPRITES__?: Record<string, string> })
+    .__EMBEDDED_SPRITES__?.[id];
+  img.src = embedded ? `data:image/png;base64,${embedded}` : `./sprites/${id}.png`;
+  return null;
+}
+
+function preloadBattleObstacleSprites(): void {
+  for (const id of Object.values(OBSTACLE_SPRITE_MAP)) {
+    getBattleObstacleSprite(id);
+  }
+}
+
+export type VoiceGroup =
+  | 'brock'
+  | 'aria_young'
+  | 'trainer_female'
+  | 'aria_young_v2'
+  | 'charming_young'
+  | 'carmen_young';
 
 export class BattleScene {
   private party: PartyMember[] = [];
@@ -146,6 +186,10 @@ export class BattleScene {
   private shakeTimer = 0;
   private shakeIntensity = 0;
   private hitstopTimer = 0;
+  private koSlowMoTimer = 0;
+  private pendingKoSide: 'enemy' | 'player' | null = null;
+  private activeBattleTrackId = 'bgm_battle_wild_1';
+  private activeBattleTrackVol = 0.24;
   private bannerText = '';
   private bannerTimer = 0;
   private state: 'fighting' | 'victory' | 'defeat' = 'fighting';
@@ -189,6 +233,18 @@ export class BattleScene {
   private ariaKoVoiceBag: string[] = [];
   private ariaWinVoiceBag: string[] = [];
   private ariaLoseVoiceBag: string[] = [];
+  private ariaV2VoiceBag: string[] = [];
+  private ariaV2KoVoiceBag: string[] = [];
+  private ariaV2WinVoiceBag: string[] = [];
+  private ariaV2LoseVoiceBag: string[] = [];
+  private charmingVoiceBag: string[] = [];
+  private charmingKoVoiceBag: string[] = [];
+  private charmingWinVoiceBag: string[] = [];
+  private charmingLoseVoiceBag: string[] = [];
+  private carmenVoiceBag: string[] = [];
+  private carmenKoVoiceBag: string[] = [];
+  private carmenWinVoiceBag: string[] = [];
+  private carmenLoseVoiceBag: string[] = [];
   private activeGymRoster: Array<{ speciesId: string; level: number }> = [];
   private activeGymInfo: {
     leaderName: string;
@@ -234,25 +290,26 @@ export class BattleScene {
       'voice_fatality',
       'voice_brock_1',
       'voice_brock_2',
-      ...[1, 2, 3, 4].map((i) => `voice_brock_ko_${i}`),
+      'voice_brock_ko_1',
+      'voice_brock_ko_2',
+      'voice_brock_ko_3_v2',
+      'voice_brock_ko_4',
       'voice_brock_win_1',
       'voice_brock_win_2',
       'voice_brock_lose_1',
       'voice_brock_lose_2',
-      ...Array.from({ length: 16 }, (_, i) => `voice_trainer_f_${String(i + 1).padStart(2, '0')}`),
-      ...[1, 2, 3, 4, 5, 6].map((i) => `voice_trainer_f_ko_${i}`),
-      'voice_trainer_f_win_1',
-      'voice_trainer_f_win_2',
-      'voice_trainer_f_win_3',
-      'voice_trainer_f_win_4',
-      'voice_trainer_f_lose_1',
-      'voice_trainer_f_lose_2',
-      'voice_trainer_f_lose_3',
-      'voice_trainer_f_lose_4',
-      ...Array.from({ length: 16 }, (_, i) => `voice_aria_${String(i + 1).padStart(2, '0')}`),
-      ...[1, 2, 3, 4, 5, 6].map((i) => `voice_aria_ko_${i}`),
-      ...[1, 2, 3, 4].map((i) => `voice_aria_win_${i}`),
-      ...[1, 2, 3, 4].map((i) => `voice_aria_lose_${i}`),
+      ...Array.from({ length: 6 }, (_, i) => `voice_yf_aria_${String(i + 1).padStart(2, '0')}`),
+      ...[1, 2, 3, 4].map((i) => `voice_yf_aria_ko_${i}`),
+      ...[1, 2, 3].map((i) => `voice_yf_aria_win_${i}`),
+      ...[1, 2, 3, 4].map((i) => `voice_yf_aria_lose_${i}`),
+      ...Array.from({ length: 6 }, (_, i) => `voice_yf_charming_${String(i + 1).padStart(2, '0')}`),
+      ...[1, 2, 3, 4].map((i) => `voice_yf_charming_ko_${i}`),
+      ...[1, 2, 3].map((i) => `voice_yf_charming_win_${i}`),
+      ...[1, 2, 3].map((i) => `voice_yf_charming_lose_${i}`),
+      ...Array.from({ length: 6 }, (_, i) => `voice_yf_carmen_${String(i + 1).padStart(2, '0')}`),
+      ...[1, 2, 3, 4].map((i) => `voice_yf_carmen_ko_${i}`),
+      ...[1, 2, 3].map((i) => `voice_yf_carmen_win_${i}`),
+      ...[1, 2, 3].map((i) => `voice_yf_carmen_lose_${i}`),
       ...ALL_SCREAM_IDS,
       ...VOICE_WINS_IDS,
     ]);
@@ -261,6 +318,7 @@ export class BattleScene {
     preloadFatalitySprites();
     preloadVictoryCutsceneSprites();
     preloadTrainerBattleSprites();
+    preloadBattleObstacleSprites();
     this.setupInitialBackdrop();
   }
 
@@ -538,14 +596,16 @@ export class BattleScene {
       if (phase === 'intro') {
         id = this.pullFromVoiceBag(this.brockVoiceBag, ['voice_brock_1', 'voice_brock_2']);
       } else if (phase === 'ko') {
-        id = this.pullFromVoiceBag(
-          this.brockKoVoiceBag,
-          [1, 2, 3, 4].map((i) => `voice_brock_ko_${i}`),
-        );
+        id = this.pullFromVoiceBag(this.brockKoVoiceBag, [
+          'voice_brock_ko_1',
+          'voice_brock_ko_2',
+          'voice_brock_ko_3_v2',
+          'voice_brock_ko_4',
+        ]);
         const koQuotes: Record<string, string> = {
           voice_brock_ko_1: "Dammit! You won't get away with this!",
           voice_brock_ko_2: 'Wow, I underestimated you!',
-          voice_brock_ko_3: "Don't celebrate yet — the real test starts now!",
+          voice_brock_ko_3_v2: "Impressive hit! Don't celebrate yet!",
           voice_brock_ko_4: 'You took that one down?! Step up to my next fighter!',
         };
         quote = koQuotes[id] ?? "Dammit! You won't get away with this!";
@@ -554,8 +614,86 @@ export class BattleScene {
       } else {
         id = this.pullFromVoiceBag(this.brockLoseVoiceBag, ['voice_brock_lose_1', 'voice_brock_lose_2']);
       }
+    } else if (
+      group === 'aria_young_v2' ||
+      group === 'charming_young' ||
+      group === 'carmen_young'
+    ) {
+      const cfg =
+        group === 'aria_young_v2'
+          ? {
+              pre: 'voice_yf_aria',
+              bags: [
+                this.ariaV2VoiceBag,
+                this.ariaV2KoVoiceBag,
+                this.ariaV2WinVoiceBag,
+                this.ariaV2LoseVoiceBag,
+              ],
+              loseCount: 4,
+              koQuotes: [
+                "Dammit!! You won't get away with this!",
+                "Whoa, I underestimated you! Now I'm fired up!",
+                "Argh, lucky hit! Watch what my next partner can do!",
+                "Ugh, dammit! This battle isn't over yet!",
+              ],
+            }
+          : group === 'charming_young'
+            ? {
+                pre: 'voice_yf_charming',
+                bags: [
+                  this.charmingVoiceBag,
+                  this.charmingKoVoiceBag,
+                  this.charmingWinVoiceBag,
+                  this.charmingLoseVoiceBag,
+                ],
+                loseCount: 3,
+                koQuotes: [
+                  "Hey, dammit!! You won't get away with that!",
+                  "Whoa, you're tougher than you look! No more playing nice!",
+                  'Ugh, rude!! That really ticked me off!',
+                  "Argh, dammit! I underestimated you!",
+                ],
+              }
+            : {
+                pre: 'voice_yf_carmen',
+                bags: [
+                  this.carmenVoiceBag,
+                  this.carmenKoVoiceBag,
+                  this.carmenWinVoiceBag,
+                  this.carmenLoseVoiceBag,
+                ],
+                loseCount: 3,
+                koQuotes: [
+                  "Dammit!! You broke my rhythm! You won't get away with this!",
+                  'Whoa, I underestimated you! Time to turn up the heat!',
+                  'Ugh, dammit! Watch how hard my next partner strikes!',
+                  'Hey!! Nobody knocks us down like that!',
+                ],
+              };
+
+      if (phase === 'intro') {
+        const pool = Array.from({ length: 6 }, (_, i) => `${cfg.pre}_${String(i + 1).padStart(2, '0')}`);
+        id = this.pullFromVoiceBag(cfg.bags[0], pool);
+      } else if (phase === 'ko') {
+        id = this.pullFromVoiceBag(
+          cfg.bags[1],
+          [1, 2, 3, 4].map((i) => `${cfg.pre}_ko_${i}`),
+        );
+        const idx = Number(id.split('_').pop()) || 1;
+        quote = cfg.koQuotes[(idx - 1) % cfg.koQuotes.length];
+      } else if (phase === 'win') {
+        id = this.pullFromVoiceBag(
+          cfg.bags[2],
+          [1, 2, 3].map((i) => `${cfg.pre}_win_${i}`),
+        );
+      } else {
+        id = this.pullFromVoiceBag(
+          cfg.bags[3],
+          Array.from({ length: cfg.loseCount }, (_, i) => `${cfg.pre}_lose_${i + 1}`),
+        );
+      }
     } else {
-      // 'aria_young' = Aria's younger ElevenLabs v3 voice; 'trainer_female' = mature voice (Dancer & future NPCs)
+      // Legacy voices preserved on disk for future older NPCs (filtering out lines that said 'trainer')
       const pre = group === 'aria_young' ? 'voice_aria' : 'voice_trainer_f';
       const bags =
         group === 'aria_young'
@@ -567,7 +705,8 @@ export class BattleScene {
               this.trainerFemaleLoseVoiceBag,
             ];
       if (phase === 'intro') {
-        const pool = Array.from({ length: 16 }, (_, i) => `${pre}_${String(i + 1).padStart(2, '0')}`);
+        const safeNums = [1, 3, 4, 5, 6, 7, 8, 10, 11, 13, 15, 16];
+        const pool = safeNums.map((n) => `${pre}_${String(n).padStart(2, '0')}`);
         id = this.pullFromVoiceBag(bags[0], pool);
       } else if (phase === 'ko') {
         id = this.pullFromVoiceBag(bags[1], [1, 2, 3, 4, 5, 6].map((i) => `${pre}_ko_${i}`));
@@ -584,7 +723,7 @@ export class BattleScene {
       } else if (phase === 'win') {
         id = this.pullFromVoiceBag(bags[2], [1, 2, 3, 4].map((i) => `${pre}_win_${i}`));
       } else {
-        id = this.pullFromVoiceBag(bags[3], [1, 2, 3, 4].map((i) => `${pre}_lose_${i}`));
+        id = this.pullFromVoiceBag(bags[3], [1, 2, 3].map((i) => `${pre}_lose_${i}`));
       }
     }
     this.audio.playVoice(id, 0.95);
@@ -598,11 +737,12 @@ export class BattleScene {
       badgeName?: string;
       isGym: boolean;
       voiceGroup?: VoiceGroup;
-    posePrefix?: string;
+      posePrefix?: string;
       victoryLines: string[];
     },
     roster: Array<{ speciesId: string; level: number }>,
     randomTeamCount?: number,
+    allowedObstacles?: ObstacleKind[],
   ): void {
     if (this.storyParty.length === 0) {
       this.loadStoryState();
@@ -644,9 +784,9 @@ export class BattleScene {
     this.activeGymInfo = leaderInfo;
     this.activeGymRoster = finalRoster.slice(1);
     const first = finalRoster[0];
-    this.startWildStoryBattle(first.speciesId, first.level, true);
+    this.startWildStoryBattle(first.speciesId, first.level, true, allowedObstacles);
 
-    // Play non-repeating ElevenLabs v3 challenge voice line for Brock or Female Trainer!
+    // Play non-repeating ElevenLabs v3 challenge voice line for Brock or Female NPC!
     this.playOpponentVoice(leaderInfo.voiceGroup, 'intro');
 
     // Chain BOTH send-out animations: Enemy Trainer throws & slides right -> Red (back view) throws & slides left!
@@ -667,7 +807,12 @@ export class BattleScene {
     return prefix ? `${prefix}_${pose}` : null;
   }
 
-  public startWildStoryBattle(speciesId: string, level = 5, isGymBattle = false): void {
+  public startWildStoryBattle(
+    speciesId: string,
+    level = 5,
+    isGymBattle = false,
+    allowedObstacles?: ObstacleKind[],
+  ): void {
     this.battleMode = 'story_wild';
     if (!isGymBattle) {
       this.activeGymRoster = [];
@@ -714,6 +859,8 @@ export class BattleScene {
     this.gymVictoryCutscene = null;
     this.wildVictoryCutscene = null;
     this.captureCutscene = null;
+    this.koSlowMoTimer = 0;
+    this.pendingKoSide = null;
     this.defeatFreezeTimer = 0;
     this.defeatOpponentVictorySpriteId = null;
     this.defeatOpponentName = null;
@@ -726,9 +873,12 @@ export class BattleScene {
     this.onMenuToggle?.(false);
 
     this.audio.setMusicDuck(false);
-    this.audio.playMusic(isGymBattle ? this.nextGymTrackId() : this.nextWildTrackId(), isGymBattle ? 0.28 : 0.24);
+    this.activeBattleTrackId = isGymBattle ? this.nextGymTrackId() : this.nextWildTrackId();
+    this.activeBattleTrackVol = isGymBattle ? 0.28 : 0.24;
+    this.audio.playMusic(this.activeBattleTrackId, this.activeBattleTrackVol);
 
-    this.generateBattleObstacles();
+    const effectiveAllowed = allowedObstacles ?? (isGymArena ? ['block'] : ['tree', 'bush']);
+    this.generateBattleObstacles(effectiveAllowed);
     this.battleCamInitialized = false;
     this.player = this.makeFighter(activeMember, false, 156, 240, 1, 0);
     this.enemy = this.makeFighter(createPartyMember(wildSpecies, level), true, 564, 240, -1, 0);
@@ -1102,8 +1252,12 @@ export class BattleScene {
     this.enemyXpGrantedSoFar = 0;
     this.snapshotPartyBeforeBattle();
 
-    this.generateBattleObstacles();
+    const arenaAllowed: ObstacleKind[] =
+      enc.arenaTheme === 'gym' ? ['block'] : ['tree', 'bush', 'lake', 'block'];
+    this.generateBattleObstacles(arenaAllowed);
     this.battleCamInitialized = false;
+    this.koSlowMoTimer = 0;
+    this.pendingKoSide = null;
     this.player = this.makeFighter(activeMember, false, 156, 240, 1, 0);
     this.enemy = this.makeFighter(createPartyMember(enc.species, enc.level), true, 564, 240, -1, 0);
 
@@ -1115,7 +1269,9 @@ export class BattleScene {
 
     if (!silent) {
       this.audio.setMusicDuck(false);
-      this.audio.playMusic(enc.isRare ? 'bgm_battle_rare' : this.nextWildTrackId(), enc.isRare ? 0.28 : 0.24);
+      this.activeBattleTrackId = enc.isRare ? 'bgm_battle_rare' : this.nextWildTrackId();
+      this.activeBattleTrackVol = enc.isRare ? 0.28 : 0.24;
+      this.audio.playMusic(this.activeBattleTrackId, this.activeBattleTrackVol);
       const prefix = enc.isRare ? '★ RARE ENCOUNTER! ' : 'Wild ';
       const deflatorTag = xpMult < 0.995 ? ` (XP ${Math.round(xpMult * 100)}%)` : '';
       this.showBanner(`${prefix}${enc.species.name} (Lv.${enc.level}) appeared!${deflatorTag}`, 2.4);
@@ -1170,20 +1326,51 @@ export class BattleScene {
   }
 
   /**
-   * Spawns 3 to 4 solid, untrespassable battlefield objects (Towers, Trees, and Lakes)
-   * on every battlefield while keeping left/right spawn zones and wide navigation lanes clear!
+   * Spawns 3 to 4 solid, untrespassable AI-sprite battlefield obstacles,
+   * strictly choosing ONLY from obstacle kinds that were visible pre-battle!
    */
-  private generateBattleObstacles(): void {
-    const kinds: ObstacleKind[] = ['lake', 'tower', 'tree'];
-    if (Math.random() < 0.65) {
-      const extra: ObstacleKind[] = ['tree', 'tower', 'lake'];
-      kinds.push(extra[Math.floor(Math.random() * extra.length)]);
-    }
-    // Shuffle order
-    for (let i = kinds.length - 1; i > 0; i--) {
+  private generateBattleObstacles(allowedKinds?: ObstacleKind[]): void {
+    const validPool: ObstacleKind[] =
+      allowedKinds && allowedKinds.length > 0 ? [...allowedKinds] : ['tree', 'bush'];
+
+    const targetCount = validPool.length === 1 && validPool[0] === 'house' ? 2 : Math.random() < 0.65 ? 4 : 3;
+    const kinds: ObstacleKind[] = [];
+
+    // Include up to 1 of each visible kind first (capping 'house' and 'lake' at 1 so the arena stays roomy!)
+    const shuffledUnique = [...validPool];
+    for (let i = shuffledUnique.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
+      [shuffledUnique[i], shuffledUnique[j]] = [shuffledUnique[j], shuffledUnique[i]];
     }
+    for (const k of shuffledUnique) {
+      if (kinds.length < targetCount) kinds.push(k);
+    }
+
+    const repeatable = validPool.filter((k) => k !== 'house' && k !== 'lake');
+    const fillPool = repeatable.length > 0 ? repeatable : validPool;
+    while (kinds.length < targetCount) {
+      kinds.push(fillPool[Math.floor(Math.random() * fillPool.length)]);
+    }
+
+    const getRadii = (kind: ObstacleKind): { rx: number; ry: number } => {
+      switch (kind) {
+        case 'lake':
+          return { rx: 42 + Math.random() * 10, ry: 25 + Math.random() * 6 };
+        case 'house':
+          return { rx: 34, ry: 23 };
+        case 'fence':
+          return { rx: 29, ry: 14 };
+        case 'tower':
+          return { rx: 24, ry: 20 };
+        case 'block':
+          return { rx: 24, ry: 19 };
+        case 'bush':
+          return { rx: 20, ry: 16 };
+        case 'tree':
+        default:
+          return { rx: 23, ry: 19 };
+      }
+    };
 
     const placed: BattleObstacle[] = [];
     const spawnPoints = [
@@ -1192,10 +1379,9 @@ export class BattleScene {
     ];
 
     for (const kind of kinds) {
-      const rx = kind === 'lake' ? 40 + Math.random() * 14 : kind === 'tower' ? 25 : 23;
-      const ry = kind === 'lake' ? 26 + Math.random() * 8 : kind === 'tower' ? 21 : 19;
+      const { rx, ry } = getRadii(kind);
 
-      for (let attempt = 0; attempt < 45; attempt++) {
+      for (let attempt = 0; attempt < 48; attempt++) {
         const x = ARENA.left + rx + 58 + Math.random() * (ARENA.right - ARENA.left - (rx + 58) * 2);
         const y = ARENA.top + ry + 34 + Math.random() * (ARENA.bottom - ARENA.top - (ry + 34) * 2);
 
@@ -1215,12 +1401,14 @@ export class BattleScene {
       }
     }
 
-    // Fallback guarantee: every battlefield ALWAYS has at least a Tower, a Tree, and a Lake!
-    if (placed.length < 3) {
+    if (placed.length < 2) {
+      const k0 = kinds[0] ?? 'tree';
+      const k1 = kinds[1] ?? k0;
+      const r0 = getRadii(k0);
+      const r1 = getRadii(k1);
       this.obstacles = [
-        { kind: 'tower', x: 358, y: 152, rx: 25, ry: 21 },
-        { kind: 'lake', x: 362, y: 326, rx: 44, ry: 28 },
-        { kind: 'tree', x: 268, y: 238, rx: 23, ry: 19 },
+        { kind: k0, x: 358, y: 156, rx: Math.round(r0.rx), ry: Math.round(r0.ry) },
+        { kind: k1, x: 360, y: 322, rx: Math.round(r1.rx), ry: Math.round(r1.ry) },
       ];
       return;
     }
@@ -1288,8 +1476,8 @@ export class BattleScene {
     const ldy = y2 - y1;
     const lenSq = ldx * ldx + ldy * ldy || 1;
     for (const obs of this.obstacles) {
-      // Tall vertical structures (Towers & Trees) physically block projectiles and beams!
-      if (obs.kind !== 'tower' && obs.kind !== 'tree') continue;
+      // Solid upright structures (Trees, Houses, Rock Blocks, Fences, Towers) block projectiles and beams!
+      if (obs.kind === 'lake' || obs.kind === 'bush') continue;
       const t = Math.max(0, Math.min(1, ((obs.x - x1) * ldx + (obs.y - y1) * ldy) / lenSq));
       const px = x1 + t * ldx;
       const py = y1 + t * ldy;
@@ -1543,6 +1731,38 @@ export class BattleScene {
 
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+
+    // 3-second silent slow-motion whenever any Pokémon faints (wild, trainer, or player)!
+    if (this.koSlowMoTimer > 0) {
+      this.koSlowMoTimer -= dt;
+      const slowDt = dt * 0.16;
+      const fainted = this.pendingKoSide === 'enemy' ? this.enemy : this.player;
+      fainted.x += fainted.vx * slowDt;
+      fainted.y += fainted.vy * slowDt;
+      fainted.vx *= 0.96;
+      fainted.vy *= 0.96;
+      if (fainted.z > 0) {
+        fainted.z = Math.max(0, fainted.z - 55 * slowDt);
+      }
+      this.resolveFighterObstacles(fainted);
+      this.player.animTime += slowDt;
+      this.enemy.animTime += slowDt;
+      if (fainted.hitFlashTimer > 0) {
+        fainted.hitFlashTimer = Math.max(0, fainted.hitFlashTimer - slowDt * 1.4);
+      }
+      this.updateParticles(slowDt);
+      this.updateFloatingTexts(slowDt);
+
+      if (this.koSlowMoTimer <= 0) {
+        this.koSlowMoTimer = 0;
+        const side = this.pendingKoSide;
+        this.pendingKoSide = null;
+        if (side) {
+          this.finishKoAfterSlowMo(side);
+        }
+      }
+      return;
+    }
 
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
@@ -2584,45 +2804,75 @@ export class BattleScene {
       }
     }
 
-    if (target.member.hp <= 0) {
-      this.spawnBurst(target.x, target.y, target.member.species.palette.body, 22);
-      if (target.isEnemy) {
-        this.awardVictoryRewards(false);
-      } else {
-        const aliveIdx = this.party.findIndex((m) => m.hp > 0);
-        if (aliveIdx !== -1) {
-          this.activePartyIndex = aliveIdx;
-          const nextMember = this.party[aliveIdx];
-          this.player = this.makeFighter(
-            nextMember,
-            false,
-            this.player.x,
-            this.player.y,
-            this.player.facingX,
-            this.player.facingY,
-          );
-          this.player.invulnTimer = 0.8;
-          this.showBanner(`Go, ${nextMember.species.name}!`, 1.5);
-          this.triggerSwitchCutscene(nextMember.species);
-        } else {
-          this.state = 'defeat';
-          this.audio.setMusicDuck(false);
-          this.audio.playMusic('bgm_defeat', 0.28);
-          this.playOpponentVoice(this.activeGymInfo?.voiceGroup, 'win');
-          this.defeatOpponentVictorySpriteId = this.getOpponentPoseSprite(this.activeGymInfo, 'victory');
-          this.defeatOpponentName = this.activeGymInfo?.leaderName ?? null;
-          const revertedEvolution = this.rollbackPartyAfterDefeat();
-          if (this.battleMode === 'story_wild') {
-            this.defeatFreezeTimer = 5.0; // Freeze battle screen for 5 full seconds with defeat song!
-            this.pendingDefeatRevertedEvo = revertedEvolution;
-            this.activeGymRoster = [];
-            this.activeGymInfo = null;
-            this.showBanner('All POKéMON fainted! Scurrying back to the Pokémon Center...', 5.0);
-          } else {
-            this.showBanner(`All Pokémon fainted! (Streak: ${this.winStreak}) Tap ATK to Draft`, 99);
-          }
-        }
+    if (target.member.hp <= 0 && this.pendingKoSide === null) {
+      // Stop music immediately & enter 3 full seconds of silent slow-motion to give weight to the KO!
+      this.audio.stopMusic();
+      this.koSlowMoTimer = 3.0;
+      this.pendingKoSide = target.isEnemy ? 'enemy' : 'player';
+      this.hitstopTimer = 0;
+      this.attacks = [];
+      this.pokeballs = [];
+      this.player.castingMove = null;
+      this.enemy.castingMove = null;
+      this.player.isCharging = false;
+      this.enemy.isCharging = false;
+      target.isFlying = false;
+      target.vx = a.dirX * Math.max(140, a.move.knockback * 0.85);
+      target.vy = a.dirY * Math.max(140, a.move.knockback * 0.85);
+      target.hitFlashTimer = 1.8;
+      this.triggerShake(0.35, 8);
+      this.spawnBurst(target.x, target.y, target.member.species.palette.body, 30);
+      this.spawnBurst(target.x, target.y, '#f8fafc', 14);
+      this.showBanner(`${target.member.species.name.toUpperCase()} FAINTED!`, 3.0);
+    }
+  }
+
+  private finishKoAfterSlowMo(side: 'enemy' | 'player'): void {
+    if (side === 'enemy') {
+      // If an enemy Trainer / Gym Leader still has remaining Pokémon, resume battle BGM for the next round!
+      if (this.activeGymInfo && this.activeGymRoster.length > 0) {
+        this.audio.setMusicDuck(false);
+        this.audio.playMusic(this.activeBattleTrackId, this.activeBattleTrackVol);
       }
+      this.awardVictoryRewards(false);
+      return;
+    }
+
+    const aliveIdx = this.party.findIndex((m) => m.hp > 0);
+    if (aliveIdx !== -1) {
+      this.audio.setMusicDuck(false);
+      this.audio.playMusic(this.activeBattleTrackId, this.activeBattleTrackVol);
+      this.activePartyIndex = aliveIdx;
+      const nextMember = this.party[aliveIdx];
+      this.player = this.makeFighter(
+        nextMember,
+        false,
+        this.player.x,
+        this.player.y,
+        this.player.facingX,
+        this.player.facingY,
+      );
+      this.player.invulnTimer = 0.8;
+      this.showBanner(`Go, ${nextMember.species.name}!`, 1.5);
+      this.triggerSwitchCutscene(nextMember.species);
+      return;
+    }
+
+    this.state = 'defeat';
+    this.audio.setMusicDuck(false);
+    this.audio.playMusic('bgm_defeat', 0.28);
+    this.playOpponentVoice(this.activeGymInfo?.voiceGroup, 'win');
+    this.defeatOpponentVictorySpriteId = this.getOpponentPoseSprite(this.activeGymInfo, 'victory');
+    this.defeatOpponentName = this.activeGymInfo?.leaderName ?? null;
+    const revertedEvolution = this.rollbackPartyAfterDefeat();
+    if (this.battleMode === 'story_wild') {
+      this.defeatFreezeTimer = 5.0; // Freeze battle screen for 5 full seconds with defeat song!
+      this.pendingDefeatRevertedEvo = revertedEvolution;
+      this.activeGymRoster = [];
+      this.activeGymInfo = null;
+      this.showBanner('All POKéMON fainted! Scurrying back to the Pokémon Center...', 5.0);
+    } else {
+      this.showBanner(`All Pokémon fainted! (Streak: ${this.winStreak}) Tap ATK to Draft`, 99);
     }
   }
 
@@ -3048,35 +3298,35 @@ export class BattleScene {
     this.drawArena(ctx, width, height);
     this.drawPokeballs(ctx);
 
-    // Y-sort tall battlefield structures (Towers & Trees) together with both active Pokémon!
+    // Y-sort upright AI-generated battlefield obstacles together with both active Pokémon!
     type BattleDepthItem = { sortY: number; draw: () => void };
     const depthList: BattleDepthItem[] = [];
 
     for (const obs of this.obstacles) {
-      if (obs.kind === 'tower') {
+      if (obs.kind !== 'lake') {
         depthList.push({
-          sortY: obs.y + obs.ry * 0.55,
-          draw: () => this.drawTowerObstacle(ctx, obs),
-        });
-      } else if (obs.kind === 'tree') {
-        depthList.push({
-          sortY: obs.y + obs.ry * 0.55,
-          draw: () => this.drawTreeObstacle(ctx, obs),
+          sortY: obs.y + obs.ry * 0.6,
+          draw: () => this.drawBattleObstacleSprite(ctx, obs),
         });
       }
     }
 
     for (const f of [this.player, this.enemy]) {
-      if (f.member.hp <= 0) continue;
-      if (f.digPhase === 'underground') continue;
-      if (f.digPhase === 'telegraph') {
+      const isFaintingSlowMo =
+        this.koSlowMoTimer > 0 &&
+        ((f.isEnemy && this.pendingKoSide === 'enemy') ||
+          (!f.isEnemy && this.pendingKoSide === 'player'));
+
+      if (f.member.hp <= 0 && !isFaintingSlowMo) continue;
+      if (f.digPhase === 'underground' && !isFaintingSlowMo) continue;
+      if (f.digPhase === 'telegraph' && !isFaintingSlowMo) {
         depthList.push({
           sortY: f.digTargetY - 2,
           draw: () => this.drawDigCrackedFloor(ctx, f.digTargetX, f.digTargetY, 1 - Math.min(1, f.digTimer)),
         });
         continue;
       }
-      if (f.teleportTimer > 0) {
+      if (f.teleportTimer > 0 && !isFaintingSlowMo) {
         const p = 1 - Math.min(1, f.teleportTimer / 0.24);
         depthList.push({
           sortY: f.teleportTargetY,
@@ -3084,9 +3334,41 @@ export class BattleScene {
         });
         continue;
       }
+
       depthList.push({
         sortY: f.y,
-        draw: () =>
+        draw: () => {
+          if (isFaintingSlowMo) {
+            const koProgress = Math.max(0, Math.min(1, 1 - this.koSlowMoTimer / 3.0));
+            const collapseEase = Math.min(1, koProgress * 1.35);
+            const fallDir = f.isEnemy ? 1 : -1;
+            const tiltRad = fallDir * collapseEase * 1.22;
+            const sinkY = collapseEase * 12;
+            const alpha = koProgress > 0.78 ? Math.max(0.28, 1 - (koProgress - 0.78) * 3.0) : 1;
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(f.x, f.y + sinkY);
+            ctx.rotate(tiltRad);
+            drawPokemonSprite(ctx, {
+              species: f.member.species,
+              x: 0,
+              y: 0,
+              z: f.z,
+              facingX: f.facingX,
+              facingY: f.facingY,
+              animTime: f.animTime,
+              isMoving: false,
+              isCharging: false,
+              isCasting: false,
+              hitFlashTimer: f.hitFlashTimer,
+              invulnTimer: 0,
+              isEnemy: f.isEnemy,
+            });
+            ctx.restore();
+            return;
+          }
+
           drawPokemonSprite(ctx, {
             species: f.member.species,
             x: f.x,
@@ -3102,7 +3384,8 @@ export class BattleScene {
             hitFlashTimer: f.hitFlashTimer,
             invulnTimer: f.invulnTimer,
             isEnemy: f.isEnemy,
-          }),
+          });
+        },
       });
     }
 
@@ -3116,6 +3399,22 @@ export class BattleScene {
     this.drawParticles(ctx);
     this.drawFloatingTexts(ctx);
     ctx.restore();
+
+    // Subtle cinematic vignette during the 3-second silent slow-motion KO!
+    if (this.koSlowMoTimer > 0) {
+      const vig = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.5,
+        width * 0.22,
+        width * 0.5,
+        height * 0.5,
+        width * 0.72,
+      );
+      vig.addColorStop(0, 'rgba(15, 23, 42, 0)');
+      vig.addColorStop(1, 'rgba(2, 6, 23, 0.44)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     this.drawHUD(ctx, width, height);
 
@@ -3212,10 +3511,10 @@ export class BattleScene {
     ctx.ellipse(360, 240, 130, 72, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Draw untrespassable ground Lakes on the battlefield floor!
+    // Draw AI-generated untrespassable ground Lakes on the battlefield floor!
     for (const obs of this.obstacles) {
       if (obs.kind === 'lake') {
-        this.drawLakeObstacle(ctx, obs, theme === 'gym');
+        this.drawBattleObstacleSprite(ctx, obs);
       }
     }
 
@@ -3224,152 +3523,55 @@ export class BattleScene {
     ctx.strokeRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
   }
 
-  private drawLakeObstacle(
-    ctx: CanvasRenderingContext2D,
-    obs: BattleObstacle,
-    isGym: boolean,
-  ): void {
+  private drawBattleObstacleSprite(ctx: CanvasRenderingContext2D, obs: BattleObstacle): void {
+    const spriteId = OBSTACLE_SPRITE_MAP[obs.kind];
+    const img = getBattleObstacleSprite(spriteId);
+    if (!img) return;
+
     ctx.save();
     ctx.translate(obs.x, obs.y);
+    ctx.imageSmoothingEnabled = false;
 
-    // Outer stony/sandy bank rim
-    ctx.fillStyle = isGym ? '#78716c' : '#d6b87c';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, obs.rx + 4, obs.ry + 3.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Deep water gradient
-    const grad = ctx.createRadialGradient(-obs.rx * 0.2, -obs.ry * 0.2, 4, 0, 0, Math.max(obs.rx, obs.ry));
-    grad.addColorStop(0, '#38bdf8');
-    grad.addColorStop(0.65, '#0284c7');
-    grad.addColorStop(1, '#0369a1');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, obs.rx, obs.ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Soft animated shoreline foam & sunlit ripples
-    const wave = Math.sin(this.arenaAnimTime * 2.8 + obs.x * 0.05) * 2.5;
-    ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, obs.rx - 2.5, obs.ry - 2, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-obs.rx * 0.45 + wave, -obs.ry * 0.22);
-    ctx.lineTo(obs.rx * 0.15 + wave, -obs.ry * 0.22);
-    ctx.moveTo(-obs.rx * 0.15 - wave, obs.ry * 0.25);
-    ctx.lineTo(obs.rx * 0.42 - wave, obs.ry * 0.25);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  private drawTowerObstacle(ctx: CanvasRenderingContext2D, obs: BattleObstacle): void {
-    ctx.save();
-    ctx.translate(obs.x, obs.y);
-
-    // Ground shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-    ctx.beginPath();
-    ctx.ellipse(4, 4, obs.rx + 4, obs.ry + 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const w = obs.rx * 1.72;
-    const h = 54;
-
-    // Stone base ring
-    ctx.fillStyle = '#475569';
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, obs.rx, obs.ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Cylindrical stone watchtower body
-    const bodyGrad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
-    bodyGrad.addColorStop(0, '#94a3b8');
-    bodyGrad.addColorStop(0.55, '#64748b');
-    bodyGrad.addColorStop(1, '#334155');
-    ctx.fillStyle = bodyGrad;
-    ctx.fillRect(-w / 2, -h, w, h);
-    ctx.strokeRect(-w / 2, -h, w, h);
-
-    // Horizontal masonry courses & dark arrow-slit window
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-w / 2, -h * 0.35);
-    ctx.lineTo(w / 2, -h * 0.35);
-    ctx.moveTo(-w / 2, -h * 0.68);
-    ctx.lineTo(w / 2, -h * 0.68);
-    ctx.stroke();
-
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(-3, -h * 0.64, 6, 13);
-
-    // Crenellated battlement crown on top of tower!
-    const topW = w * 1.16;
-    ctx.fillStyle = '#94a3b8';
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 2;
-    ctx.fillRect(-topW / 2, -h - 8, topW, 9);
-    ctx.strokeRect(-topW / 2, -h - 8, topW, 9);
-
-    const merlons = 4;
-    const mw = topW / (merlons * 1.55);
-    for (let i = 0; i < merlons; i++) {
-      const mx = -topW / 2 + (i * (topW - mw)) / (merlons - 1);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(mx, -h - 14, mw, 7);
-      ctx.strokeRect(mx, -h - 14, mw, 7);
+    if (obs.kind === 'lake') {
+      const w = obs.rx * 2.18;
+      const h = obs.ry * 2.22;
+      ctx.drawImage(img, -w * 0.5, -h * 0.5, w, h);
+      ctx.restore();
+      return;
     }
 
-    ctx.restore();
-  }
-
-  private drawTreeObstacle(ctx: CanvasRenderingContext2D, obs: BattleObstacle): void {
-    ctx.save();
-    ctx.translate(obs.x, obs.y);
-
-    const sway = Math.sin(this.arenaAnimTime * 2.2 + obs.y * 0.05) * 1.4;
-
-    // Ground shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    // Soft contact ground shadow beneath upright obstacles
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
     ctx.beginPath();
-    ctx.ellipse(2, 4, obs.rx + 4, obs.ry + 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, obs.ry * 0.35, obs.rx * 0.98, obs.ry * 0.68, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sturdy gnarled trunk
-    ctx.fillStyle = '#78350f';
-    ctx.strokeStyle = '#292524';
-    ctx.lineWidth = 2.5;
-    ctx.fillRect(-8, -24, 16, 26);
-    ctx.strokeRect(-8, -24, 16, 26);
+    const aspect = img.naturalHeight / Math.max(1, img.naturalWidth);
+    const widthMult =
+      obs.kind === 'house'
+        ? 2.42
+        : obs.kind === 'tree'
+          ? 2.58
+          : obs.kind === 'bush'
+            ? 2.38
+            : obs.kind === 'fence'
+              ? 2.24
+              : obs.kind === 'block'
+                ? 2.32
+                : 2.15;
+    const drawW = obs.rx * widthMult;
+    const drawH = drawW * aspect;
+    const sway =
+      obs.kind === 'tree' || obs.kind === 'bush'
+        ? Math.sin(this.arenaAnimTime * 2.2 + obs.x * 0.05) * 0.022
+        : 0;
 
-    // Lush layered Kanto emerald foliage clusters
-    const blobs: Array<[number, number, number, string]> = [
-      [-13 + sway * 0.6, -28, 17, '#15803d'],
-      [13 + sway * 0.6, -28, 17, '#15803d'],
-      [0 + sway * 0.8, -24, 20, '#16a34a'],
-      [-8 + sway, -40, 16, '#22c55e'],
-      [9 + sway, -39, 15, '#16a34a'],
-      [0 + sway * 1.1, -46, 15, '#4ade80'],
-    ];
-    for (const [bx, by, br, col] of blobs) {
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(bx, by, br, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#14532d';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+    const baseY = obs.ry * 0.68;
+    ctx.translate(0, baseY);
+    if (sway !== 0) {
+      ctx.transform(1, 0, sway, 1, 0, 0);
     }
-
+    ctx.drawImage(img, -drawW * 0.5, -drawH, drawW, drawH);
     ctx.restore();
   }
 

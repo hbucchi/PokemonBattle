@@ -1198,5 +1198,555 @@
       "stability": 0.5
     },
     "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_brock_ko_3_v2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "[intense] Impressive hit! Don't celebrate yet, my real power starts right now!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_01",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[excited] Yes!! Finally, a real Pok\u00e9mon battle! [laughs] Come on, show me everything you've got!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_02",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[enthusiastic] Our eyes met, and my heart's already racing! [excited] Don't you dare hold back on me!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_03",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[excited] Ooh, you look super strong! [giggles] Let's go all out right here on Route Two!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_04",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[enthusiastic] Woo! My team is fired up and itching to fight! [excited] Ready?! Here we come!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_05",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[excited] Think you can get past me to Pewter City?! [laughs] Prove it right now!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_06",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[enthusiastic] Oh, this is gonna be awesome! [excited] Give me your best shot, let's battle!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_ko_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[angry] Dammit!! You won't get away with this! My next Pok\u00e9mon is gonna crush you!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_ko_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[gasps] Whoa, okay, I underestimated you! [excited] Now I'm getting seriously fired up!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_ko_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[frustrated] Argh, lucky hit! [angry] Don't get cocky, watch what my next partner can do!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_ko_4",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[angry] Ugh, dammit! Stop showing off! This battle isn't over yet!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_win_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[excited] Yes!! We did it! [laughs] Haha, told you my team hits hard! Come rematch me anytime!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_win_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[laughs] Woo! That rush was amazing! [giggles] Train up a bit and come challenge me again!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_win_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[enthusiastic] Boom! Victory is mine! [laughs] You fought hard, though, better luck next time!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_lose_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[angry] Argh, no way!! Dammit! How could you beat my whole team like that?!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_lose_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[furious] Dammit!! I hate losing! [frustrated] Ugh, you completely overpowered me!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_lose_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[gasps] What?! No!! [angry] Ugh, dammit, I was so sure I had you! Next time you're going down!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_aria_lose_4",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "jBpfuIE2acCO8z3wKNLl",
+    "text": "[frustrated] Gah, seriously?! [angry] Dammit, how are you this strong?! I won't forget this!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_01",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[excited] Ooh, look who wandered into Route One! [giggles] Come on, let's have a wild Pok\u00e9mon battle!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_02",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[enthusiastic] Haha, caught you in my sights! [excited] My Pidgeotto and Oddish are dying for some action!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_03",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[excited] Hey cutie, eyes up here! [laughs] Hope you're ready, 'cause I play to win!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_04",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[enthusiastic] Yes! A battle right in the forest! [excited] Show me how fierce you really are!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_05",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[giggles] Don't let the sunhat fool you, [excited] we hit fast and we hit hard! Let's go!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_06",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[excited] Woo, I love the thrill of a sudden clash! [laughs] Bring it on, show me your fire!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_ko_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[angry] Hey, dammit!! You won't get away with that! Get ready for my next Pok\u00e9mon!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_ko_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[gasps] Whoa, you're tougher than you look! [angry] Fine, no more playing nice!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_ko_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[frustrated] Ugh, rude!! [angry] That really ticked me off, take this!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_ko_4",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[angry] Argh, dammit! I underestimated you, but you're not winning this!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_win_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[excited] Aha, yes!! Too much for you to handle?! [giggles] Come find me on Route One anytime!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_win_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[laughs] Woo! Pidgeotto and Oddish crushed it! [excited] Better luck next time, cutie!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_win_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[giggles] Oh yeah, total victory! [excited] That was such a rush!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_lose_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[angry] What?! No way!! Dammit, how did you beat both of my Pok\u00e9mon?!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_lose_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[furious] Argh, dammit!! [frustrated] My hair's a mess and I actually lost to you?!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_charming_lose_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[angry] Ugh, you've gotta be kidding me!! Dammit! Wait till our next rematch!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_01",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[excited] Ooh, yes!! Let's turn Pallet Town into our stage! [laughs] Ready for a fiery battle?!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_02",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[enthusiastic] Feel that beat?! [excited] My Rattata and Machoke are pumped up, let's go!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_03",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[excited] Haha, step right up! [giggles] Let's see if you can keep up with my rhythm!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_04",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[enthusiastic] Woo! Nothing beats the rush of a Pok\u00e9mon battle! [excited] Show me your best moves!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_05",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[excited] Don't blink or we'll sweep you off your feet! [laughs] Here we come!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_06",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[enthusiastic] Come on, bring the heat! [excited] Let's make this duel explosive!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_ko_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[angry] Dammit!! You broke my rhythm! You won't get away with this!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_ko_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[gasps] Whoa, I underestimated you! [angry] Okay, time to turn up the heat!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_ko_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[frustrated] Ugh, dammit! Lucky shot! Watch how hard my next partner strikes!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_ko_4",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[angry] Hey!! Nobody knocks us down like that! Get ready!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_win_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[excited] Yes!! Haha, nobody beats my rhythm! [giggles] Come dance with us again anytime!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_win_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[laughs] Woo, what a rush! [excited] Guess my team stole the whole show!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_win_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[enthusiastic] Bam! Victory is ours! [laughs] Train harder if you want to keep up with me!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_lose_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[angry] No!! Dammit! How could you ruin my perfect finale like that?!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_lose_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[furious] Argh, dammit!! I can't believe you actually knocked us out!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_yf_carmen_lose_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "MF3mGyEYCl7XYWbV9V6O",
+    "text": "[frustrated] Ugh, no way!! [angry] Dammit, you totally outplayed me! Rematch me later!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   }
 ]

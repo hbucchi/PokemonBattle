@@ -711,7 +711,19 @@ function buildRoute1(): StoryMapDef {
         lines: [
           'This forest labyrinth is huge!',
           'Short grass is safe, while tall grass hides wild PIDGEY and RATTATA.',
-          'Take the northeast forest road to reach ROUTE 2 and PEWTER CITY!',
+          'Watch out for MRS. CHARMING up ahead near the Oasis Lake — her PIDGEOTTO is fierce!',
+        ],
+      },
+      {
+        id: 'trainer_route1_charming',
+        name: 'MRS. CHARMING',
+        x: 15,
+        y: 30,
+        facing: 'left',
+        shirtColor: '#a16207',
+        hairColor: '#ca8a04',
+        lines: [
+          'MRS. CHARMING: Ooh, look who wandered into ROUTE 1! Ready for a wild battle with my PIDGEOTTO and ODDISH?',
         ],
       },
     ],

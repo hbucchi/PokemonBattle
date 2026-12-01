@@ -655,16 +655,16 @@ scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
 storyScene.setHealPartyListener(() => scene.healPartyFull());
 storyScene.setBadgeChecker((badgeName) => scene.hasBadge(badgeName));
-storyScene.setGymChallengeListener((leaderInfo, roster, randomTeamCount) => {
+storyScene.setGymChallengeListener((leaderInfo, roster, randomTeamCount, allowedObstacles) => {
   wildChoiceModal?.classList.add('hidden');
   activeMode = 'battle';
-  scene.startGymBattle(leaderInfo, roster, randomTeamCount);
+  scene.startGymBattle(leaderInfo, roster, randomTeamCount, allowedObstacles);
   canvas.focus();
 });
-storyScene.setWildEncounterListener((speciesId, level, isGymBattle) => {
+storyScene.setWildEncounterListener((speciesId, level, isGymBattle, allowedObstacles) => {
   wildChoiceModal?.classList.add('hidden');
   activeMode = 'battle';
-  scene.startWildStoryBattle(speciesId, level, isGymBattle);
+  scene.startWildStoryBattle(speciesId, level, isGymBattle, allowedObstacles);
   canvas.focus();
 });
 

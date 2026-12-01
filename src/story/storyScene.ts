@@ -1,5 +1,5 @@
 import { AudioManager } from '../engine/audio';
-import type { VoiceGroup } from '../battle/battleScene';
+import type { ObstacleKind, VoiceGroup } from '../battle/battleScene';
 import { InputManager } from '../engine/input';
 import {
   isTileSolid,
@@ -56,6 +56,7 @@ const STORY_SPRITE_IDS = [
   'npc_nurse',
   'npc_trainer_female',
   'npc_dancer',
+  'npc_mrs_charming',
 ] as const;
 
 const storySpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
@@ -127,7 +128,12 @@ export class StoryScene {
 
   private menuOpen = false;
   private onMenuToggle?: (open: boolean) => void;
-  private onWildEncounter?: (speciesId: string, level: number, isGymBattle?: boolean) => void;
+  private onWildEncounter?: (
+    speciesId: string,
+    level: number,
+    isGymBattle?: boolean,
+    allowedObstacles?: ObstacleKind[],
+  ) => void;
   private onGymChallenge?: (
     leaderInfo: {
       leaderName: string;
@@ -140,6 +146,7 @@ export class StoryScene {
     },
     roster: Array<{ speciesId: string; level: number }>,
     randomTeamCount?: number,
+    allowedObstacles?: ObstacleKind[],
   ) => void;
   private hasBadgeCheck?: (badgeName: string) => boolean;
   private onHealParty?: () => void;
@@ -203,6 +210,7 @@ export class StoryScene {
       },
       roster: Array<{ speciesId: string; level: number }>,
       randomTeamCount?: number,
+      allowedObstacles?: ObstacleKind[],
     ) => void,
   ): void {
     this.onGymChallenge = cb;
@@ -232,9 +240,59 @@ export class StoryScene {
   }
 
   public setWildEncounterListener(
-    cb: (speciesId: string, level: number, isGymBattle?: boolean) => void,
+    cb: (
+      speciesId: string,
+      level: number,
+      isGymBattle?: boolean,
+      allowedObstacles?: ObstacleKind[],
+    ) => void,
   ): void {
     this.onWildEncounter = cb;
+  }
+
+  /**
+   * Inspects ONLY the tiles actually visible around Red right before battle starts,
+   * so the battlefield never spawns objects that weren't in the pre-battle surroundings!
+   */
+  public getVisibleBattleObstacles(canvasW = 720, canvasH = 480): ObstacleKind[] {
+    const map = STORY_MAPS[this.mapId];
+    if (!map || !map.isOutdoor || this.mapId === 'pewter_gym') {
+      return ['block'];
+    }
+
+    const halfCols = Math.max(5, Math.ceil(canvasW / this.zoom / TILE / 2) + 1);
+    const halfRows = Math.max(4, Math.ceil(canvasH / this.zoom / TILE / 2) + 1);
+    const r0 = Math.max(0, this.tileY - halfRows);
+    const r1 = Math.min(map.height - 1, this.tileY + halfRows);
+    const c0 = Math.max(0, this.tileX - halfCols);
+    const c1 = Math.min(map.width - 1, this.tileX + halfCols);
+
+    const found = new Set<ObstacleKind>();
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const t = map.tiles[r]?.[c];
+        if (!t) continue;
+        if (t === 'tree') found.add('tree');
+        else if (t === 'tall_grass' || t === 'flower' || t === 'plant') found.add('bush');
+        else if (t === 'water') found.add('lake');
+        else if (t === 'fence') found.add('fence');
+        else if (
+          t === 'roof_red' ||
+          t === 'wall_house' ||
+          t === 'window_house' ||
+          t === 'roof_lab' ||
+          t === 'wall_lab' ||
+          t === 'window_lab'
+        ) {
+          found.add('house');
+        }
+      }
+    }
+
+    if (found.size === 0) {
+      return ['bush'];
+    }
+    return Array.from(found);
   }
 
   public closeMenu(): void {
@@ -319,7 +377,7 @@ export class StoryScene {
       ? 4 + Math.floor(Math.random() * 4) // Lv. 4–7 on Route 2
       : 2 + Math.floor(Math.random() * 4); // Lv. 2–5 on Pallet Town / Route 1
     this.audio.play('grass_cast', 0.28);
-    this.onWildEncounter?.(speciesId, level, false);
+    this.onWildEncounter?.(speciesId, level, false, this.getVisibleBattleObstacles());
   }
 
   public update(dt: number): void {
@@ -376,11 +434,21 @@ export class StoryScene {
           if (this.pendingGymChallenge) {
             const g = this.pendingGymChallenge;
             this.pendingGymChallenge = null;
-            this.onGymChallenge?.(g.leaderInfo, g.roster, g.randomTeamCount);
+            this.onGymChallenge?.(
+              g.leaderInfo,
+              g.roster,
+              g.randomTeamCount,
+              this.getVisibleBattleObstacles(),
+            );
           } else if (this.pendingNpcBattle) {
             const b = this.pendingNpcBattle;
             this.pendingNpcBattle = null;
-            this.onWildEncounter?.(b.speciesId, b.level, b.isGymBattle);
+            this.onWildEncounter?.(
+              b.speciesId,
+              b.level,
+              b.isGymBattle,
+              this.getVisibleBattleObstacles(),
+            );
           }
         }
       }
@@ -670,16 +738,39 @@ export class StoryScene {
         this.openDialog(npc.lines);
         return true;
       }
+      if (npc.id === 'trainer_route1_charming') {
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Mrs. Charming',
+            leaderSpriteId: 'npc_mrs_charming',
+            isGym: false,
+            voiceGroup: 'charming_young',
+            posePrefix: 'charming',
+            victoryLines: [
+              'MRS. CHARMING: Ugh, no way!! How did you beat both my PIDGEOTTO and ODDISH?!',
+              'MRS. CHARMING: Come find me on ROUTE 1 anytime — next time you are going down!',
+            ],
+          },
+          roster: [
+            { speciesId: 'pidgeotto', level: 18 },
+            { speciesId: 'oddish', level: 12 },
+          ],
+        };
+        this.openDialog([
+          'MRS. CHARMING: Hey cutie, eyes up here! Ready for an exciting battle against my Lv.18 PIDGEOTTO and Lv.12 ODDISH?!',
+        ]);
+        return true;
+      }
       if (npc.id === 'trainer_route2') {
         this.pendingGymChallenge = {
           leaderInfo: {
-            leaderName: 'Ace Trainer Aria',
+            leaderName: 'Ace Aria',
             leaderSpriteId: 'npc_trainer_female',
             isGym: false,
-            voiceGroup: 'aria_young',
+            voiceGroup: 'aria_young_v2',
             posePrefix: 'aria',
             victoryLines: [
-              'ARIA: Mmm, impressive! You really know how to handle your POKéMON, trainer.',
+              'ARIA: Ugh, dammit! You really know how to command your POKéMON!',
               'ARIA: Talk to me anytime on ROUTE 2 if you want another round!',
             ],
           },
@@ -687,7 +778,7 @@ export class StoryScene {
           randomTeamCount: 3,
         };
         this.openDialog([
-          'ACE TRAINER ARIA: Oh, hello trainer... Care for a thrilling 3-on-3 battle right here on ROUTE 2?',
+          'ARIA: Yes!! Our eyes met! Ready for an all-out 3-on-3 battle right here on ROUTE 2?!',
         ]);
         return true;
       }
@@ -697,11 +788,11 @@ export class StoryScene {
             leaderName: 'Dancer Carmen',
             leaderSpriteId: 'npc_dancer',
             isGym: false,
-            voiceGroup: 'trainer_female',
+            voiceGroup: 'carmen_young',
             posePrefix: 'dancer',
             victoryLines: [
-              'CARMEN: Ahh... you led that dance beautifully, darling. I lost my rhythm.',
-              'CARMEN: Come find me in PALLET TOWN whenever you want another dance!',
+              'CARMEN: Argh, dammit! You totally broke my rhythm and outplayed me!',
+              'CARMEN: Come find me in PALLET TOWN whenever you want another fiery battle!',
             ],
           },
           roster: [
@@ -710,7 +801,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'DANCER CARMEN: Mmm, a new face in PALLET TOWN... Shall we dance, darling? My RATTATA and MACHOKE lead!',
+          'DANCER CARMEN: Ooh, yes!! Let us turn PALLET TOWN into our stage! My RATTATA and MACHOKE are fired up!',
         ]);
         return true;
       }
@@ -718,7 +809,7 @@ export class StoryScene {
         if (this.hasBadgeCheck?.('Boulder Badge')) {
           this.openDialog([
             'BROCK: You already earned the BOULDER BADGE! Your bond with your POKéMON is rock-solid!',
-            'There are 7 more Gym Leaders waiting across Kanto. Keep training hard, Trainer!',
+            'There are 7 more Gym Leaders waiting across Kanto. Keep training hard!',
           ]);
           return true;
         }
@@ -732,7 +823,7 @@ export class StoryScene {
             victoryLines: [
               'BROCK: I took you for granted! As proof of your victory, here is the BOULDER BADGE!',
               'You received the BOULDER BADGE! (1 / 8 INSIGNIAS)',
-              'BROCK: The world is huge, Trainer. Keep pushing your POKéMON to new heights!',
+              'BROCK: The world is huge! Keep pushing your POKéMON to new heights!',
             ],
           },
           roster: [
@@ -1190,6 +1281,8 @@ export class StoryScene {
         return 'npc_trainer_female';
       case 'trainer_pallet_dancer':
         return 'npc_dancer';
+      case 'trainer_route1_charming':
+        return 'npc_mrs_charming';
       case 'daisy':
       case 'pallet_girl':
       case 'pewter_girl':

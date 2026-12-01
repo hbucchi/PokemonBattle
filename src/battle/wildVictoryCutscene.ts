@@ -40,6 +40,8 @@ export function preloadVictoryCutsceneSprites(): void {
     'aria_defeat',
     'dancer_victory',
     'dancer_defeat',
+    'charming_victory',
+    'charming_defeat',
     'brock_victory',
     'brock_defeat',
   ]) {
