@@ -279,7 +279,7 @@ export class AudioManager {
         window.speechSynthesis.cancel();
         const utt = new SpeechSynthesisUtterance(`${speciesName} wins!`);
         utt.pitch = 0.22;
-        utt.rate = 0.78;
+        utt.rate = 0.94;
         utt.volume = Math.min(1, volume * 2);
         window.speechSynthesis.speak(utt);
       } catch {

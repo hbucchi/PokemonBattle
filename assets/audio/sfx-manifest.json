@@ -438,7 +438,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_brock_2",
@@ -449,7 +449,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_01",
@@ -460,7 +460,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_02",
@@ -471,7 +471,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_03",
@@ -482,7 +482,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_04",
@@ -493,7 +493,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_05",
@@ -504,7 +504,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_06",
@@ -515,7 +515,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_07",
@@ -526,7 +526,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_08",
@@ -537,7 +537,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_09",
@@ -548,7 +548,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_10",
@@ -559,7 +559,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_11",
@@ -570,7 +570,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_12",
@@ -581,7 +581,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_13",
@@ -592,7 +592,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_14",
@@ -603,7 +603,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_15",
@@ -614,7 +614,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_16",
@@ -625,7 +625,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_brock_win_1",
@@ -636,7 +636,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_brock_win_2",
@@ -647,7 +647,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_brock_lose_1",
@@ -658,7 +658,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_brock_lose_2",
@@ -669,7 +669,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_win_1",
@@ -680,7 +680,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_win_2",
@@ -691,7 +691,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_win_3",
@@ -702,7 +702,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_win_4",
@@ -713,7 +713,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_lose_1",
@@ -724,7 +724,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_lose_2",
@@ -735,7 +735,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_lose_3",
@@ -746,7 +746,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_trainer_f_lose_4",
@@ -757,7 +757,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_01",
@@ -768,7 +768,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_02",
@@ -779,7 +779,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_03",
@@ -790,7 +790,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_04",
@@ -801,7 +801,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_05",
@@ -812,7 +812,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_06",
@@ -823,7 +823,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_07",
@@ -834,7 +834,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_08",
@@ -845,7 +845,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_09",
@@ -856,7 +856,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_10",
@@ -867,7 +867,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_11",
@@ -878,7 +878,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_12",
@@ -889,7 +889,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_13",
@@ -900,7 +900,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_14",
@@ -911,7 +911,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_15",
@@ -922,7 +922,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_16",
@@ -933,7 +933,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_win_1",
@@ -944,7 +944,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_win_2",
@@ -955,7 +955,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_win_3",
@@ -966,7 +966,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_win_4",
@@ -977,7 +977,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_lose_1",
@@ -988,7 +988,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_lose_2",
@@ -999,7 +999,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_lose_3",
@@ -1010,7 +1010,7 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   },
   {
     "id": "voice_aria_lose_4",
@@ -1021,6 +1021,182 @@
     "voice_settings": {
       "stability": 0.5
     },
-    "ffmpeg_filter": "volume=0.95"
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_brock_ko_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "[grunts] Dammit! You won't get away with this! Let's see how you handle my next Pok\u00e9mon!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_brock_ko_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "[surprised] Wow, I underestimated you! [determined] But my rock-solid defense isn't broken yet!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_brock_ko_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "[intense] Impressive hit, Trainer! Don't celebrate yet, the real test starts now!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_brock_ko_4",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "pNInz6obpgDQGcFmaJgB",
+    "text": "[growls] Ngh, you took that one down?! Fine, step up to my next fighter!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_trainer_f_ko_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "[frustrated] Dammit! You won't get away with this! My next Pok\u00e9mon is coming right at you!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_aria_ko_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[frustrated] Dammit! You won't get away with this! My next Pok\u00e9mon is coming right at you!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_trainer_f_ko_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "[gasps] Wow, I underestimated you! [playfully] Okay, no more holding back now!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_aria_ko_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[gasps] Wow, I underestimated you! [playfully] Okay, no more holding back now!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_trainer_f_ko_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "[annoyed] Hey, lucky shot! Let's see you try that against my next partner!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_aria_ko_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[annoyed] Hey, lucky shot! Let's see you try that against my next partner!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_trainer_f_ko_4",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "[surprised] Whoa, you actually knocked them out?! [determined] Don't think this battle's over!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_aria_ko_4",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[surprised] Whoa, you actually knocked them out?! [determined] Don't think this battle's over!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_trainer_f_ko_5",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "[flustered] Ugh, dammit! Stop showing off! Let's see how long your luck lasts!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_aria_ko_5",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[flustered] Ugh, dammit! Stop showing off! Let's see how long your luck lasts!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_trainer_f_ko_6",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "text": "[amazed] Okay, wow, you're way stronger than you look! My turn to push back!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
+  },
+  {
+    "id": "voice_aria_ko_6",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[amazed] Okay, wow, you're way stronger than you look! My turn to push back!",
+    "voice_settings": {
+      "stability": 0.5
+    },
+    "ffmpeg_filter": "volume=0.95,atempo=1.2"
   }
 ]

@@ -11,7 +11,10 @@ import {
 } from './palletTownMaps';
 
 const TILE = 32;
-const TILE_STEP_DURATION = 0.165; // Crisp Tibia / GBA tile-stepping cadence (~6 tiles/sec)
+const TILE_STEP_DURATION = 0.255; // Smooth, relaxed tile-to-tile walking cadence (~3.9 tiles/sec)
+const DEFAULT_STORY_ZOOM = 2.15; // Always zoomed close to the player so not much of the map is revealed!
+const MIN_STORY_ZOOM = 1.65;
+const MAX_STORY_ZOOM = 3.0;
 const WILD_GRASS_CHANCE_PER_STEP = 0.10; // 10% chance per tall-grass tile step
 
 type CardinalDir = 'up' | 'down' | 'left' | 'right';
@@ -92,12 +95,14 @@ const PROP_SPRITE_MAP: Partial<Record<TileKind, string>> = {
 
 export class StoryScene {
   private mapId: StoryMapId = 'pallet_town';
-  // Strict integer tile occupancy (Tibia-style tile movement: always up, down, left, right!)
+  // Strict integer tile occupancy (always up, down, left, right!)
   private tileX = 5;
   private tileY = 7;
   private stepFromX = 5;
   private stepFromY = 7;
   private stepProgress = 1; // 1 = resting squarely centered in (tileX, tileY); 0..1 = stepping 1 cardinal tile
+  private stepParity = 0; // Alternates 0 (left leg front) <-> 1 (right leg front) with legs-together in between!
+  private stepStartedFromRest = true;
   private autoWalkPath: Array<{ tx: number; ty: number }> = [];
   private autoWalkFaceAtEnd: CardinalDir | null = null;
   private facing: CardinalDir = 'down';
@@ -116,7 +121,9 @@ export class StoryScene {
   private warpCooldown = 0;
   private lastCamX = 0;
   private lastCamY = 0;
-  private zoom = 1.0;
+  private smoothCamX = 5 * TILE + TILE / 2;
+  private smoothCamY = 7 * TILE + TILE / 2;
+  private zoom = DEFAULT_STORY_ZOOM;
 
   private menuOpen = false;
   private onMenuToggle?: (open: boolean) => void;
@@ -151,14 +158,22 @@ export class StoryScene {
     this.stepFromX = this.tileX;
     this.stepFromY = this.tileY;
     this.stepProgress = 1;
+    this.stepStartedFromRest = true;
     this.isMoving = false;
     this.autoWalkPath = [];
     this.autoWalkFaceAtEnd = null;
+    this.smoothCamX = this.tileX * TILE + TILE / 2;
+    this.smoothCamY = this.tileY * TILE + TILE / 2;
     if (facing) this.facing = facing;
   }
 
   private getVisualPos(): { px: number; py: number } {
-    const p = Math.max(0, Math.min(1, this.stepProgress));
+    const rawP = Math.max(0, Math.min(1, this.stepProgress));
+    // Gentle ease-in only on the very first step from standstill; continuous multi-tile walking stays 100% linear & silky!
+    const p =
+      this.stepStartedFromRest && rawP < 0.3
+        ? (rawP / 0.3) * (rawP / 0.3) * 0.3 * 0.55 + rawP * 0.45
+        : rawP;
     const gx = this.stepFromX + (this.tileX - this.stepFromX) * p;
     const gy = this.stepFromY + (this.tileY - this.stepFromY) * p;
     return {
@@ -313,7 +328,7 @@ export class StoryScene {
 
     const zoomDelta = this.input.consumeZoomFactor();
     if (zoomDelta !== 1) {
-      this.zoom = Math.max(0.55, Math.min(2.6, this.zoom * zoomDelta));
+      this.zoom = Math.max(MIN_STORY_ZOOM, Math.min(MAX_STORY_ZOOM, this.zoom * zoomDelta));
     }
 
     if (this.input.wasPressed('select')) {
@@ -398,9 +413,10 @@ export class StoryScene {
 
     // Advance any in-progress 1-tile step first (always completes onto exact tile center!)
     let remDt = dt;
+    let justFinishedStep = false;
     if (this.stepProgress < 1) {
       this.isMoving = true;
-      this.walkAnim += dt * 11.5;
+      this.walkAnim += dt * 8.5;
       const needed = (1 - this.stepProgress) * TILE_STEP_DURATION;
       if (remDt < needed) {
         this.stepProgress += remDt / TILE_STEP_DURATION;
@@ -410,6 +426,7 @@ export class StoryScene {
       this.stepProgress = 1;
       this.stepFromX = this.tileX;
       this.stepFromY = this.tileY;
+      justFinishedStep = true;
       if (this.onTileStepArrived(map)) return;
     }
 
@@ -418,16 +435,16 @@ export class StoryScene {
     if (manualDir) {
       this.autoWalkPath = [];
       this.autoWalkFaceAtEnd = null;
-      this.beginCardinalStep(map, manualDir, remDt);
+      this.beginCardinalStep(map, manualDir, remDt, !justFinishedStep);
       return;
     }
 
-    // Follow queued Tibia click-to-walk cardinal path if active
+    // Follow queued click-to-walk cardinal path if active
     if (this.autoWalkPath.length > 0) {
       const next = this.autoWalkPath.shift()!;
       const dir = this.dirBetween(this.tileX, this.tileY, next.tx, next.ty);
       if (Math.abs(next.tx - this.tileX) + Math.abs(next.ty - this.tileY) === 1) {
-        this.beginCardinalStep(map, dir, remDt);
+        this.beginCardinalStep(map, dir, remDt, !justFinishedStep);
         return;
       }
       this.autoWalkPath = [];
@@ -439,6 +456,7 @@ export class StoryScene {
     }
 
     this.isMoving = false;
+    this.stepStartedFromRest = true;
   }
 
   private readCardinalDirection(): CardinalDir | null {
@@ -463,7 +481,12 @@ export class StoryScene {
     return dy >= 0 ? 'down' : 'up';
   }
 
-  private beginCardinalStep(map: StoryMapDef, dir: CardinalDir, carryDt: number): void {
+  private beginCardinalStep(
+    map: StoryMapDef,
+    dir: CardinalDir,
+    carryDt: number,
+    fromRest = false,
+  ): void {
     this.facing = dir;
     const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
     const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
@@ -473,6 +496,7 @@ export class StoryScene {
     if (this.isTileBlocked(map, nx, ny)) {
       this.autoWalkPath = [];
       this.isMoving = false;
+      this.stepStartedFromRest = true;
       return;
     }
 
@@ -480,6 +504,7 @@ export class StoryScene {
     if (blocked) {
       this.autoWalkPath = [];
       this.isMoving = false;
+      this.stepStartedFromRest = true;
       this.openDialog(blocked.lines);
       return;
     }
@@ -488,8 +513,10 @@ export class StoryScene {
     this.stepFromY = this.tileY;
     this.tileX = nx;
     this.tileY = ny;
+    this.stepParity = (this.stepParity + 1) % 2;
+    this.stepStartedFromRest = fromRest;
     this.stepProgress = Math.min(0.99, Math.max(0, carryDt / TILE_STEP_DURATION));
-    this.walkAnim += carryDt * 11.5;
+    this.walkAnim += carryDt * 8.5;
     this.isMoving = true;
   }
 
@@ -781,8 +808,12 @@ export class StoryScene {
     const viewW = width / this.zoom;
     const viewH = height / this.zoom;
 
-    let camX = px - viewW / 2;
-    let camY = py - viewH / 2;
+    // Smooth camera follow centered on Red
+    this.smoothCamX += (px - this.smoothCamX) * 0.35;
+    this.smoothCamY += (py - this.smoothCamY) * 0.35;
+
+    let camX = this.smoothCamX - viewW / 2;
+    let camY = this.smoothCamY - viewH / 2;
     if (worldW <= viewW) {
       camX = -(viewW - worldW) / 2;
     } else {
@@ -794,9 +825,8 @@ export class StoryScene {
       camY = Math.max(0, Math.min(worldH - viewH, camY));
     }
 
-    // Snap camera translation to device pixels at current zoom to prevent sub-pixel tile hairlines!
-    this.lastCamX = Math.round(camX * this.zoom) / this.zoom;
-    this.lastCamY = Math.round(camY * this.zoom) / this.zoom;
+    this.lastCamX = camX;
+    this.lastCamY = camY;
 
     ctx.save();
     ctx.scale(this.zoom, this.zoom);
@@ -1066,6 +1096,8 @@ export class StoryScene {
     x: number,
     y: number,
   ): void {
+    // +0.45px overlap on opaque ground tiles prevents sub-pixel hairlines during smooth float camera motion!
+    const sz = TILE + 0.45;
     if (map.isOutdoor) {
       if (tile === 'water') {
         return;
@@ -1073,18 +1105,18 @@ export class StoryScene {
 
       if (tile === 'path') {
         const pathImg = getStorySprite('tile_path');
-        if (pathImg) ctx.drawImage(pathImg, x, y, TILE, TILE);
+        if (pathImg) ctx.drawImage(pathImg, x, y, sz, sz);
         return;
       }
 
       const grassImg = getStorySprite('tile_grass');
-      if (grassImg) ctx.drawImage(grassImg, x, y, TILE, TILE);
+      if (grassImg) ctx.drawImage(grassImg, x, y, sz, sz);
       return;
     }
 
     if (tile === 'wall_in') {
       const wallImg = getStorySprite('tile_wall_in');
-      if (wallImg) ctx.drawImage(wallImg, x, y, TILE, TILE);
+      if (wallImg) ctx.drawImage(wallImg, x, y, sz, sz);
       return;
     }
 
@@ -1092,7 +1124,7 @@ export class StoryScene {
       map.id === 'oaks_lab' || map.id === 'pewter_pokecenter' || map.id === 'pewter_gym';
     const floorId = isStoneFloor ? 'tile_floor_lab' : 'tile_floor_wood';
     const floorImg = getStorySprite(floorId);
-    if (floorImg) ctx.drawImage(floorImg, x, y, TILE, TILE);
+    if (floorImg) ctx.drawImage(floorImg, x, y, sz, sz);
   }
 
   private drawGroundOverlay(
@@ -1168,10 +1200,10 @@ export class StoryScene {
   }
 
   /**
-   * Renders AI-generated 3-direction character sprites:
-   * - For Red while moving: uses `npc_red_run` (96×108, 3 rows [down, up, right] × 3 running poses)
-   *   cycling dynamically through [0: right-forward, 1: legs-closer, 2: left-forward, 1: legs-closer]!
-   * - When stopped (or for NPCs): uses the 3-direction resting idle sheet (`96×36`: front, back, right).
+   * Renders 3-direction character sprites:
+   * - For Red while moving: strictly alternates [left-front (0) -> legs-together (1) -> right-front (2) -> legs-together (1)]
+   *   synchronized to each tile step!
+   * - When stopped: rests cleanly in legs-together pose (col 1 of `npc_red_run` so transition into/out of walking is seamless!).
    */
   private drawCharacterSprite(
     ctx: CanvasRenderingContext2D,
@@ -1184,12 +1216,15 @@ export class StoryScene {
     const dirIdx = facing === 'down' ? 0 : facing === 'up' ? 1 : 2;
     const flipX = facing === 'left';
 
-    if (spriteId === 'npc_red' && moving) {
+    if (spriteId === 'npc_red') {
       const runImg = getStorySprite('npc_red_run');
       if (runImg) {
-        const strideCycle = [0, 1, 2, 1];
-        const col = strideCycle[Math.floor(this.walkAnim * 0.9) % 4];
-        const bob = col === 1 ? -1.5 : 0;
+        let col = 1; // Default: legs cleanly together!
+        let bob = 0;
+        if (moving && this.stepProgress >= 0.22 && this.stepProgress < 0.78) {
+          col = this.stepParity === 0 ? 0 : 2; // 0 = left leg front, 2 = right leg front
+          bob = -1.2;
+        }
         ctx.save();
         ctx.translate(x, y + bob);
         if (flipX) ctx.scale(-1, 1);

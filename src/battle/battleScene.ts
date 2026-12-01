@@ -5,6 +5,7 @@ import {
 } from '../data/evolutions';
 import { isMoveUnlocked, MOVES, MoveDef } from '../data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
+import { computePokemonScale } from '../data/scale';
 import {
   applyAccuracyDeviation,
   calcBattleXpReward,
@@ -101,6 +102,16 @@ function getChargeMpPerSec(level: number): number {
   return 2 + ((clamped - 1) / 69) * 23;
 }
 
+export type ObstacleKind = 'tower' | 'tree' | 'lake';
+
+export interface BattleObstacle {
+  kind: ObstacleKind;
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+
 export type VoiceGroup = 'brock' | 'aria_young' | 'trainer_female';
 
 export class BattleScene {
@@ -123,6 +134,8 @@ export class BattleScene {
 
   private player!: Fighter;
   private enemy!: Fighter;
+  private obstacles: BattleObstacle[] = [];
+  private arenaAnimTime = 0;
 
   private attacks: ActiveAttack[] = [];
   private pokeballs: PokeballProjectile[] = [];
@@ -148,7 +161,11 @@ export class BattleScene {
   private wildVictoryCutscene: WildVictoryCutsceneState | null = null;
   private captureCutscene: CaptureCutsceneState | null = null;
   private frameErrorStreak = 0;
-  private battleZoom = 1.0;
+  private battlePinchBias = 1.0;
+  private battleCamZoom = 1.35;
+  private battleCamX = 0;
+  private battleCamY = 0;
+  private battleCamInitialized = false;
   private defeatFreezeTimer = 0;
   private defeatOpponentVictorySpriteId: string | null = null;
   private defeatOpponentName: string | null = null;
@@ -161,12 +178,15 @@ export class BattleScene {
   private wildTrackBag: number[] = [];
   private gymTrackBag: number[] = [];
   private brockVoiceBag: string[] = [];
+  private brockKoVoiceBag: string[] = [];
   private brockWinVoiceBag: string[] = [];
   private brockLoseVoiceBag: string[] = [];
   private trainerFemaleVoiceBag: string[] = [];
+  private trainerFemaleKoVoiceBag: string[] = [];
   private trainerFemaleWinVoiceBag: string[] = [];
   private trainerFemaleLoseVoiceBag: string[] = [];
   private ariaVoiceBag: string[] = [];
+  private ariaKoVoiceBag: string[] = [];
   private ariaWinVoiceBag: string[] = [];
   private ariaLoseVoiceBag: string[] = [];
   private activeGymRoster: Array<{ speciesId: string; level: number }> = [];
@@ -214,11 +234,13 @@ export class BattleScene {
       'voice_fatality',
       'voice_brock_1',
       'voice_brock_2',
+      ...[1, 2, 3, 4].map((i) => `voice_brock_ko_${i}`),
       'voice_brock_win_1',
       'voice_brock_win_2',
       'voice_brock_lose_1',
       'voice_brock_lose_2',
       ...Array.from({ length: 16 }, (_, i) => `voice_trainer_f_${String(i + 1).padStart(2, '0')}`),
+      ...[1, 2, 3, 4, 5, 6].map((i) => `voice_trainer_f_ko_${i}`),
       'voice_trainer_f_win_1',
       'voice_trainer_f_win_2',
       'voice_trainer_f_win_3',
@@ -228,6 +250,7 @@ export class BattleScene {
       'voice_trainer_f_lose_3',
       'voice_trainer_f_lose_4',
       ...Array.from({ length: 16 }, (_, i) => `voice_aria_${String(i + 1).padStart(2, '0')}`),
+      ...[1, 2, 3, 4, 5, 6].map((i) => `voice_aria_ko_${i}`),
       ...[1, 2, 3, 4].map((i) => `voice_aria_win_${i}`),
       ...[1, 2, 3, 4].map((i) => `voice_aria_lose_${i}`),
       ...ALL_SCREAM_IDS,
@@ -504,12 +527,28 @@ export class BattleScene {
     return bag.pop()!;
   }
 
-  private playOpponentVoice(group: VoiceGroup | undefined, phase: 'intro' | 'win' | 'lose'): void {
-    if (!group) return;
+  private playOpponentVoice(
+    group: VoiceGroup | undefined,
+    phase: 'intro' | 'ko' | 'win' | 'lose',
+  ): string | null {
+    if (!group) return null;
     let id: string;
+    let quote: string | null = null;
     if (group === 'brock') {
       if (phase === 'intro') {
         id = this.pullFromVoiceBag(this.brockVoiceBag, ['voice_brock_1', 'voice_brock_2']);
+      } else if (phase === 'ko') {
+        id = this.pullFromVoiceBag(
+          this.brockKoVoiceBag,
+          [1, 2, 3, 4].map((i) => `voice_brock_ko_${i}`),
+        );
+        const koQuotes: Record<string, string> = {
+          voice_brock_ko_1: "Dammit! You won't get away with this!",
+          voice_brock_ko_2: 'Wow, I underestimated you!',
+          voice_brock_ko_3: "Don't celebrate yet — the real test starts now!",
+          voice_brock_ko_4: 'You took that one down?! Step up to my next fighter!',
+        };
+        quote = koQuotes[id] ?? "Dammit! You won't get away with this!";
       } else if (phase === 'win') {
         id = this.pullFromVoiceBag(this.brockWinVoiceBag, ['voice_brock_win_1', 'voice_brock_win_2']);
       } else {
@@ -520,18 +559,36 @@ export class BattleScene {
       const pre = group === 'aria_young' ? 'voice_aria' : 'voice_trainer_f';
       const bags =
         group === 'aria_young'
-          ? [this.ariaVoiceBag, this.ariaWinVoiceBag, this.ariaLoseVoiceBag]
-          : [this.trainerFemaleVoiceBag, this.trainerFemaleWinVoiceBag, this.trainerFemaleLoseVoiceBag];
+          ? [this.ariaVoiceBag, this.ariaKoVoiceBag, this.ariaWinVoiceBag, this.ariaLoseVoiceBag]
+          : [
+              this.trainerFemaleVoiceBag,
+              this.trainerFemaleKoVoiceBag,
+              this.trainerFemaleWinVoiceBag,
+              this.trainerFemaleLoseVoiceBag,
+            ];
       if (phase === 'intro') {
         const pool = Array.from({ length: 16 }, (_, i) => `${pre}_${String(i + 1).padStart(2, '0')}`);
         id = this.pullFromVoiceBag(bags[0], pool);
+      } else if (phase === 'ko') {
+        id = this.pullFromVoiceBag(bags[1], [1, 2, 3, 4, 5, 6].map((i) => `${pre}_ko_${i}`));
+        const idx = Number(id.split('_').pop()) || 1;
+        const koQuotes = [
+          "Dammit! You won't get away with this!",
+          'Wow, I underestimated you! No more holding back!',
+          'Hey, lucky shot! Try that on my next partner!',
+          "Whoa, you knocked them out?! This battle isn't over!",
+          "Ugh, dammit! Let's see how long your luck lasts!",
+          "Wow, you're way stronger than you look!",
+        ];
+        quote = koQuotes[(idx - 1) % koQuotes.length];
       } else if (phase === 'win') {
-        id = this.pullFromVoiceBag(bags[1], [1, 2, 3, 4].map((i) => `${pre}_win_${i}`));
+        id = this.pullFromVoiceBag(bags[2], [1, 2, 3, 4].map((i) => `${pre}_win_${i}`));
       } else {
-        id = this.pullFromVoiceBag(bags[2], [1, 2, 3, 4].map((i) => `${pre}_lose_${i}`));
+        id = this.pullFromVoiceBag(bags[3], [1, 2, 3, 4].map((i) => `${pre}_lose_${i}`));
       }
     }
     this.audio.playVoice(id, 0.95);
+    return quote;
   }
 
   public startGymBattle(
@@ -671,8 +728,10 @@ export class BattleScene {
     this.audio.setMusicDuck(false);
     this.audio.playMusic(isGymBattle ? this.nextGymTrackId() : this.nextWildTrackId(), isGymBattle ? 0.28 : 0.24);
 
-    this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
-    this.enemy = this.makeFighter(createPartyMember(wildSpecies, level), true, 540, 235, -1, 0);
+    this.generateBattleObstacles();
+    this.battleCamInitialized = false;
+    this.player = this.makeFighter(activeMember, false, 156, 240, 1, 0);
+    this.enemy = this.makeFighter(createPartyMember(wildSpecies, level), true, 564, 240, -1, 0);
     this.attacks = [];
     this.pokeballs = [];
     this.particles = [];
@@ -1043,8 +1102,10 @@ export class BattleScene {
     this.enemyXpGrantedSoFar = 0;
     this.snapshotPartyBeforeBattle();
 
-    this.player = this.makeFighter(activeMember, false, 180, 235, 1, 0);
-    this.enemy = this.makeFighter(createPartyMember(enc.species, enc.level), true, 540, 235, -1, 0);
+    this.generateBattleObstacles();
+    this.battleCamInitialized = false;
+    this.player = this.makeFighter(activeMember, false, 156, 240, 1, 0);
+    this.enemy = this.makeFighter(createPartyMember(enc.species, enc.level), true, 564, 240, -1, 0);
 
     this.attacks = [];
     this.pokeballs = [];
@@ -1108,15 +1169,147 @@ export class BattleScene {
     };
   }
 
+  /**
+   * Spawns 3 to 4 solid, untrespassable battlefield objects (Towers, Trees, and Lakes)
+   * on every battlefield while keeping left/right spawn zones and wide navigation lanes clear!
+   */
+  private generateBattleObstacles(): void {
+    const kinds: ObstacleKind[] = ['lake', 'tower', 'tree'];
+    if (Math.random() < 0.65) {
+      const extra: ObstacleKind[] = ['tree', 'tower', 'lake'];
+      kinds.push(extra[Math.floor(Math.random() * extra.length)]);
+    }
+    // Shuffle order
+    for (let i = kinds.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
+    }
+
+    const placed: BattleObstacle[] = [];
+    const spawnPoints = [
+      { x: 156, y: 240, clear: 92 },
+      { x: 564, y: 240, clear: 92 },
+    ];
+
+    for (const kind of kinds) {
+      const rx = kind === 'lake' ? 40 + Math.random() * 14 : kind === 'tower' ? 25 : 23;
+      const ry = kind === 'lake' ? 26 + Math.random() * 8 : kind === 'tower' ? 21 : 19;
+
+      for (let attempt = 0; attempt < 45; attempt++) {
+        const x = ARENA.left + rx + 58 + Math.random() * (ARENA.right - ARENA.left - (rx + 58) * 2);
+        const y = ARENA.top + ry + 34 + Math.random() * (ARENA.bottom - ARENA.top - (ry + 34) * 2);
+
+        const blocksSpawn = spawnPoints.some(
+          (sp) => Math.hypot(x - sp.x, y - sp.y) < sp.clear + Math.max(rx, ry),
+        );
+        if (blocksSpawn) continue;
+
+        // Leave generous >= 68px navigation corridors between all obstacles so giant Pokémon never wedge!
+        const tooClose = placed.some(
+          (o) => Math.hypot(x - o.x, y - o.y) < Math.max(rx, ry) + Math.max(o.rx, o.ry) + 68,
+        );
+        if (tooClose) continue;
+
+        placed.push({ kind, x: Math.round(x), y: Math.round(y), rx: Math.round(rx), ry: Math.round(ry) });
+        break;
+      }
+    }
+
+    // Fallback guarantee: every battlefield ALWAYS has at least a Tower, a Tree, and a Lake!
+    if (placed.length < 3) {
+      this.obstacles = [
+        { kind: 'tower', x: 358, y: 152, rx: 25, ry: 21 },
+        { kind: 'lake', x: 362, y: 326, rx: 44, ry: 28 },
+        { kind: 'tree', x: 268, y: 238, rx: 23, ry: 19 },
+      ];
+      return;
+    }
+
+    this.obstacles = placed;
+  }
+
+  private pushPointOutOfObstacles(
+    x: number,
+    y: number,
+    r: number,
+  ): { x: number; y: number; hit: BattleObstacle | null } {
+    let cx = Math.max(ARENA.left + r, Math.min(ARENA.right - r, x));
+    let cy = Math.max(ARENA.top + r, Math.min(ARENA.bottom - r, y));
+    let hitObs: BattleObstacle | null = null;
+
+    for (let pass = 0; pass < 2; pass++) {
+      for (const obs of this.obstacles) {
+        const ex = obs.rx + r + 2;
+        const ey = obs.ry + r + 2;
+        const nx = (cx - obs.x) / ex;
+        const ny = (cy - obs.y) / ey;
+        const d = Math.hypot(nx, ny);
+        if (d < 1) {
+          hitObs = obs;
+          const ux = d > 0.0001 ? nx / d : cx >= 360 ? -1 : 1;
+          const uy = d > 0.0001 ? ny / d : 0;
+          cx = obs.x + ux * ex;
+          cy = obs.y + uy * ey;
+          cx = Math.max(ARENA.left + r, Math.min(ARENA.right - r, cx));
+          cy = Math.max(ARENA.top + r, Math.min(ARENA.bottom - r, cy));
+        }
+      }
+    }
+
+    return { x: cx, y: cy, hit: hitObs };
+  }
+
+  private resolveFighterObstacles(f: Fighter): void {
+    if (f.digPhase === 'underground' || f.teleportTimer > 0) return;
+    const r = f.member.species.radius;
+    const res = this.pushPointOutOfObstacles(f.x, f.y, r);
+    if (res.hit) {
+      const dx = res.x - res.hit.x;
+      const dy = res.y - res.hit.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const vn = f.vx * ux + f.vy * uy;
+      if (vn < 0) {
+        f.vx -= vn * ux;
+        f.vy -= vn * uy;
+      }
+      if (f.dashTimer > 0 && vn < -90) {
+        f.dashTimer = 0;
+        this.spawnBurst(res.x - ux * r, res.y - uy * r, '#cbd5e1', 6);
+      }
+      f.x = res.x;
+      f.y = res.y;
+    }
+  }
+
+  private doesSegmentHitTallObstacle(x1: number, y1: number, x2: number, y2: number): BattleObstacle | null {
+    const ldx = x2 - x1;
+    const ldy = y2 - y1;
+    const lenSq = ldx * ldx + ldy * ldy || 1;
+    for (const obs of this.obstacles) {
+      // Tall vertical structures (Towers & Trees) physically block projectiles and beams!
+      if (obs.kind !== 'tower' && obs.kind !== 'tree') continue;
+      const t = Math.max(0, Math.min(1, ((obs.x - x1) * ldx + (obs.y - y1) * ldy) / lenSq));
+      const px = x1 + t * ldx;
+      const py = y1 + t * ldy;
+      const nx = (px - obs.x) / obs.rx;
+      const ny = (py - obs.y) / obs.ry;
+      if (nx * nx + ny * ny <= 1) return obs;
+    }
+    return null;
+  }
+
   private showBanner(text: string, duration = 1.8): void {
     this.bannerText = text;
     this.bannerTimer = duration;
   }
 
   public update(dt: number): void {
+    this.arenaAnimTime += dt;
     const zoomDelta = this.input.consumeZoomFactor();
     if (zoomDelta !== 1) {
-      this.battleZoom = Math.max(0.75, Math.min(2.25, this.battleZoom * zoomDelta));
+      this.battlePinchBias = Math.max(0.82, Math.min(1.4, this.battlePinchBias * zoomDelta));
     }
 
     if (this.awaitingDraft) return;
@@ -1405,6 +1598,8 @@ export class BattleScene {
     this.updateFighter(this.player, dt);
     this.updateFighter(this.enemy, dt);
     this.separateFighters();
+    this.resolveFighterObstacles(this.player);
+    this.resolveFighterObstacles(this.enemy);
 
     this.updateAttacks(dt);
     this.updatePokeballs(dt);
@@ -1647,14 +1842,13 @@ export class BattleScene {
       }
       const ambushDist = target.member.species.radius + fighter.member.species.radius + 26;
       const r = fighter.member.species.radius;
-      fighter.teleportTargetX = Math.max(
-        ARENA.left + r + 8,
-        Math.min(ARENA.right - r - 8, target.x + Math.cos(flankAngle) * ambushDist),
+      const safeTp = this.pushPointOutOfObstacles(
+        Math.max(ARENA.left + r + 8, Math.min(ARENA.right - r - 8, target.x + Math.cos(flankAngle) * ambushDist)),
+        Math.max(ARENA.top + r + 8, Math.min(ARENA.bottom - r - 8, target.y + Math.sin(flankAngle) * ambushDist)),
+        r,
       );
-      fighter.teleportTargetY = Math.max(
-        ARENA.top + r + 8,
-        Math.min(ARENA.bottom - r - 8, target.y + Math.sin(flankAngle) * ambushDist),
-      );
+      fighter.teleportTargetX = safeTp.x;
+      fighter.teleportTargetY = safeTp.y;
       fighter.teleportTimer = 0.24;
       fighter.teleportMove = move;
       fighter.invulnTimer = Math.max(fighter.invulnTimer, 0.36);
@@ -1960,6 +2154,25 @@ export class BattleScene {
       e.vx = (nx * 0.18 + perpX * 0.88) * speed;
       e.vy = (ny * 0.18 + perpY * 0.88) * speed;
     }
+
+    // Smooth AI obstacle avoidance around Towers, Trees, and Lakes!
+    const er = e.member.species.radius;
+    const lookX = e.x + e.vx * 0.34;
+    const lookY = e.y + e.vy * 0.34;
+    for (const obs of this.obstacles) {
+      const ex = obs.rx + er + 14;
+      const ey = obs.ry + er + 14;
+      const ox = (lookX - obs.x) / ex;
+      const oy = (lookY - obs.y) / ey;
+      if (ox * ox + oy * oy < 1) {
+        const tangX = -oy * e.aiStrafeDir;
+        const tangY = ox * e.aiStrafeDir;
+        const tLen = Math.hypot(tangX, tangY) || 1;
+        e.vx = (tangX / tLen) * speed;
+        e.vy = (tangY / tLen) * speed;
+        break;
+      }
+    }
   }
 
   private updateFighter(f: Fighter, dt: number): void {
@@ -1993,8 +2206,13 @@ export class BattleScene {
       if (f.digTimer <= 0) {
         const target = f.isEnemy ? this.player : this.enemy;
         const r = f.member.species.radius;
-        f.digTargetX = Math.max(ARENA.left + r + 12, Math.min(ARENA.right - r - 12, target.x));
-        f.digTargetY = Math.max(ARENA.top + r + 12, Math.min(ARENA.bottom - r - 12, target.y));
+        const safeDig = this.pushPointOutOfObstacles(
+          Math.max(ARENA.left + r + 12, Math.min(ARENA.right - r - 12, target.x)),
+          Math.max(ARENA.top + r + 12, Math.min(ARENA.bottom - r - 12, target.y)),
+          r,
+        );
+        f.digTargetX = safeDig.x;
+        f.digTargetY = safeDig.y;
         f.digPhase = 'telegraph';
         f.digTimer = 1.0; // Cracked floor warning for 1 full second before erupting!
         this.audio.play('hit_normal', 0.25);
@@ -2094,6 +2312,7 @@ export class BattleScene {
     const r = f.member.species.radius;
     f.x = Math.max(ARENA.left + r, Math.min(ARENA.right - r, f.x));
     f.y = Math.max(ARENA.top + r, Math.min(ARENA.bottom - r, f.y));
+    this.resolveFighterObstacles(f);
   }
 
   private separateFighters(): void {
@@ -2132,11 +2351,26 @@ export class BattleScene {
       const target = a.ownerIsEnemy ? this.player : this.enemy;
 
       if (a.move.archetype === 'projectile') {
+        const prevX = a.x;
+        const prevY = a.y;
         const stepX = a.vx * dt;
         const stepY = a.vy * dt;
         a.x += stepX;
         a.y += stepY;
         a.distanceTraveled += Math.hypot(stepX, stepY);
+
+        const blockedByObs = this.doesSegmentHitTallObstacle(prevX, prevY, a.x, a.y);
+        if (blockedByObs) {
+          this.spawnBurst(
+            a.x,
+            a.y,
+            blockedByObs.kind === 'tower' ? '#cbd5e1' : '#22c55e',
+            10,
+          );
+          this.audio.play('hit_normal', 0.16);
+          this.attacks.splice(i, 1);
+          continue;
+        }
 
         if (Math.random() < 0.65) {
           this.particles.push({
@@ -2246,7 +2480,10 @@ export class BattleScene {
       const cx = x1 + t * ldx;
       const cy = y1 + t * ldy;
       const hitRadius = a.move.type === 'electric' ? 12 : a.move.radius;
-      return Math.hypot(target.x - cx, target.y - cy) <= hitRadius + tr;
+      if (Math.hypot(target.x - cx, target.y - cy) > hitRadius + tr) return false;
+      // Standing behind a solid Tower or Tree shields from beams!
+      if (this.doesSegmentHitTallObstacle(x1, y1, cx, cy)) return false;
+      return true;
     }
 
     if (a.move.archetype === 'aoe') {
@@ -2429,8 +2666,9 @@ export class BattleScene {
       }
     });
 
-    // Multi-Pokémon Gym Leader / Trainer Battle: send out the opponent's next Pokémon with Pokéball animation!
+    // Multi-Pokémon Gym Leader / Trainer Battle: trainer reacts to their defeated Pokémon & sends out the next one!
     if (this.activeGymInfo && this.activeGymRoster.length > 0) {
+      const koQuote = this.playOpponentVoice(this.activeGymInfo.voiceGroup, 'ko');
       const nextEntry = this.activeGymRoster.shift()!;
       const nextSpecies = POKEMON_SPECIES[nextEntry.speciesId] ?? POKEMON_SPECIES.onix;
       this.currentEncounter = {
@@ -2444,16 +2682,20 @@ export class BattleScene {
         calcBattleXpReward(nextSpecies.dexNumber, nextEntry.level, true),
       );
       this.enemyXpGrantedSoFar = 0;
-      this.enemy = this.makeFighter(createPartyMember(nextSpecies, nextEntry.level), true, 540, 235, -1, 0);
+      this.enemy = this.makeFighter(createPartyMember(nextSpecies, nextEntry.level), true, 564, 240, -1, 0);
+      this.resolveFighterObstacles(this.enemy);
       this.enemy.invulnTimer = 0.7;
       this.attacks = [];
       this.pokeballs = [];
       this.state = 'fighting';
       this.spawnBurst(this.enemy.x, this.enemy.y, '#fde047', 22);
       const titlePrefix = this.activeGymInfo.isGym ? 'GYM LEADER ' : '';
+      const leaderUpper = this.activeGymInfo.leaderName.toUpperCase();
       this.showBanner(
-        `${titlePrefix}${this.activeGymInfo.leaderName.toUpperCase()} sent out ${nextSpecies.name} (Lv.${nextEntry.level})!`,
-        2.5,
+        koQuote
+          ? `${leaderUpper}: "${koQuote}" → Sent out ${nextSpecies.name} (Lv.${nextEntry.level})!`
+          : `${titlePrefix}${leaderUpper} sent out ${nextSpecies.name} (Lv.${nextEntry.level})!`,
+        3.4,
       );
       const throwSprite = this.getOpponentPoseSprite(this.activeGymInfo, 'throw') ?? undefined;
       this.triggerSwitchCutscene(nextSpecies, this.activeGymInfo.leaderName, true, throwSprite);
@@ -2715,29 +2957,88 @@ export class BattleScene {
     return member.stats.maxHp;
   }
 
-  public render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    if (this.battleZoom < 1) {
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(0, 0, width, height);
+  /**
+   * Computes a dynamic fighting-game camera that zooms in on the duel when Pokémon are close,
+   * and smoothly zooms out as they separate so BOTH Pokémon + generous padding are ALWAYS 100% visible!
+   */
+  private updateDynamicBattleCamera(width: number, height: number): void {
+    const pScale = computePokemonScale(
+      this.player.member.species.heightM,
+      this.player.member.species.widthRatio,
+    );
+    const eScale = computePokemonScale(
+      this.enemy.member.species.heightM,
+      this.enemy.member.species.widthRatio,
+    );
+
+    const px = this.player.x;
+    const py = this.player.y;
+    const pz = this.player.z;
+
+    const ex = this.enemy.digPhase === 'telegraph' ? this.enemy.digTargetX : this.enemy.x;
+    const ey = this.enemy.digPhase === 'telegraph' ? this.enemy.digTargetY : this.enemy.y;
+    const ez = this.enemy.digPhase === 'underground' ? 0 : this.enemy.z;
+
+    const padX = 64;
+    const padTop = 52;
+    const padBot = 42;
+
+    const boxLeft = Math.min(px - pScale.drawWidth * 0.5, ex - eScale.drawWidth * 0.5) - padX;
+    const boxRight = Math.max(px + pScale.drawWidth * 0.5, ex + eScale.drawWidth * 0.5) + padX;
+    const boxTop = Math.min(py - pz - pScale.drawHeight, ey - ez - eScale.drawHeight) - padTop;
+    const boxBottom = Math.max(py + pScale.hitboxRadius, ey + eScale.hitboxRadius) + padBot;
+
+    const reqW = Math.max(180, boxRight - boxLeft);
+    const reqH = Math.max(135, boxBottom - boxTop);
+
+    // Reserve top HUD (76px) and bottom controls/margins (46px) so neither Pokémon is ever covered by UI!
+    const topHudReserve = 76;
+    const botReserve = 46;
+    const availW = Math.max(200, width - 24);
+    const availH = Math.max(160, height - topHudReserve - botReserve);
+
+    const maxFitZoom = Math.min(availW / reqW, availH / reqH);
+    // Zoom in up to ~1.78x when close, smoothly zoom out down to ~0.95x when across the arena,
+    // and NEVER exceed maxFitZoom so both Pokémon + padding ALWAYS fit inside the screen!
+    const desiredZoom = Math.max(
+      0.92,
+      Math.min(maxFitZoom, Math.min(1.78, maxFitZoom * 0.96) * this.battlePinchBias),
+    );
+
+    const centerX = (boxLeft + boxRight) * 0.5;
+    const centerY = (boxTop + boxBottom) * 0.5;
+    const screenMidY = topHudReserve + availH * 0.5;
+
+    const targetCamX = centerX - (width * 0.5) / desiredZoom;
+    const targetCamY = centerY - screenMidY / desiredZoom;
+
+    if (!this.battleCamInitialized) {
+      this.battleCamZoom = desiredZoom;
+      this.battleCamX = targetCamX;
+      this.battleCamY = targetCamY;
+      this.battleCamInitialized = true;
+      return;
     }
 
+    const smooth = 0.16;
+    this.battleCamZoom += (desiredZoom - this.battleCamZoom) * smooth;
+    const curTargetX = centerX - (width * 0.5) / this.battleCamZoom;
+    const curTargetY = centerY - screenMidY / this.battleCamZoom;
+    this.battleCamX += (curTargetX - this.battleCamX) * 0.22;
+    this.battleCamY += (curTargetY - this.battleCamY) * 0.22;
+  }
+
+  public render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    this.updateDynamicBattleCamera(width, height);
+
+    const theme = this.currentEncounter.arenaTheme;
+    ctx.fillStyle = theme === 'gym' ? '#27272a' : theme === 'forest' ? '#14291d' : '#1b3824';
+    ctx.fillRect(0, 0, width, height);
+
     ctx.save();
-    if (Math.abs(this.battleZoom - 1) > 0.005) {
-      const viewW = width / this.battleZoom;
-      const viewH = height / this.battleZoom;
-      const focusX = (this.player.x + this.enemy.x) * 0.5;
-      const focusY = (this.player.y + this.enemy.y) * 0.5;
-      const camX =
-        this.battleZoom > 1
-          ? Math.max(0, Math.min(width - viewW, focusX - viewW / 2))
-          : -(viewW - width) / 2;
-      const camY =
-        this.battleZoom > 1
-          ? Math.max(0, Math.min(height - viewH, focusY - viewH / 2))
-          : -(viewH - height) / 2;
-      ctx.scale(this.battleZoom, this.battleZoom);
-      ctx.translate(-camX, -camY);
-    }
+    ctx.scale(this.battleCamZoom, this.battleCamZoom);
+    ctx.translate(-this.battleCamX, -this.battleCamY);
+
     if (this.shakeTimer > 0) {
       const sx = (Math.random() - 0.5) * this.shakeIntensity * 2;
       const sy = (Math.random() - 0.5) * this.shakeIntensity * 2;
@@ -2747,42 +3048,66 @@ export class BattleScene {
     this.drawArena(ctx, width, height);
     this.drawPokeballs(ctx);
 
-    const fighters = [this.player, this.enemy].sort((a, b) => a.y - b.y);
-    for (const f of fighters) {
-      if (f.member.hp > 0) {
-        if (f.digPhase === 'underground') {
-          // Completely buried underground (100% hidden & immune!)
-          continue;
-        }
-        if (f.digPhase === 'telegraph') {
-          // Cracked floor warning for 1s right before Onix erupts!
-          this.drawDigCrackedFloor(ctx, f.digTargetX, f.digTargetY, 1 - Math.min(1, f.digTimer));
-          continue;
-        }
-        if (f.teleportTimer > 0) {
-          // Vanished in transit — draw pulsing neon Psychic Warp Star at destination!
-          const p = 1 - Math.min(1, f.teleportTimer / 0.24);
-          drawTeleportWarpEffect(ctx, f.teleportTargetX, f.teleportTargetY, p);
-          continue;
-        }
-        drawPokemonSprite(ctx, {
-          species: f.member.species,
-          x: f.x,
-          y: f.y,
-          z: f.z,
-          facingX: f.facingX,
-          facingY: f.facingY,
-          animTime: f.animTime,
-          isMoving: Math.hypot(f.vx, f.vy) > 10,
-          isCharging: f.isCharging,
-          isCasting: f.castingMove !== null,
-          castColor: f.castingMove?.color,
-          hitFlashTimer: f.hitFlashTimer,
-          invulnTimer: f.invulnTimer,
-          isEnemy: f.isEnemy,
+    // Y-sort tall battlefield structures (Towers & Trees) together with both active Pokémon!
+    type BattleDepthItem = { sortY: number; draw: () => void };
+    const depthList: BattleDepthItem[] = [];
+
+    for (const obs of this.obstacles) {
+      if (obs.kind === 'tower') {
+        depthList.push({
+          sortY: obs.y + obs.ry * 0.55,
+          draw: () => this.drawTowerObstacle(ctx, obs),
+        });
+      } else if (obs.kind === 'tree') {
+        depthList.push({
+          sortY: obs.y + obs.ry * 0.55,
+          draw: () => this.drawTreeObstacle(ctx, obs),
         });
       }
     }
+
+    for (const f of [this.player, this.enemy]) {
+      if (f.member.hp <= 0) continue;
+      if (f.digPhase === 'underground') continue;
+      if (f.digPhase === 'telegraph') {
+        depthList.push({
+          sortY: f.digTargetY - 2,
+          draw: () => this.drawDigCrackedFloor(ctx, f.digTargetX, f.digTargetY, 1 - Math.min(1, f.digTimer)),
+        });
+        continue;
+      }
+      if (f.teleportTimer > 0) {
+        const p = 1 - Math.min(1, f.teleportTimer / 0.24);
+        depthList.push({
+          sortY: f.teleportTargetY,
+          draw: () => drawTeleportWarpEffect(ctx, f.teleportTargetX, f.teleportTargetY, p),
+        });
+        continue;
+      }
+      depthList.push({
+        sortY: f.y,
+        draw: () =>
+          drawPokemonSprite(ctx, {
+            species: f.member.species,
+            x: f.x,
+            y: f.y,
+            z: f.z,
+            facingX: f.facingX,
+            facingY: f.facingY,
+            animTime: f.animTime,
+            isMoving: Math.hypot(f.vx, f.vy) > 10,
+            isCharging: f.isCharging,
+            isCasting: f.castingMove !== null,
+            castColor: f.castingMove?.color,
+            hitFlashTimer: f.hitFlashTimer,
+            invulnTimer: f.invulnTimer,
+            isEnemy: f.isEnemy,
+          }),
+      });
+    }
+
+    depthList.sort((a, b) => a.sortY - b.sortY);
+    for (const item of depthList) item.draw();
 
     for (const a of this.attacks) {
       drawAttackEffect(ctx, a);
@@ -2874,36 +3199,178 @@ export class BattleScene {
   private drawArena(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     const theme = this.currentEncounter.arenaTheme;
 
+    // Extended surrounding backdrop so zoomed/shifted views never show blank edges
     ctx.fillStyle = theme === 'gym' ? '#27272a' : theme === 'forest' ? '#14291d' : '#1b3824';
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(-320, -240, width + 640, height + 480);
 
     ctx.fillStyle = theme === 'gym' ? '#57534e' : theme === 'forest' ? '#244a32' : '#3b7a44';
     ctx.fillRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
 
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
-    ctx.lineWidth = 1;
-    for (let x = ARENA.left; x <= ARENA.right; x += 32) {
-      ctx.beginPath();
-      ctx.moveTo(x, ARENA.top);
-      ctx.lineTo(x, ARENA.bottom);
-      ctx.stroke();
-    }
-    for (let y = ARENA.top; y <= ARENA.bottom; y += 32) {
-      ctx.beginPath();
-      ctx.moveTo(ARENA.left, y);
-      ctx.lineTo(ARENA.right, y);
-      ctx.stroke();
-    }
-
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(360, 234, 130, 72, 0, 0, Math.PI * 2);
+    ctx.ellipse(360, 240, 130, 72, 0, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Draw untrespassable ground Lakes on the battlefield floor!
+    for (const obs of this.obstacles) {
+      if (obs.kind === 'lake') {
+        this.drawLakeObstacle(ctx, obs, theme === 'gym');
+      }
+    }
 
     ctx.strokeStyle = theme === 'gym' ? '#a8a29e' : '#14532d';
     ctx.lineWidth = 4;
     ctx.strokeRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
+  }
+
+  private drawLakeObstacle(
+    ctx: CanvasRenderingContext2D,
+    obs: BattleObstacle,
+    isGym: boolean,
+  ): void {
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+
+    // Outer stony/sandy bank rim
+    ctx.fillStyle = isGym ? '#78716c' : '#d6b87c';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, obs.rx + 4, obs.ry + 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Deep water gradient
+    const grad = ctx.createRadialGradient(-obs.rx * 0.2, -obs.ry * 0.2, 4, 0, 0, Math.max(obs.rx, obs.ry));
+    grad.addColorStop(0, '#38bdf8');
+    grad.addColorStop(0.65, '#0284c7');
+    grad.addColorStop(1, '#0369a1');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, obs.rx, obs.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft animated shoreline foam & sunlit ripples
+    const wave = Math.sin(this.arenaAnimTime * 2.8 + obs.x * 0.05) * 2.5;
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, obs.rx - 2.5, obs.ry - 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-obs.rx * 0.45 + wave, -obs.ry * 0.22);
+    ctx.lineTo(obs.rx * 0.15 + wave, -obs.ry * 0.22);
+    ctx.moveTo(-obs.rx * 0.15 - wave, obs.ry * 0.25);
+    ctx.lineTo(obs.rx * 0.42 - wave, obs.ry * 0.25);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  private drawTowerObstacle(ctx: CanvasRenderingContext2D, obs: BattleObstacle): void {
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(4, 4, obs.rx + 4, obs.ry + 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const w = obs.rx * 1.72;
+    const h = 54;
+
+    // Stone base ring
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, obs.rx, obs.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cylindrical stone watchtower body
+    const bodyGrad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+    bodyGrad.addColorStop(0, '#94a3b8');
+    bodyGrad.addColorStop(0.55, '#64748b');
+    bodyGrad.addColorStop(1, '#334155');
+    ctx.fillStyle = bodyGrad;
+    ctx.fillRect(-w / 2, -h, w, h);
+    ctx.strokeRect(-w / 2, -h, w, h);
+
+    // Horizontal masonry courses & dark arrow-slit window
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2, -h * 0.35);
+    ctx.lineTo(w / 2, -h * 0.35);
+    ctx.moveTo(-w / 2, -h * 0.68);
+    ctx.lineTo(w / 2, -h * 0.68);
+    ctx.stroke();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-3, -h * 0.64, 6, 13);
+
+    // Crenellated battlement crown on top of tower!
+    const topW = w * 1.16;
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 2;
+    ctx.fillRect(-topW / 2, -h - 8, topW, 9);
+    ctx.strokeRect(-topW / 2, -h - 8, topW, 9);
+
+    const merlons = 4;
+    const mw = topW / (merlons * 1.55);
+    for (let i = 0; i < merlons; i++) {
+      const mx = -topW / 2 + (i * (topW - mw)) / (merlons - 1);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(mx, -h - 14, mw, 7);
+      ctx.strokeRect(mx, -h - 14, mw, 7);
+    }
+
+    ctx.restore();
+  }
+
+  private drawTreeObstacle(ctx: CanvasRenderingContext2D, obs: BattleObstacle): void {
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+
+    const sway = Math.sin(this.arenaAnimTime * 2.2 + obs.y * 0.05) * 1.4;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(2, 4, obs.rx + 4, obs.ry + 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sturdy gnarled trunk
+    ctx.fillStyle = '#78350f';
+    ctx.strokeStyle = '#292524';
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(-8, -24, 16, 26);
+    ctx.strokeRect(-8, -24, 16, 26);
+
+    // Lush layered Kanto emerald foliage clusters
+    const blobs: Array<[number, number, number, string]> = [
+      [-13 + sway * 0.6, -28, 17, '#15803d'],
+      [13 + sway * 0.6, -28, 17, '#15803d'],
+      [0 + sway * 0.8, -24, 20, '#16a34a'],
+      [-8 + sway, -40, 16, '#22c55e'],
+      [9 + sway, -39, 15, '#16a34a'],
+      [0 + sway * 1.1, -46, 15, '#4ade80'],
+    ];
+    for (const [bx, by, br, col] of blobs) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 
   private drawPokeballs(ctx: CanvasRenderingContext2D): void {
