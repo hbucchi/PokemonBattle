@@ -116,6 +116,7 @@ export class StoryScene {
   private warpCooldown = 0;
   private lastCamX = 0;
   private lastCamY = 0;
+  private zoom = 1.0;
 
   private menuOpen = false;
   private onMenuToggle?: (open: boolean) => void;
@@ -310,6 +311,11 @@ export class StoryScene {
     this.worldTime += dt;
     if (this.warpCooldown > 0) this.warpCooldown = Math.max(0, this.warpCooldown - dt);
 
+    const zoomDelta = this.input.consumeZoomFactor();
+    if (zoomDelta !== 1) {
+      this.zoom = Math.max(0.55, Math.min(2.6, this.zoom * zoomDelta));
+    }
+
     if (this.input.wasPressed('select')) {
       this.menuOpen = !this.menuOpen;
       this.onMenuToggle?.(this.menuOpen);
@@ -373,13 +379,11 @@ export class StoryScene {
       if (this.tryInteractFacing(map)) return;
     }
 
-    // Tibia-style Click/Tap-a-Tile on the map:
-    // - Tapping an adjacent NPC / sign / counter talks or reads immediately!
-    // - Tapping any other tile computes a 4-directional cardinal path and walks tile-by-tile!
+    // Click/Tap-a-Tile on the map (zoom-adjusted world coordinates!)
     if (this.input.canvasTap.pending) {
       this.input.canvasTap.pending = false;
-      const worldX = this.input.canvasTap.x + this.lastCamX;
-      const worldY = this.input.canvasTap.y + this.lastCamY;
+      const worldX = this.input.canvasTap.x / this.zoom + this.lastCamX;
+      const worldY = this.input.canvasTap.y / this.zoom + this.lastCamY;
       const tapTx = Math.floor(worldX / TILE);
       const tapTy = Math.floor(worldY / TILE);
       if (tapTx >= 0 && tapTy >= 0 && tapTx < map.width && tapTy < map.height) {
@@ -774,27 +778,32 @@ export class StoryScene {
     ctx.fillStyle = map.isOutdoor ? '#14331b' : '#0f172a';
     ctx.fillRect(0, 0, width, height);
 
-    let camX = px - width / 2;
-    let camY = py - height / 2;
-    if (worldW <= width) {
-      camX = -(width - worldW) / 2;
+    const viewW = width / this.zoom;
+    const viewH = height / this.zoom;
+
+    let camX = px - viewW / 2;
+    let camY = py - viewH / 2;
+    if (worldW <= viewW) {
+      camX = -(viewW - worldW) / 2;
     } else {
-      camX = Math.max(0, Math.min(worldW - width, camX));
+      camX = Math.max(0, Math.min(worldW - viewW, camX));
     }
-    if (worldH <= height) {
-      camY = -(height - worldH) / 2;
+    if (worldH <= viewH) {
+      camY = -(viewH - worldH) / 2;
     } else {
-      camY = Math.max(0, Math.min(worldH - height, camY));
+      camY = Math.max(0, Math.min(worldH - viewH, camY));
     }
 
-    this.lastCamX = Math.round(camX);
-    this.lastCamY = Math.round(camY);
+    // Snap camera translation to device pixels at current zoom to prevent sub-pixel tile hairlines!
+    this.lastCamX = Math.round(camX * this.zoom) / this.zoom;
+    this.lastCamY = Math.round(camY * this.zoom) / this.zoom;
 
     ctx.save();
+    ctx.scale(this.zoom, this.zoom);
     ctx.translate(-this.lastCamX, -this.lastCamY);
     ctx.imageSmoothingEnabled = false;
 
-    // LAYER 1: Seamless Base Ground (every cell is strictly TILE × TILE!)
+    // LAYER 1: Seamless Base Ground (zero visible tile borders!)
     for (let row = 0; row < map.height; row++) {
       for (let col = 0; col < map.width; col++) {
         const tile = map.tiles[row][col];
@@ -807,7 +816,7 @@ export class StoryScene {
       this.drawUnifiedWaterLayer(ctx, map);
     }
 
-    // LAYER 2: Walkable Ground Overlays (Flowers, Tall Grass, Rugs, Stairs — strictly inside each tile!)
+    // LAYER 2: Walkable Ground Overlays (Flowers, Tall Grass, Rugs, Stairs)
     for (let row = 0; row < map.height; row++) {
       for (let col = 0; col < map.width; col++) {
         const tile = map.tiles[row][col];
@@ -815,11 +824,7 @@ export class StoryScene {
       }
     }
 
-    // LAYER 2B: Subtle Tibia-style Tile Grid + Occupied & Auto-Walk Target Tile Frames
-    this.drawTileGridOverlay(ctx, map, worldW, worldH);
-
     // LAYER 3: Y-Sorted Transparent Objects (Buildings, Props, Trees, Signs, Mailboxes, NPCs, Red)
-    // Every single component sits on exact integer tile coordinates!
     type DepthItem = { sortY: number; draw: () => void };
     const depthItems: DepthItem[] = [];
 
@@ -916,17 +921,17 @@ export class StoryScene {
 
     ctx.restore();
 
-    // Top-left FireRed Location Sign Banner + Tile Coords
+    // Top-left FireRed Location Sign Banner
     ctx.save();
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
     ctx.strokeStyle = '#60a5fa';
     ctx.lineWidth = 2;
-    ctx.fillRect(14, 12, 236, 30);
-    ctx.strokeRect(14, 12, 236, 30);
+    ctx.fillRect(14, 12, 206, 30);
+    ctx.strokeRect(14, 12, 206, 30);
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`${map.title} [${this.tileX},${this.tileY}]`, 24, 31);
+    ctx.fillText(map.title, 24, 31);
     ctx.restore();
 
     // Context prompt if facing an NPC (including across a counter!) or interactable
@@ -958,43 +963,6 @@ export class StoryScene {
       ctx.fillStyle = `rgba(0, 0, 0, ${this.fadeAlpha})`;
       ctx.fillRect(0, 0, width, height);
     }
-  }
-
-  private drawTileGridOverlay(
-    ctx: CanvasRenderingContext2D,
-    map: StoryMapDef,
-    worldW: number,
-    worldH: number,
-  ): void {
-    ctx.save();
-    ctx.strokeStyle = map.isOutdoor ? 'rgba(15, 23, 42, 0.14)' : 'rgba(15, 23, 42, 0.18)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let c = 0; c <= map.width; c++) {
-      const x = c * TILE + 0.5;
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, worldH);
-    }
-    for (let r = 0; r <= map.height; r++) {
-      const y = r * TILE + 0.5;
-      ctx.moveTo(0, y);
-      ctx.lineTo(worldW, y);
-    }
-    ctx.stroke();
-
-    // Subtle Tibia-style occupied tile outline under Red
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(this.tileX * TILE + 1, this.tileY * TILE + 1, TILE - 2, TILE - 2);
-
-    // Highlight destination tile when Tibia click-to-walk path is active
-    if (this.autoWalkPath.length > 0) {
-      const dest = this.autoWalkPath[this.autoWalkPath.length - 1];
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.78)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(dest.tx * TILE + 2, dest.ty * TILE + 2, TILE - 4, TILE - 4);
-    }
-    ctx.restore();
   }
 
   private drawUnifiedWaterLayer(ctx: CanvasRenderingContext2D, map: StoryMapDef): void {
@@ -1138,30 +1106,22 @@ export class StoryScene {
     if (tile === 'flower') {
       const img = getStorySprite('prop_flower');
       if (!img) return;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, y, TILE, TILE);
-      ctx.clip();
-      const sway = Math.sin(this.worldTime * 3.8 + col * 0.9) * 1.2;
+      const sway = Math.sin(this.worldTime * 3.8 + col * 0.9) * 1.4;
       ctx.drawImage(img, x + sway, y, TILE, TILE);
-      ctx.restore();
       return;
     }
 
     if (tile === 'tall_grass') {
       const img = getStorySprite('prop_tall_grass');
       if (!img) return;
-      const windSkew = Math.sin(this.worldTime * 3.8 + col * 0.75 + row * 0.5) * 0.08;
+      const windSkew = Math.sin(this.worldTime * 3.8 + col * 0.75 + row * 0.5) * 0.1;
       const rustleSlot = Math.floor(this.worldTime / 2.8) % 6;
       const tileHash = (col * 7 + row * 13) % 6;
       const rustlePhase = (this.worldTime % 2.8) / 2.8;
       const isRustling = tileHash === rustleSlot && rustlePhase < 0.45;
-      const shakeX = isRustling ? Math.sin(this.worldTime * 42) * 1.8 : 0;
+      const shakeX = isRustling ? Math.sin(this.worldTime * 42) * 2.4 : 0;
 
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, y, TILE, TILE);
-      ctx.clip();
       ctx.translate(x + TILE / 2 + shakeX, y + TILE);
       ctx.transform(1, 0, windSkew, 1, 0, 0);
       ctx.drawImage(img, -TILE / 2, -TILE, TILE, TILE);

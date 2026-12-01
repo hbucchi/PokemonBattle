@@ -148,6 +148,7 @@ export class BattleScene {
   private wildVictoryCutscene: WildVictoryCutsceneState | null = null;
   private captureCutscene: CaptureCutsceneState | null = null;
   private frameErrorStreak = 0;
+  private battleZoom = 1.0;
   private defeatFreezeTimer = 0;
   private defeatOpponentVictorySpriteId: string | null = null;
   private defeatOpponentName: string | null = null;
@@ -1113,6 +1114,11 @@ export class BattleScene {
   }
 
   public update(dt: number): void {
+    const zoomDelta = this.input.consumeZoomFactor();
+    if (zoomDelta !== 1) {
+      this.battleZoom = Math.max(0.75, Math.min(2.25, this.battleZoom * zoomDelta));
+    }
+
     if (this.awaitingDraft) return;
 
     // 5-second dramatic freeze screen on player defeat while defeat theme plays!
@@ -2710,7 +2716,28 @@ export class BattleScene {
   }
 
   public render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    if (this.battleZoom < 1) {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, width, height);
+    }
+
     ctx.save();
+    if (Math.abs(this.battleZoom - 1) > 0.005) {
+      const viewW = width / this.battleZoom;
+      const viewH = height / this.battleZoom;
+      const focusX = (this.player.x + this.enemy.x) * 0.5;
+      const focusY = (this.player.y + this.enemy.y) * 0.5;
+      const camX =
+        this.battleZoom > 1
+          ? Math.max(0, Math.min(width - viewW, focusX - viewW / 2))
+          : -(viewW - width) / 2;
+      const camY =
+        this.battleZoom > 1
+          ? Math.max(0, Math.min(height - viewH, focusY - viewH / 2))
+          : -(viewH - height) / 2;
+      ctx.scale(this.battleZoom, this.battleZoom);
+      ctx.translate(-camX, -camY);
+    }
     if (this.shakeTimer > 0) {
       const sx = (Math.random() - 0.5) * this.shakeIntensity * 2;
       const sy = (Math.random() - 0.5) * this.shakeIntensity * 2;

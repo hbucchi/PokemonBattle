@@ -99,6 +99,12 @@ export class InputManager {
   private stickX = 0;
   private stickY = 0;
 
+  // Two-finger pinch-to-zoom state (accumulated multiplicative zoom factor per frame)
+  private stageTouches = new Map<number, { x: number; y: number }>();
+  private lastPinchDist: number | null = null;
+  private pendingZoomFactor = 1;
+  private suppressTapUntilAllReleased = false;
+
   public canvasTap: CanvasTap = { x: 0, y: 0, pending: false };
 
   constructor(canvas: HTMLCanvasElement) {
@@ -135,16 +141,119 @@ export class InputManager {
       this.justPressed.clear();
       this.stickX = 0;
       this.stickY = 0;
+      this.stageTouches.clear();
+      this.lastPinchDist = null;
+      this.suppressTapUntilAllReleased = false;
     });
+
+    const isUiControlTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof Element)) return false;
+      return Boolean(
+        target.closest('.thumbstick, .gb-actions, .gb-meta, .fs-btn, .gb-menu, .draft-modal'),
+      );
+    };
+
+    const getTwoFingerDist = (): number | null => {
+      if (this.stageTouches.size < 2) return null;
+      const pts = Array.from(this.stageTouches.values());
+      return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    };
+
+    const stageHost = canvas.parentElement ?? canvas;
+
+    stageHost.addEventListener(
+      'touchstart',
+      (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (isUiControlTarget(t.target)) continue;
+          this.stageTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+        }
+        if (this.stageTouches.size >= 2) {
+          e.preventDefault();
+          this.canvasTap.pending = false;
+          this.suppressTapUntilAllReleased = true;
+          this.lastPinchDist = getTwoFingerDist();
+        }
+      },
+      { passive: false },
+    );
+
+    stageHost.addEventListener(
+      'touchmove',
+      (e) => {
+        let updated = false;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (this.stageTouches.has(t.identifier)) {
+            this.stageTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+            updated = true;
+          }
+        }
+        if (updated && this.stageTouches.size >= 2) {
+          e.preventDefault();
+          this.canvasTap.pending = false;
+          const dist = getTwoFingerDist();
+          if (dist && dist > 6) {
+            if (this.lastPinchDist && this.lastPinchDist > 6) {
+              const ratio = Math.max(0.8, Math.min(1.25, dist / this.lastPinchDist));
+              this.pendingZoomFactor *= ratio;
+            }
+            this.lastPinchDist = dist;
+          }
+        }
+      },
+      { passive: false },
+    );
+
+    const onStageTouchEnd = (e: TouchEvent) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        this.stageTouches.delete(e.changedTouches[i].identifier);
+      }
+      if (this.stageTouches.size < 2) {
+        this.lastPinchDist = null;
+      }
+      if (this.stageTouches.size === 0) {
+        // Defer clearing tap suppression by a tick so lifting the last pinch finger doesn't fire a tap
+        setTimeout(() => {
+          if (this.stageTouches.size === 0) this.suppressTapUntilAllReleased = false;
+        }, 60);
+      }
+    };
+    window.addEventListener('touchend', onStageTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onStageTouchEnd, { passive: true });
+
+    // Support trackpad two-finger pinch (Ctrl+wheel) & mouse wheel zoom on canvas
+    stageHost.addEventListener(
+      'wheel',
+      (e) => {
+        if (isUiControlTarget(e.target)) return;
+        e.preventDefault();
+        const sensitivity = e.ctrlKey ? 0.0085 : 0.0016;
+        const factor = Math.max(0.82, Math.min(1.22, Math.exp(-e.deltaY * sensitivity)));
+        this.pendingZoomFactor *= factor;
+      },
+      { passive: false },
+    );
 
     canvas.addEventListener('pointerdown', (e) => {
       window.focus();
       canvas.focus();
+      if (this.stageTouches.size >= 2 || this.suppressTapUntilAllReleased) {
+        this.canvasTap.pending = false;
+        return;
+      }
       const rect = canvas.getBoundingClientRect();
       this.canvasTap.x = ((e.clientX - rect.left) * canvas.width) / rect.width;
       this.canvasTap.y = ((e.clientY - rect.top) * canvas.height) / rect.height;
       this.canvasTap.pending = true;
     });
+  }
+
+  public consumeZoomFactor(): number {
+    const f = this.pendingZoomFactor;
+    this.pendingZoomFactor = 1;
+    return f;
   }
 
   public setThumbstick(x: number, y: number): void {
@@ -197,5 +306,6 @@ export class InputManager {
   public endFrame(): void {
     this.justPressed.clear();
     this.canvasTap.pending = false;
+    this.pendingZoomFactor = 1;
   }
 }
