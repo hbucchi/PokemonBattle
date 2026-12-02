@@ -57,6 +57,7 @@ const STORY_SPRITE_IDS = [
   'npc_trainer_female',
   'npc_dancer',
   'npc_mrs_charming',
+  'npc_misty',
 ] as const;
 
 const storySpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
@@ -218,7 +219,9 @@ export class StoryScene {
 
   public syncMusic(): void {
     this.audio.setMusicDuck(false);
-    if (
+    if (this.mapId === 'cerulean_city' || this.mapId === 'cerulean_gym') {
+      this.audio.playMusic('bgm_cerulean_city', 0.21);
+    } else if (
       this.mapId === 'pewter_city' ||
       this.mapId === 'pewter_pokecenter' ||
       this.mapId === 'pewter_gym'
@@ -254,6 +257,9 @@ export class StoryScene {
    */
   public getVisibleBattleObstacles(canvasW = 720, canvasH = 480): ObstacleKind[] {
     const map = STORY_MAPS[this.mapId];
+    if (this.mapId === 'cerulean_gym') {
+      return ['lake', 'block'];
+    }
     if (!map || !map.isOutdoor || this.mapId === 'pewter_gym') {
       return ['block'];
     }
@@ -424,7 +430,7 @@ export class StoryScene {
     if (this.dialogLines.length > 0) {
       if (interactPressed) {
         this.input.canvasTap.pending = false;
-        this.audio.play('switch_pokemon', 0.16);
+        this.audio.play('ui_dialog_blip', 0.14);
         this.dialogIndex += 1;
         if (this.dialogIndex >= this.dialogLines.length) {
           this.dialogLines = [];
@@ -600,7 +606,7 @@ export class StoryScene {
       if (warp) {
         this.isMoving = false;
         this.autoWalkPath = [];
-        this.audio.play('switch_pokemon', 0.2);
+        this.audio.play('sfx_room_door', 0.16);
         this.pendingWarp = warp;
         this.fadeDir = 'out';
         return true;
@@ -804,13 +810,7 @@ export class StoryScene {
         return true;
       }
       if (npc.id === 'gym_brock') {
-        if (this.hasBadgeCheck?.('Boulder Badge')) {
-          this.openDialog([
-            'BROCK: You already earned the BOULDER BADGE! Your bond with your POKéMON is rock-solid!',
-            'There are 7 more Gym Leaders waiting across Kanto. Keep training hard!',
-          ]);
-          return true;
-        }
+        const hasBoulder = Boolean(this.hasBadgeCheck?.('Boulder Badge'));
         this.pendingGymChallenge = {
           leaderInfo: {
             leaderName: 'Brock',
@@ -818,11 +818,16 @@ export class StoryScene {
             badgeName: 'Boulder Badge',
             isGym: true,
             voiceGroup: 'brock',
-            victoryLines: [
-              'BROCK: I took you for granted! As proof of your victory, here is the BOULDER BADGE!',
-              'You received the BOULDER BADGE! (1 / 8 INSIGNIAS)',
-              'BROCK: The world is huge! Keep pushing your POKéMON to new heights!',
-            ],
+            victoryLines: hasBoulder
+              ? [
+                  'BROCK: What an incredible rematch!! Your POKéMON keep getting stronger and stronger!',
+                  'BROCK: Come back to PEWTER GYM anytime you want another rock-hard clash!',
+                ]
+              : [
+                  'BROCK: I took you for granted! As proof of your victory, here is the BOULDER BADGE!',
+                  'You received the BOULDER BADGE! (1 / 8 INSIGNIAS)',
+                  'BROCK: Head east to CERULEAN CITY to challenge MISTY — or rematch me anytime!',
+                ],
           },
           roster: [
             { speciesId: 'geodude', level: 10 },
@@ -830,10 +835,56 @@ export class StoryScene {
             { speciesId: 'onix', level: 14 },
           ],
         };
-        this.openDialog([
-          "BROCK: I'm BROCK! I'm PEWTER's GYM LEADER! My rock-hard willpower is evident even in my POKéMON!",
-          'BROCK: Show me your best against my GEODUDE, MACHOP, and ONIX!',
-        ]);
+        this.openDialog(
+          hasBoulder
+            ? [
+                'BROCK: Back for a rematch?! My rock-hard defense is ready to test you all over again!',
+                'BROCK: Show me everything you have against my GEODUDE, MACHOP, and ONIX!',
+              ]
+            : [
+                "BROCK: I'm BROCK! I'm PEWTER's GYM LEADER! My rock-hard willpower is evident even in my POKéMON!",
+                'BROCK: Show me your best against my GEODUDE, MACHOP, and ONIX!',
+              ],
+        );
+        return true;
+      }
+      if (npc.id === 'gym_misty') {
+        const hasCascade = Boolean(this.hasBadgeCheck?.('Cascade Badge'));
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Misty',
+            leaderSpriteId: 'npc_misty',
+            badgeName: 'Cascade Badge',
+            isGym: true,
+            voiceGroup: 'misty_young',
+            posePrefix: 'misty',
+            victoryLines: hasCascade
+              ? [
+                  'MISTY: Argh, you beat me AGAIN?! You really know how to handle my Water team!',
+                  'MISTY: Come back to CERULEAN GYM anytime for another splashy rematch!',
+                ]
+              : [
+                  'MISTY: Whoa!! I cannot believe you actually beat my STARMIE! Take the CASCADE BADGE!',
+                  'You received the CASCADE BADGE! (2 / 8 INSIGNIAS)',
+                  'MISTY: Rematch me anytime — next time my Water POKéMON will wash you away!',
+                ],
+          },
+          roster: [
+            { speciesId: 'staryu', level: 18 },
+            { speciesId: 'psyduck', level: 20 },
+            { speciesId: 'starmie', level: 23 },
+          ],
+        };
+        this.openDialog(
+          hasCascade
+            ? [
+                'MISTY: Back for another round in CERULEAN GYM?! My STARYU, PSYDUCK, and STARMIE are pumped!',
+              ]
+            : [
+                "MISTY: Welcome to CERULEAN GYM! My policy is an all-out offensive with WATER-type POKéMON!",
+                'MISTY: Ready to make a huge splash against STARYU, PSYDUCK, and STARMIE?!',
+              ],
+        );
         return true;
       }
       this.openDialog(npc.lines);
@@ -848,7 +899,7 @@ export class StoryScene {
   }
 
   private openDialog(lines: string[]): void {
-    this.audio.play('switch_pokemon', 0.16);
+    this.audio.play('ui_dialog_blip', 0.14);
     this.dialogLines = lines;
     this.dialogIndex = 0;
   }
@@ -930,10 +981,8 @@ export class StoryScene {
       }
     }
 
-    // LAYER 1B: Unified Seamless Water Bodies
-    if (map.isOutdoor) {
-      this.drawUnifiedWaterLayer(ctx, map);
-    }
+    // LAYER 1B: Unified Seamless Water Bodies (outdoor lakes AND Cerulean Gym indoor pools!)
+    this.drawUnifiedWaterLayer(ctx, map);
 
     // LAYER 2: Walkable Ground Overlays (Flowers, Tall Grass, Rugs, Stairs)
     for (let row = 0; row < map.height; row++) {
@@ -993,6 +1042,22 @@ export class StoryScene {
         depthItems.push({
           sortY: (12 + 4) * TILE - 4,
           draw: () => ctx.drawImage(houseImg, 16 * TILE, 12 * TILE, 5 * TILE, 4 * TILE),
+        });
+      }
+    } else if (this.mapId === 'cerulean_city') {
+      const houseImg = getStorySprite('bldg_house');
+      const labImg = getStorySprite('bldg_lab');
+      if (labImg) {
+        // Misty's Cerulean City Gym
+        depthItems.push({
+          sortY: (5 + 5) * TILE - 4,
+          draw: () => ctx.drawImage(labImg, 4 * TILE, 5 * TILE, 8 * TILE, 5 * TILE),
+        });
+      }
+      if (houseImg) {
+        depthItems.push({
+          sortY: (13 + 4) * TILE - 4,
+          draw: () => ctx.drawImage(houseImg, 16 * TILE, 13 * TILE, 5 * TILE, 4 * TILE),
         });
       }
     }
@@ -1150,28 +1215,36 @@ export class StoryScene {
       const eastLand = !isWater(col + 1, row);
 
       if (northLand) {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-        ctx.fillRect(x, y, TILE, 5);
-        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse})`;
-        ctx.fillRect(x, y + 5, TILE, 2);
+        ctx.fillStyle = map.isOutdoor ? '#785a3c' : '#475569';
+        ctx.fillRect(x, y, TILE, 3);
+        ctx.fillStyle = map.isOutdoor ? '#d6b87c' : '#cbd5e1';
+        ctx.fillRect(x, y + 3, TILE, 3);
+        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse + 0.15})`;
+        ctx.fillRect(x, y + 6, TILE, 2);
       }
       if (southLand) {
-        ctx.fillStyle = 'rgba(20, 83, 45, 0.35)';
-        ctx.fillRect(x, y + TILE - 4, TILE, 4);
-        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse * 0.8})`;
-        ctx.fillRect(x, y + TILE - 6, TILE, 2);
+        ctx.fillStyle = map.isOutdoor ? '#785a3c' : '#475569';
+        ctx.fillRect(x, y + TILE - 3, TILE, 3);
+        ctx.fillStyle = map.isOutdoor ? '#c8a668' : '#94a3b8';
+        ctx.fillRect(x, y + TILE - 6, TILE, 3);
+        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse + 0.1})`;
+        ctx.fillRect(x, y + TILE - 8, TILE, 2);
       }
       if (westLand) {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
-        ctx.fillRect(x, y, 4, TILE);
-        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse * 0.75})`;
-        ctx.fillRect(x + 4, y, 2, TILE);
+        ctx.fillStyle = map.isOutdoor ? '#785a3c' : '#475569';
+        ctx.fillRect(x, y, 3, TILE);
+        ctx.fillStyle = map.isOutdoor ? '#d6b87c' : '#cbd5e1';
+        ctx.fillRect(x + 3, y, 3, TILE);
+        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse + 0.1})`;
+        ctx.fillRect(x + 6, y, 2, TILE);
       }
       if (eastLand) {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
-        ctx.fillRect(x + TILE - 4, y, 4, TILE);
-        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse * 0.75})`;
-        ctx.fillRect(x + TILE - 6, y, 2, TILE);
+        ctx.fillStyle = map.isOutdoor ? '#785a3c' : '#475569';
+        ctx.fillRect(x + TILE - 3, y, 3, TILE);
+        ctx.fillStyle = map.isOutdoor ? '#c8a668' : '#94a3b8';
+        ctx.fillRect(x + TILE - 6, y, 3, TILE);
+        ctx.fillStyle = `rgba(224, 242, 254, ${foamPulse + 0.1})`;
+        ctx.fillRect(x + TILE - 8, y, 2, TILE);
       }
     }
 
@@ -1281,9 +1354,12 @@ export class StoryScene {
         return 'npc_dancer';
       case 'trainer_route1_charming':
         return 'npc_mrs_charming';
+      case 'gym_misty':
+        return 'npc_misty';
       case 'daisy':
       case 'pallet_girl':
       case 'pewter_girl':
+      case 'cerulean_swimmer':
         return 'npc_daisy';
       default:
         return 'npc_aide';

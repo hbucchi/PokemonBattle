@@ -50,12 +50,12 @@ export function getWeightSpeedFactor(weightKg: number): number {
 }
 
 /**
- * Game Boy Medium-Fast experience curve: total XP needed to reach `level`.
- *   Lv 1 -> 0, Lv 2 -> 8, Lv 5 -> 125, Lv 10 -> 1000, Lv 40 -> 64000
+ * Stretched experience curve: requires significantly more XP per level so leveling up feels earned!
+ *   Lv 1 -> 0, Lv 5 -> 350, Lv 10 -> 3107, Lv 20 -> 27598
  */
 export function xpRequiredForLevel(level: number): number {
   if (level <= 1) return 0;
-  return level * level * level;
+  return Math.round(2.2 * Math.pow(level, 3.15));
 }
 
 /**
@@ -78,27 +78,29 @@ const STAGE_1_EVOS = new Set([
 const STAGE_2_EVOS = new Set([3, 6, 9, 12, 15, 18, 31, 34, 45, 62, 65, 68, 71, 76, 94, 149]);
 
 export function getEvolutionStageMultiplier(dexNumber: number): number {
-  if (STAGE_2_EVOS.has(dexNumber)) return 1.48;
-  if (STAGE_1_EVOS.has(dexNumber)) return 1.22;
+  if (STAGE_2_EVOS.has(dexNumber)) return 1.55;
+  if (STAGE_1_EVOS.has(dexNumber)) return 1.26;
   return 1.0;
 }
 
 /**
- * Expands the power scale by ~2× around a medium base stat (65), so the strongest
- * Pokémon (e.g., Dragonite, Mewtwo, Alakazam) feel dramatically stronger than medium ones.
+ * Stretches the power scale around a medium base stat (65), so stronger species
+ * and higher-level Pokémon feel dramatically superior.
  */
 function amplifyBaseStat(base: number): number {
-  return Math.max(12, Math.round(base * Math.pow(base / 65, 0.72)));
+  return Math.max(10, Math.round(base * Math.pow(base / 65, 0.88)));
 }
 
 /**
- * Official FireRed/Gen 3 level scaling + 2× expanded power curve + >=20% evolution stage boost
- * + Action RPG Speed/Weight/Energy/Stamina/Accuracy mapping.
+ * Stretched level power scaling so a Lv.10 Pokémon is far superior to a Lv.5 Pokémon
+ * in combat stats, movement speed, jump height/hang-time, cooldown speed, and AI cunning!
  */
 export function computeBattleStats(dexNumber: number, level: number, weightKg = 20): ComputedStats {
   const b = getBaseStats(dexNumber);
   const lv = Math.max(1, Math.min(100, level));
   const evoMult = getEvolutionStageMultiplier(dexNumber);
+  // Superlinear level growth: Lv.5 -> 1.0x, Lv.10 -> 2.38x, Lv.20 -> 5.75x
+  const lvPower = Math.pow(lv / 5, 1.25);
 
   const effHp = amplifyBaseStat(b.hp) * evoMult;
   const effAtk = amplifyBaseStat(b.attack) * evoMult;
@@ -107,36 +109,41 @@ export function computeBattleStats(dexNumber: number, level: number, weightKg = 
   const effSpD = amplifyBaseStat(b.spDefense) * evoMult;
   const effSpd = amplifyBaseStat(b.speed) * evoMult;
 
-  // 3× HP scale for all Pokémon so battles are longer and more tactical!
-  const maxHp = (Math.floor((2 * effHp * lv) / 100) + lv + 12) * 3;
-  const attack = Math.floor((2 * effAtk * lv) / 100) + 5;
-  const defense = Math.floor((2 * effDef * lv) / 100) + 5;
-  const spAttack = Math.floor((2 * effSpA * lv) / 100) + 5;
-  const spDefense = Math.floor((2 * effSpD * lv) / 100) + 5;
-  const speed = Math.floor((2 * effSpd * lv) / 100) + 5;
+  // 3× HP scale for tactical battles, stretched by level
+  const maxHp = (Math.floor((2 * effHp * lv * (0.75 + 0.25 * lvPower)) / 100) + lv * 2 + 12) * 3;
+  const attack = Math.floor((2 * effAtk * lv * (0.7 + 0.3 * lvPower)) / 100) + Math.round(lv * 0.8) + 4;
+  const defense = Math.floor((2 * effDef * lv * (0.7 + 0.3 * lvPower)) / 100) + Math.round(lv * 0.8) + 4;
+  const spAttack = Math.floor((2 * effSpA * lv * (0.7 + 0.3 * lvPower)) / 100) + Math.round(lv * 0.8) + 4;
+  const spDefense = Math.floor((2 * effSpD * lv * (0.7 + 0.3 * lvPower)) / 100) + Math.round(lv * 0.8) + 4;
+  const speed = Math.floor((2 * effSpd * lv * (0.7 + 0.3 * lvPower)) / 100) + Math.round(lv * 0.8) + 4;
 
   // Max Energy (Special) & Max Stamina (Physical/Jump) share the same level scale
-  const maxMp = Math.floor((2 * b.spAttack * lv) / 100) + lv * 2 + 65;
-  const maxStamina = Math.floor((2 * b.attack * lv) / 100) + lv * 2 + 65;
+  const maxMp = Math.floor((2 * b.spAttack * lv) / 100) + lv * 3 + 60;
+  const maxStamina = Math.floor((2 * b.attack * lv) / 100) + lv * 3 + 60;
 
   // Level-dependent Accuracy (1..100) & angular deviation: (4.6 - ln(lv))^2 degrees
   const baseSpread = Math.max(0, 4.6 - Math.log(lv));
   const maxDeviationDeg = baseSpread * baseSpread;
   const accuracy = Math.max(1, Math.min(100, Math.round(1 + ((4.6 - baseSpread) / 4.6) * 99)));
 
-  // Speed mapped 60%..220% of slower baseline, modified by Weight (1.1x light -> 0.8x heavy)
+  // Speed mapped by species base speed + strong level multiplier (Lv.10 is ~32% faster than Lv.5!)
   const t = Math.max(0, Math.min(1, (b.speed - MIN_BASE_SPEED) / (MAX_BASE_SPEED - MIN_BASE_SPEED)));
-  const speedMult = 0.6 + t * (2.2 - 0.6);
+  const speedMult = 0.56 + t * (2.25 - 0.56);
   const weightFactor = getWeightSpeedFactor(weightKg);
+  const lvSpeedMult = 0.72 + Math.min(1.65, Math.pow(lv / 10, 0.85) * 0.65);
 
-  const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedMult * weightFactor);
-  const jumpScale = 0.78 + t * 0.45;
-  const jumpVelocity = Math.round(300 * jumpScale * Math.min(1.05, weightFactor));
-  const jumpGravity = Math.round(880 * (0.85 + t * 0.4));
+  const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedMult * weightFactor * lvSpeedMult);
 
-  const critChance = 0.04 + t * 0.12;
-  // Faster Pokémon recover ability cooldowns faster (0.65x slowest -> 1.55x fastest)
-  const cooldownRecoveryRate = Number((0.65 + t * 0.9).toFixed(2));
+  // Jump velocity & airtime scale strongly with level (Lv.10 jumps much higher & hangs longer than Lv.5!)
+  const jumpScale = 0.76 + t * 0.42;
+  const lvJumpMult = 0.84 + Math.min(0.72, (lv - 1) * 0.036);
+  const lvHangFactor = 1 / (1 + Math.min(0.36, (lv - 1) * 0.018));
+  const jumpVelocity = Math.round(300 * jumpScale * Math.min(1.06, weightFactor) * lvJumpMult);
+  const jumpGravity = Math.round(880 * (0.85 + t * 0.35) * lvHangFactor);
+
+  const critChance = 0.04 + t * 0.12 + Math.min(0.08, lv * 0.002);
+  // Faster & higher-level Pokémon recover ability cooldowns much faster
+  const cooldownRecoveryRate = Number((0.62 + t * 0.85 + Math.min(0.95, (lv - 1) * 0.035)).toFixed(2));
 
   return {
     maxHp,

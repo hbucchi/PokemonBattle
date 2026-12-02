@@ -107,27 +107,6 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
 
   const liftedY = y - z;
 
-  // DBZ-style Ki / Energy Charge Aura
-  if (isCharging) {
-    const pulse = 1 + Math.sin(animTime * 26) * 0.14;
-    ctx.save();
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
-    ctx.beginPath();
-    ctx.ellipse(x, liftedY - 2, metrics.drawWidth * 0.52 * pulse, metrics.drawHeight * 0.58 * pulse, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.ellipse(x, liftedY - 2, metrics.drawWidth * 0.5 * pulse, metrics.drawHeight * 0.56 * pulse, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(x, liftedY - 4, metrics.drawWidth * 0.4 * (2 - pulse), metrics.drawHeight * 0.46 * (2 - pulse), 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
   // Casting charge aura
   if (isCasting) {
     const pulse = 1 + Math.sin(animTime * 30) * 0.14;
@@ -163,9 +142,6 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
     if (flipX) ctx.scale(-1, 1);
 
     ctx.imageSmoothingEnabled = false;
-    // NOTE: ctx.filter ('brightness(...)') was removed — on many GPUs/browsers it forces a slow
-    // software path for every frame of a zoomed Poké Ball/switch cut-in and could stall the game.
-    // We use a pre-baked white silhouette sheet instead (cheap, cached once per species).
     const src = hitFlashTimer > 0 ? getFlashSheet(species.id, sheet) : sheet;
     if (metrics.drawWidth > 0 && metrics.drawHeight > 0) {
       ctx.drawImage(
@@ -179,12 +155,60 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
         metrics.drawWidth,
         metrics.drawHeight,
       );
+
+      // Charging makes the Pokémon itself SHINE brightly (no circles!) with twinkling star glints!
+      if (isCharging) {
+        const shineAlpha = 0.32 + 0.34 * (0.5 + 0.5 * Math.sin(animTime * 18));
+        const flashSheet = getFlashSheet(species.id, sheet);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = shineAlpha;
+        ctx.drawImage(
+          flashSheet,
+          sx,
+          0,
+          FRAME_SIZE,
+          FRAME_SIZE,
+          -metrics.drawWidth / 2,
+          -metrics.drawHeight + 4,
+          metrics.drawWidth,
+          metrics.drawHeight,
+        );
+        ctx.restore();
+      }
     }
 
     ctx.restore();
+
+    // Twinkling 4-point star glints around the shining Pokémon while charging
+    if (isCharging) {
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const phase = animTime * 7.5 + i * 1.65;
+        const glint = Math.max(0, Math.sin(phase));
+        if (glint < 0.15) continue;
+        const gx = x + Math.cos(i * 1.7 + Math.floor(phase / Math.PI) * 0.9) * (metrics.drawWidth * 0.38);
+        const gy = liftedY - metrics.drawHeight * 0.35 + Math.sin(i * 2.3 + Math.floor(phase / Math.PI)) * (metrics.drawHeight * 0.32);
+        const sz = (4 + glint * 6);
+        ctx.globalAlpha = glint * 0.95;
+        ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - sz);
+        ctx.lineTo(gx + sz * 0.24, gy - sz * 0.24);
+        ctx.lineTo(gx + sz, gy);
+        ctx.lineTo(gx + sz * 0.24, gy + sz * 0.24);
+        ctx.lineTo(gx, gy + sz);
+        ctx.lineTo(gx - sz * 0.24, gy + sz * 0.24);
+        ctx.lineTo(gx - sz, gy);
+        ctx.lineTo(gx - sz * 0.24, gy - sz * 0.24);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   } else {
     // Minimal fallback while image loads
-    ctx.fillStyle = hitFlashTimer > 0 ? '#ffffff' : species.palette.body;
+    ctx.fillStyle = hitFlashTimer > 0 || isCharging ? '#fef08a' : species.palette.body;
     ctx.strokeStyle = species.palette.outline;
     ctx.lineWidth = 2.5;
     ctx.beginPath();

@@ -47,6 +47,9 @@ export function preloadTrainerBattleSprites(): void {
     'charming_throw',
     'charming_victory',
     'charming_defeat',
+    'misty_throw',
+    'misty_victory',
+    'misty_defeat',
   ]) {
     getThrowSprite(id);
   }

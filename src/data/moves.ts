@@ -2,6 +2,7 @@ import { GEN1_ALL_MOVES } from './gen1MovesCatalog';
 import { PokemonType } from './types';
 
 export type MoveArchetype = 'melee' | 'dash' | 'projectile' | 'beam' | 'cone' | 'aoe' | 'teleport';
+export type MovePattern = 'cross4' | 'cone_horiz' | 'homing_30' | 'sky_drop';
 export type MoveCategory = 'physical' | 'special';
 export type MoveSizeTier = 'small' | 'medium' | 'large' | 'huge';
 export type MoveVfxStyle =
@@ -388,4 +389,69 @@ export function getMoveUnlockLevel(moveId: string, slotIndex: number): number {
 
 export function isMoveUnlocked(moveId: string, slotIndex: number, level: number): boolean {
   return level >= getMoveUnlockLevel(moveId, slotIndex);
+}
+
+const CROSS4_MOVES = new Set([
+  'fire_spin',
+  'whirlpool',
+  'petal_dance',
+  'pin_missile',
+  'shock_wave',
+  'water_pulse',
+  'dazzling_gleam',
+  'acid',
+]);
+
+const CONE_HORIZ_MOVES = new Set([
+  'ember',
+  'bubble',
+  'bubblebeam',
+  'bubble_beam',
+  'razor_leaf',
+  'tri_attack',
+  'aurora_beam',
+  'psybeam',
+  'ice_beam',
+  'flamethrower',
+  'gust',
+]);
+
+const HOMING_30_MOVES = new Set([
+  'swift',
+  'shadow_ball',
+  'moonblast',
+  'dragon_rage',
+  'sonic_boom',
+  'night_shade',
+  'water_gun',
+  'thundershock',
+  'confusion',
+  'poison_sting',
+  'smog',
+  'absorb',
+  'mega_drain',
+]);
+
+const SKY_DROP_MOVES = new Set([
+  'rock_slide',
+  'rock_throw',
+  'thunder',
+  'thunderbolt',
+  'blizzard',
+  'fire_blast',
+  'hydro_pump',
+  'solar_beam',
+  'psychic',
+  'sludge_bomb',
+  'sky_attack',
+  'earthquake',
+  'surf',
+]);
+
+export function getMoveSpecialPattern(move: MoveDef): MovePattern | null {
+  if (CROSS4_MOVES.has(move.id)) return 'cross4';
+  if (CONE_HORIZ_MOVES.has(move.id)) return 'cone_horiz';
+  if (HOMING_30_MOVES.has(move.id)) return 'homing_30';
+  if (SKY_DROP_MOVES.has(move.id)) return 'sky_drop';
+  return null;
 }

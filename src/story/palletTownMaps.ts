@@ -6,6 +6,8 @@ export type StoryMapId =
   | 'pewter_city'
   | 'pewter_pokecenter'
   | 'pewter_gym'
+  | 'cerulean_city'
+  | 'cerulean_gym'
   | 'reds_house_1f'
   | 'reds_house_2f'
   | 'blues_house'
@@ -894,9 +896,9 @@ function buildPewterCity(): StoryMapDef {
   fillRect(g, w - 2, 0, 2, h, 'tree');
   fillRect(g, 0, h - 2, w, 2, 'tree');
 
-  // South entrance from Route 2 (cols 12..13, rows 19..21)
+  // South entrance from Route 2 (cols 12..13, rows 19..21) & East Road to Cerulean City!
   fillRect(g, 12, 11, 2, 11, 'path'); // Main North-South Avenue
-  fillRect(g, 5, 11, 16, 2, 'path'); // Central City Boulevard
+  fillRect(g, 5, 11, 21, 2, 'path'); // Central City Boulevard extending east to Cerulean City
   fillRect(g, 5, 16, 16, 2, 'path'); // South Plaza Street
 
   // BROCK'S PEWTER CITY GYM (NW: cols 5..12, rows 6..10)
@@ -929,6 +931,7 @@ function buildPewterCity(): StoryMapDef {
   g[10][11] = 'sign';
   g[15][15] = 'sign';
   g[18][11] = 'sign';
+  g[10][22] = 'sign';
 
   return {
     id: 'pewter_city',
@@ -943,11 +946,14 @@ function buildPewterCity(): StoryMapDef {
       { x: 8, y: 10, toMap: 'pewter_gym', toX: 6, toY: 10, facing: 'up' },
       { x: 18, y: 15, toMap: 'pewter_pokecenter', toX: 6, toY: 9, facing: 'up' },
       { x: 17, y: 7, toMap: 'route1_house', toX: 4, toY: 7, facing: 'up' },
+      { x: 25, y: 11, toMap: 'cerulean_city', toX: 1, toY: 11, facing: 'right' },
+      { x: 25, y: 12, toMap: 'cerulean_city', toX: 1, toY: 12, facing: 'right' },
     ],
     interactables: [
-      { x: 11, y: 10, lines: ['PEWTER CITY POKéMON GYM', 'LEADER: BROCK — The Rock-Solid POKéMON Trainer!'] },
+      { x: 11, y: 10, lines: ['PEWTER CITY POKéMON GYM', 'LEADER: BROCK — Rematches always welcome!'] },
       { x: 15, y: 15, lines: ['PEWTER POKéMON CENTER', 'Heal your tired POKéMON inside!'] },
       { x: 11, y: 18, lines: ['PEWTER CITY — A Stone Gray City'] },
+      { x: 22, y: 10, lines: ['EAST: CERULEAN CITY →', 'Home of MISTY, the Water-type GYM LEADER!'] },
     ],
     npcs: [
       {
@@ -1150,6 +1156,141 @@ function buildPewterGym(): StoryMapDef {
   };
 }
 
+function buildCeruleanCity(): StoryMapDef {
+  const w = 26;
+  const h = 22;
+  const g = makeGrid(w, h, 'grass');
+
+  // Evergreen tree borders
+  fillRect(g, 0, 0, w, 2, 'tree');
+  fillRect(g, 0, 0, 2, h, 'tree');
+  fillRect(g, w - 2, 0, 2, h, 'tree');
+  fillRect(g, 0, h - 2, w, 2, 'tree');
+
+  // West entrance road from Pewter City (cols 0..20, rows 11..12)
+  fillRect(g, 0, 11, 21, 2, 'path');
+  fillRect(g, 12, 6, 2, 12, 'path');
+  fillRect(g, 6, 16, 14, 2, 'path');
+
+  // MISTY'S CERULEAN CITY GYM (NW: cols 4..11, rows 5..9)
+  fillRect(g, 4, 5, 8, 2, 'roof_lab');
+  fillRect(g, 4, 7, 8, 3, 'wall_lab');
+  g[7][5] = 'window_lab';
+  g[7][6] = 'window_lab';
+  g[7][9] = 'window_lab';
+  g[7][10] = 'window_lab';
+  g[9][7] = 'door';
+
+  // CERULEAN WATERFRONT HOUSE (SE: cols 16..20, rows 13..16)
+  fillRect(g, 16, 13, 5, 2, 'roof_red');
+  fillRect(g, 16, 15, 5, 2, 'wall_house');
+  g[15][17] = 'window_house';
+  g[15][19] = 'window_house';
+  g[16][18] = 'door';
+
+  // Scenic Cerulean City Lakes, Flowers & Fences
+  fillRect(g, 16, 4, 6, 4, 'water'); // Northeast Cerulean Lagoon
+  fillRect(g, 4, 15, 4, 3, 'water'); // Southwest Reflection Pond
+  fillRect(g, 15, 9, 5, 1, 'flower');
+  fillRect(g, 9, 18, 6, 1, 'fence');
+  g[10][10] = 'sign';
+  g[10][3] = 'sign';
+
+  return {
+    id: 'cerulean_city',
+    title: 'CERULEAN CITY',
+    width: w,
+    height: h,
+    isOutdoor: true,
+    tiles: g,
+    warps: [
+      { x: 0, y: 11, toMap: 'pewter_city', toX: 24, toY: 11, facing: 'left' },
+      { x: 0, y: 12, toMap: 'pewter_city', toX: 24, toY: 12, facing: 'left' },
+      { x: 7, y: 9, toMap: 'cerulean_gym', toX: 6, toY: 10, facing: 'up' },
+      { x: 18, y: 16, toMap: 'pewter_pokecenter', toX: 6, toY: 9, facing: 'up' },
+    ],
+    interactables: [
+      { x: 10, y: 10, lines: ['CERULEAN CITY POKéMON GYM', 'LEADER: MISTY — The Tomboyish Mermaid!'] },
+      { x: 3, y: 10, lines: ['CERULEAN CITY — A Mysterious, Blue Aura Surrounds It!'] },
+    ],
+    npcs: [
+      {
+        id: 'cerulean_swimmer',
+        name: 'LASS',
+        x: 14,
+        y: 10,
+        facing: 'down',
+        shirtColor: '#06b6d4',
+        hairColor: '#92400e',
+        lines: [
+          'Welcome to CERULEAN CITY!',
+          'MISTY is waiting inside the CERULEAN GYM just to the west — her STARMIE is super fast!',
+        ],
+      },
+    ],
+  };
+}
+
+function buildCeruleanGym(): StoryMapDef {
+  const w = 13;
+  const h = 12;
+  const g = makeGrid(w, h, 'floor_lab');
+  fillRect(g, 0, 0, w, 2, 'wall_in');
+  fillRect(g, 0, 0, 1, h, 'wall_in');
+  fillRect(g, w - 1, 0, 1, h, 'wall_in');
+
+  // Indoor Swimming Pools flanking the central walkway!
+  fillRect(g, 1, 3, 3, 6, 'water');
+  fillRect(g, 9, 3, 3, 6, 'water');
+  g[9][4] = 'plant';
+  g[9][8] = 'plant';
+  g[11][6] = 'rug_exit';
+  g[11][7] = 'rug_exit';
+
+  return {
+    id: 'cerulean_gym',
+    title: "MISTY'S CERULEAN GYM",
+    width: w,
+    height: h,
+    isOutdoor: false,
+    tiles: g,
+    warps: [
+      { x: 6, y: 11, toMap: 'cerulean_city', toX: 7, toY: 10, facing: 'down' },
+      { x: 7, y: 11, toMap: 'cerulean_city', toX: 7, toY: 10, facing: 'down' },
+    ],
+    interactables: [
+      { x: 4, y: 9, lines: ['CERULEAN CITY POKéMON GYM — LEADER: MISTY', 'REWARD: CASCADE BADGE'] },
+    ],
+    npcs: [
+      {
+        id: 'gym_misty',
+        name: 'MISTY',
+        x: 6,
+        y: 3,
+        facing: 'down',
+        shirtColor: '#facc15',
+        hairColor: '#ea580c',
+        lines: [
+          "MISTY: Hi, you're a new face! Ready to make a splash against my all-out Water-type offense?!",
+        ],
+      },
+      {
+        id: 'cerulean_gym_guide',
+        name: 'GUIDE',
+        x: 8,
+        y: 9,
+        facing: 'left',
+        shirtColor: '#0284c7',
+        hairColor: '#334155',
+        lines: [
+          'Yo, Champ in the making!',
+          'MISTY specializes in WATER-type POKéMON: STARYU, PSYDUCK, and STARMIE!',
+        ],
+      },
+    ],
+  };
+}
+
 export const STORY_MAPS: Record<StoryMapId, StoryMapDef> = {
   pallet_town: buildPalletTown(),
   route_1: buildRoute1(),
@@ -1158,6 +1299,8 @@ export const STORY_MAPS: Record<StoryMapId, StoryMapDef> = {
   pewter_city: buildPewterCity(),
   pewter_pokecenter: buildPewterPokecenter(),
   pewter_gym: buildPewterGym(),
+  cerulean_city: buildCeruleanCity(),
+  cerulean_gym: buildCeruleanGym(),
   reds_house_1f: buildRedsHouse1F(),
   reds_house_2f: buildRedsHouse2F(),
   blues_house: buildBluesHouse(),

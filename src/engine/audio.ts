@@ -427,6 +427,24 @@ export class AudioManager {
         osc.start(now);
         osc.stop(now + 0.55);
         break;
+      case 'ui_dialog_blip':
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(195, now);
+        osc.frequency.exponentialRampToValueAtTime(145, now + 0.055);
+        gain.gain.setValueAtTime(volume * 0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.start(now);
+        osc.stop(now + 0.06);
+        break;
+      case 'sfx_room_door':
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.exponentialRampToValueAtTime(88, now + 0.14);
+        gain.gain.setValueAtTime(volume * 0.55, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.start(now);
+        osc.stop(now + 0.15);
+        break;
       case 'switch_pokemon':
         osc.type = 'sine';
         osc.frequency.setValueAtTime(440, now);
@@ -438,11 +456,11 @@ export class AudioManager {
         break;
       default:
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(320, now);
-        gain.gain.setValueAtTime(volume * 0.6, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.frequency.setValueAtTime(220, now);
+        gain.gain.setValueAtTime(volume * 0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
         osc.start(now);
-        osc.stop(now + 0.08);
+        osc.stop(now + 0.07);
         break;
     }
   }

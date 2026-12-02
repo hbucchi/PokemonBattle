@@ -1,4 +1,4 @@
-import { MoveDef } from '../data/moves';
+import { MoveDef, MovePattern } from '../data/moves';
 import { PokemonSpecies } from '../data/pokemon';
 import { computeBattleStats, ComputedStats, xpRequiredForLevel } from '../data/stats';
 
@@ -92,6 +92,13 @@ export interface ActiveAttack {
   hasHit: boolean;
   immuneShown?: boolean;
   isBasicMelee?: boolean;
+  pattern?: MovePattern;
+  initDirX?: number;
+  initDirY?: number;
+  phaseTimer?: number;
+  horizDirX?: number;
+  skyFallDelay?: number;
+  skyImpacted?: boolean;
 }
 
 export interface PokeballProjectile {

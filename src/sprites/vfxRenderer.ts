@@ -20,11 +20,40 @@ function getVfxSheet(id: string): HTMLImageElement | null {
   return null;
 }
 
+const ELEMENT_VFX_KEYS = [
+  'fire',
+  'water',
+  'grass',
+  'electric',
+  'rock',
+  'ice',
+  'psychic',
+  'poison',
+] as const;
+
+type ElementVfxKey = (typeof ELEMENT_VFX_KEYS)[number];
+
+function resolveElementVfxKey(moveType: string, vfxStyle: string): ElementVfxKey {
+  if (moveType === 'fire' || vfxStyle === 'fire' || vfxStyle === 'fire_blast') return 'fire';
+  if (moveType === 'water' || vfxStyle === 'water') return 'water';
+  if (moveType === 'grass' || moveType === 'bug' || vfxStyle === 'grass') return 'grass';
+  if (moveType === 'electric' || vfxStyle === 'electric' || vfxStyle === 'thunder_sky') return 'electric';
+  if (moveType === 'rock' || moveType === 'ground' || vfxStyle === 'rock') return 'rock';
+  if (moveType === 'ice' || vfxStyle === 'ice') return 'ice';
+  if (moveType === 'psychic' || moveType === 'fairy' || moveType === 'dragon' || vfxStyle === 'psychic') return 'psychic';
+  if (moveType === 'poison' || moveType === 'ghost' || vfxStyle === 'poison' || vfxStyle === 'ghost') return 'poison';
+  return 'fire';
+}
+
 export function preloadVfxSprites(): void {
   getVfxSheet('vfx_fire');
   getVfxSheet('vfx_water');
   getVfxSheet('vfx_grass');
   getVfxSheet('vfx_psychic');
+  for (const elem of ELEMENT_VFX_KEYS) {
+    getVfxSheet(`vfx_orb_${elem}`);
+    getVfxSheet(`vfx_drop_${elem}`);
+  }
 }
 
 /**
@@ -74,6 +103,20 @@ export function drawAttackEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack)
   const alpha = Math.max(0.28, 1 - (a.elapsed / a.duration) * 0.62);
   const scale = tierScale(a.move.sizeTier);
 
+  // Sky-Drop special attack: 2.0s highlighted danger zone -> falling AI-generated elemental object!
+  if (a.pattern === 'sky_drop') {
+    drawSkyDropEffect(ctx, a);
+    ctx.restore();
+    return;
+  }
+
+  // New elemental orb patterns (cross4, cone_horiz, homing_30): crisp AI-generated elemental orb sprites!
+  if (a.pattern === 'cross4' || a.pattern === 'cone_horiz' || a.pattern === 'homing_30') {
+    drawElementalOrbEffect(ctx, a, alpha, scale);
+    ctx.restore();
+    return;
+  }
+
   if (a.move.archetype === 'cone') {
     drawConeEffect(ctx, a, alpha, scale);
     ctx.restore();
@@ -100,6 +143,129 @@ export function drawAttackEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack)
 
   // Physical (Touch): melee / dash — differentiated by vfxStyle (claw, fang, fist, etc.)
   drawPhysicalEffect(ctx, a, alpha, scale);
+  ctx.restore();
+}
+
+function drawElementalOrbEffect(
+  ctx: CanvasRenderingContext2D,
+  a: ActiveAttack,
+  alpha: number,
+  scale: number,
+): void {
+  const elem = resolveElementVfxKey(a.move.type, a.move.vfxStyle);
+  const img = getVfxSheet(`vfx_orb_${elem}`);
+  const sz = Math.max(28, a.move.radius * 2.35) * Math.min(1.25, scale);
+
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, alpha + 0.18);
+  ctx.translate(a.x, a.y);
+
+  // Soft elemental glow behind orb
+  const grad = ctx.createRadialGradient(0, 0, sz * 0.1, 0, 0, sz * 0.68);
+  grad.addColorStop(0, a.move.coreColor);
+  grad.addColorStop(0.55, a.move.color);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 0.38;
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, sz * 0.68, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.globalAlpha = 1;
+  ctx.rotate(a.elapsed * (elem === 'fire' ? 4 : 9.5));
+  if (img) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+  } else {
+    ctx.fillStyle = a.move.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, sz * 0.38, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSkyDropEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void {
+  const delay = a.skyFallDelay ?? 2.0;
+  const r = Math.max(38, a.move.radius);
+  const elem = resolveElementVfxKey(a.move.type, a.move.vfxStyle);
+  const dropImg = getVfxSheet(`vfx_drop_${elem}`);
+
+  ctx.save();
+  ctx.translate(a.x, a.y);
+
+  if (a.elapsed < delay) {
+    // Phase 1 (0 .. 2.0s): Pulsing highlighted danger area on the battlefield floor!
+    const p = a.elapsed / delay;
+    const pulse = 0.55 + 0.45 * Math.sin(a.elapsed * (6 + p * 18));
+
+    // Soft highlighted warning fill
+    ctx.fillStyle = a.move.color;
+    ctx.globalAlpha = 0.18 + p * 0.22 * pulse;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.64, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer dashed warning ring
+    ctx.globalAlpha = 0.65 + 0.35 * pulse;
+    ctx.strokeStyle = p > 0.72 ? '#ef4444' : a.move.coreColor;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 5]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.64, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Shrinking countdown inner ring approaching impact!
+    const innerScale = Math.max(0.12, 1 - p);
+    ctx.strokeStyle = a.move.color;
+    ctx.lineWidth = 2.5;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * innerScale, r * 0.64 * innerScale, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // In the final 0.32s before impact, show the falling object plunging rapidly from the sky!
+    if (p > 0.84) {
+      const fallT = (p - 0.84) / 0.16;
+      const dropY = -(1 - fallT) * 260;
+      ctx.globalAlpha = 1;
+      if (dropImg) {
+        const aspect = dropImg.naturalWidth / Math.max(1, dropImg.naturalHeight);
+        const dh = r * 2.2;
+        const dw = dh * aspect;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(dropImg, -dw / 2, dropY - dh + 12, dw, dh);
+      }
+    }
+  } else {
+    // Phase 2 (2.0s .. duration): Impact crash!
+    const postT = Math.min(1, (a.elapsed - delay) / Math.max(0.1, a.duration - delay));
+    const fade = 1 - postT;
+
+    // Ground impact shockwave
+    ctx.globalAlpha = fade * 0.75;
+    ctx.fillStyle = a.move.coreColor;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * (0.7 + postT * 0.45), r * 0.64 * (0.7 + postT * 0.45), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = a.move.color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * (0.85 + postT * 0.5), r * 0.64 * (0.85 + postT * 0.5), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (dropImg) {
+      const aspect = dropImg.naturalWidth / Math.max(1, dropImg.naturalHeight);
+      const dh = r * 2.35 * (1 - postT * 0.15);
+      const dw = dh * aspect;
+      ctx.globalAlpha = fade;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(dropImg, -dw / 2, -dh + 18, dw, dh);
+    }
+  }
+
   ctx.restore();
 }
 

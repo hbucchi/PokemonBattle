@@ -3,7 +3,7 @@ import {
   pickRandomArenaEnemy,
   RandomEncounter,
 } from '../data/evolutions';
-import { isMoveUnlocked, MOVES, MoveDef } from '../data/moves';
+import { getMoveSpecialPattern, isMoveUnlocked, MOVES, MoveDef } from '../data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
 import { computePokemonScale } from '../data/scale';
 import {
@@ -110,6 +110,7 @@ export interface BattleObstacle {
   y: number;
   rx: number;
   ry: number;
+  spriteId?: string;
 }
 
 const OBSTACLE_SPRITE_MAP: Record<ObstacleKind, string> = {
@@ -121,6 +122,13 @@ const OBSTACLE_SPRITE_MAP: Record<ObstacleKind, string> = {
   block: 'bf_block',
   tower: 'bf_tower',
 };
+
+const LAKE_SPRITE_VARIANTS: Array<{ id: string; rx: number; ry: number }> = [
+  { id: 'bf_lake_1', rx: 44, ry: 24 },
+  { id: 'bf_lake_2', rx: 42, ry: 26 },
+  { id: 'bf_lake_3', rx: 32, ry: 30 },
+  { id: 'bf_lake_4', rx: 40, ry: 27 },
+];
 
 const battleObstacleSpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
 
@@ -141,13 +149,19 @@ function getBattleObstacleSprite(id: string): HTMLImageElement | null {
 }
 
 function preloadBattleObstacleSprites(): void {
-  for (const id of [...Object.values(OBSTACLE_SPRITE_MAP), 'bf_grass_floor', 'tile_floor_lab']) {
+  for (const id of [
+    ...Object.values(OBSTACLE_SPRITE_MAP),
+    ...LAKE_SPRITE_VARIANTS.map((v) => v.id),
+    'bf_grass_floor',
+    'tile_floor_lab',
+  ]) {
     getBattleObstacleSprite(id);
   }
 }
 
 export type VoiceGroup =
   | 'brock'
+  | 'misty_young'
   | 'aria_young'
   | 'trainer_female'
   | 'aria_young_v2'
@@ -245,6 +259,10 @@ export class BattleScene {
   private carmenKoVoiceBag: string[] = [];
   private carmenWinVoiceBag: string[] = [];
   private carmenLoseVoiceBag: string[] = [];
+  private mistyVoiceBag: string[] = [];
+  private mistyKoVoiceBag: string[] = [];
+  private mistyWinVoiceBag: string[] = [];
+  private mistyLoseVoiceBag: string[] = [];
   private activeGymRoster: Array<{ speciesId: string; level: number }> = [];
   private activeGymInfo: {
     leaderName: string;
@@ -286,6 +304,8 @@ export class BattleScene {
       'pokeball_throw',
       'catch_success',
       'switch_pokemon',
+      'ui_dialog_blip',
+      'sfx_room_door',
       'voice_finish_him',
       'voice_fatality',
       'voice_v3_brock_01',
@@ -295,6 +315,13 @@ export class BattleScene {
       'voice_v3_brock_win_2',
       'voice_v3_brock_lose_1',
       'voice_v3_brock_lose_2',
+      'voice_v3_misty_01',
+      'voice_v3_misty_02',
+      ...[1, 2, 3, 4].map((i) => `voice_v3_misty_ko_${i}`),
+      'voice_v3_misty_win_1',
+      'voice_v3_misty_win_2',
+      'voice_v3_misty_lose_1',
+      'voice_v3_misty_lose_2',
       ...Array.from({ length: 6 }, (_, i) => `voice_v3_aria_${String(i + 1).padStart(2, '0')}`),
       ...[1, 2, 3, 4].map((i) => `voice_v3_aria_ko_${i}`),
       ...[1, 2, 3].map((i) => `voice_v3_aria_win_${i}`),
@@ -615,6 +642,32 @@ export class BattleScene {
           'voice_v3_brock_lose_2',
         ]);
       }
+    } else if (group === 'misty_young') {
+      if (phase === 'intro') {
+        id = this.pullFromVoiceBag(this.mistyVoiceBag, ['voice_v3_misty_01', 'voice_v3_misty_02']);
+      } else if (phase === 'ko') {
+        id = this.pullFromVoiceBag(
+          this.mistyKoVoiceBag,
+          [1, 2, 3, 4].map((i) => `voice_v3_misty_ko_${i}`),
+        );
+        const koQuotes: Record<string, string> = {
+          voice_v3_misty_ko_1: "HEY, DAMMIT!! You won't get away with splashing my partner like that!!",
+          voice_v3_misty_ko_2: "ARGH!! No way!! Now I'm bringing out the tidal wave!!",
+          voice_v3_misty_ko_3: "WHOA, LUCKY HIT!! Let's see you survive my next Water Pokémon!!",
+          voice_v3_misty_ko_4: "UGH, SO ANNOYING!! You're not beating Cerulean Gym that easily!!",
+        };
+        quote = koQuotes[id] ?? "HEY, DAMMIT!! You won't get away with that!!";
+      } else if (phase === 'win') {
+        id = this.pullFromVoiceBag(this.mistyWinVoiceBag, [
+          'voice_v3_misty_win_1',
+          'voice_v3_misty_win_2',
+        ]);
+      } else {
+        id = this.pullFromVoiceBag(this.mistyLoseVoiceBag, [
+          'voice_v3_misty_lose_1',
+          'voice_v3_misty_lose_2',
+        ]);
+      }
     } else if (
       group === 'aria_young_v2' ||
       group === 'charming_young' ||
@@ -750,13 +803,14 @@ export class BattleScene {
       this.loadStoryState();
     }
 
+    const avgLv =
+      this.storyParty.reduce((sum, m) => sum + m.level, 0) /
+      Math.max(1, this.storyParty.length);
+    const scaledNonGymLv = Math.max(1, Math.round(avgLv * 0.7));
+
     let finalRoster = roster;
     if (randomTeamCount && randomTeamCount > 0) {
-      // Levels = player average level - 8 (minimum Lv. 1), first-stage Bug & Grass Pokémon only!
-      const avgLv =
-        this.storyParty.reduce((sum, m) => sum + m.level, 0) /
-        Math.max(1, this.storyParty.length);
-      const scaledLv = Math.max(1, Math.round(avgLv) - 8);
+      // Non-Gym random rosters scale to 70% of player's average level (minimum Lv. 1)
       const baseBugPlantIds = [
         'bulbasaur',
         'caterpie',
@@ -777,9 +831,12 @@ export class BattleScene {
         const candidate = pool[Math.floor(Math.random() * pool.length)];
         if (used.has(candidate.id)) continue;
         used.add(candidate.id);
-        picked.push({ speciesId: candidate.id, level: scaledLv });
+        picked.push({ speciesId: candidate.id, level: scaledNonGymLv });
       }
       finalRoster = picked;
+    } else if (!leaderInfo.isGym) {
+      // All non-Gym trainers scale to 70% of the player's average level; Gym Leaders keep fixed levels
+      finalRoster = finalRoster.map((entry) => ({ ...entry, level: scaledNonGymLv }));
     }
 
     if (finalRoster.length === 0) return;
@@ -1362,10 +1419,12 @@ export class BattleScene {
       kinds.push(fillPool[Math.floor(Math.random() * fillPool.length)]);
     }
 
-    const getRadii = (kind: ObstacleKind): { rx: number; ry: number } => {
+    const buildObsSpec = (kind: ObstacleKind): { rx: number; ry: number; spriteId?: string } => {
       switch (kind) {
-        case 'lake':
-          return { rx: 42, ry: 25 };
+        case 'lake': {
+          const variant = LAKE_SPRITE_VARIANTS[Math.floor(Math.random() * LAKE_SPRITE_VARIANTS.length)];
+          return { rx: variant.rx, ry: variant.ry, spriteId: variant.id };
+        }
         case 'house':
           return { rx: 33, ry: 22 };
         case 'fence':
@@ -1385,13 +1444,14 @@ export class BattleScene {
     if (alignMode === 'same_x') {
       const ySlots = targetCount === 2 ? [170, 316] : [132, 243, 354];
       this.obstacles = kinds.map((kind, idx) => {
-        const { rx, ry } = getRadii(kind);
+        const { rx, ry, spriteId } = buildObsSpec(kind);
         return {
           kind,
           x: alignedX,
           y: ySlots[idx],
           rx: Math.round(rx),
           ry: Math.round(ry),
+          spriteId,
         };
       });
       return;
@@ -1405,13 +1465,14 @@ export class BattleScene {
           ? [272, 360, 448]
           : [224, 360, 496];
     this.obstacles = kinds.map((kind, idx) => {
-      const { rx, ry } = getRadii(kind);
+      const { rx, ry, spriteId } = buildObsSpec(kind);
       return {
         kind,
         x: xSlots[idx],
         y: alignedY,
         rx: Math.round(rx),
         ry: Math.round(ry),
+        spriteId,
       };
     });
   }
@@ -1524,7 +1585,7 @@ export class BattleScene {
           this.input.wasPressed('attack') ||
           this.input.canvasTap.pending);
       if (advance) {
-        this.audio.play('switch_pokemon', 0.18);
+        this.audio.play('ui_dialog_blip', 0.14);
         this.gymVictoryCutscene.lineIndex += 1;
         if (this.gymVictoryCutscene.lineIndex >= this.gymVictoryCutscene.lines.length) {
           this.gymVictoryCutscene = null;
@@ -1546,7 +1607,7 @@ export class BattleScene {
           this.input.wasPressed('attack') ||
           this.input.canvasTap.pending);
       if (advance) {
-        this.audio.play('switch_pokemon', 0.18);
+        this.audio.play('ui_dialog_blip', 0.14);
         this.wildVictoryCutscene.lineIndex += 1;
         if (this.wildVictoryCutscene.lineIndex >= this.wildVictoryCutscene.lines.length) {
           this.wildVictoryCutscene = null;
@@ -2083,6 +2144,160 @@ export class BattleScene {
       fighter.dashDirY = fighter.castDirY;
     }
 
+    const pattern = getMoveSpecialPattern(move);
+    if (pattern === 'cross4') {
+      // Fires 4 elemental orbs simultaneously in N, S, W, E cardinal directions!
+      const dirs: Array<[number, number]> = [
+        [0, -1],
+        [0, 1],
+        [-1, 0],
+        [1, 0],
+      ];
+      const spd = Math.max(260, move.speed || 300);
+      const rng = Math.max(300, move.range || 320);
+      const orbMove: MoveDef = {
+        ...move,
+        archetype: 'projectile',
+        speed: spd,
+        range: rng,
+        radius: Math.max(14, move.radius || 16),
+      };
+      for (const [dx, dy] of dirs) {
+        this.attacks.push({
+          id: this.nextAttackId++,
+          move: orbMove,
+          ownerIsEnemy: fighter.isEnemy,
+          x: fighter.x + dx * (fighter.member.species.radius + 6),
+          y: fighter.y + dy * (fighter.member.species.radius + 6),
+          vx: dx * spd,
+          vy: dy * spd,
+          dirX: dx,
+          dirY: dy,
+          elapsed: 0,
+          duration: 1.45,
+          distanceTraveled: 0,
+          hasHit: false,
+          pattern: 'cross4',
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'cone_horiz') {
+      // Fires 3 energy balls in a cone (±26°), then they straighten and travel horizontally!
+      const hDirX = fighter.castDirX >= 0 ? 1 : -1;
+      const baseAngle = Math.atan2(fighter.castDirY, fighter.castDirX);
+      const spd = Math.max(280, move.speed || 320);
+      const orbMove: MoveDef = {
+        ...move,
+        archetype: 'projectile',
+        speed: spd,
+        range: 460,
+        radius: Math.max(13, move.radius || 15),
+      };
+      for (const offset of [-0.46, 0, 0.46]) {
+        const ang = baseAngle + offset;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        this.attacks.push({
+          id: this.nextAttackId++,
+          move: orbMove,
+          ownerIsEnemy: fighter.isEnemy,
+          x: fighter.x + dx * (fighter.member.species.radius + 6),
+          y: fighter.y + dy * (fighter.member.species.radius + 6),
+          vx: dx * spd,
+          vy: dy * spd,
+          dirX: dx,
+          dirY: dy,
+          elapsed: 0,
+          duration: 1.7,
+          distanceTraveled: 0,
+          hasHit: false,
+          pattern: 'cone_horiz',
+          phaseTimer: 0.24,
+          horizDirX: hDirX,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'homing_30') {
+      // Gently homes toward the foe, capped at ±30° total turn from launch so it never reverses!
+      const spd = Math.max(270, move.speed || 310);
+      const orbMove: MoveDef = {
+        ...move,
+        archetype: 'projectile',
+        speed: spd,
+        range: 460,
+        radius: Math.max(14, move.radius || 16),
+      };
+      this.attacks.push({
+        id: this.nextAttackId++,
+        move: orbMove,
+        ownerIsEnemy: fighter.isEnemy,
+        x: fighter.x + fighter.castDirX * (fighter.member.species.radius + 8),
+        y: fighter.y + fighter.castDirY * (fighter.member.species.radius + 8),
+        vx: fighter.castDirX * spd,
+        vy: fighter.castDirY * spd,
+        dirX: fighter.castDirX,
+        dirY: fighter.castDirY,
+        initDirX: fighter.castDirX,
+        initDirY: fighter.castDirY,
+        elapsed: 0,
+        duration: 1.75,
+        distanceTraveled: 0,
+        hasHit: false,
+        pattern: 'homing_30',
+      });
+      return;
+    }
+
+    if (pattern === 'sky_drop') {
+      // Highlights 2 danger zones on the battlefield floor; 2.0s later elemental hazards plummet from the sky!
+      const target = fighter.isEnemy ? this.player : this.enemy;
+      const dropRadius = Math.max(46, Math.min(68, move.radius || 54));
+      const dropMove: MoveDef = {
+        ...move,
+        archetype: 'aoe',
+        radius: dropRadius,
+      };
+      const margin = dropRadius + 16;
+      const clampX = (val: number) => Math.max(ARENA.left + margin, Math.min(ARENA.right - margin, val));
+      const clampY = (val: number) => Math.max(ARENA.top + margin, Math.min(ARENA.bottom - margin, val));
+
+      const spots: Array<{ x: number; y: number }> = [
+        {
+          x: clampX(target.x + (Math.random() - 0.5) * 64),
+          y: clampY(target.y + (Math.random() - 0.5) * 52),
+        },
+        {
+          x: clampX(ARENA.left + margin + Math.random() * (ARENA.right - ARENA.left - margin * 2)),
+          y: clampY(ARENA.top + margin + Math.random() * (ARENA.bottom - ARENA.top - margin * 2)),
+        },
+      ];
+      for (const spot of spots) {
+        this.attacks.push({
+          id: this.nextAttackId++,
+          move: dropMove,
+          ownerIsEnemy: fighter.isEnemy,
+          x: spot.x,
+          y: spot.y,
+          vx: 0,
+          vy: 0,
+          dirX: fighter.castDirX,
+          dirY: fighter.castDirY,
+          elapsed: 0,
+          duration: 2.55,
+          distanceTraveled: 0,
+          hasHit: false,
+          pattern: 'sky_drop',
+          skyFallDelay: 2.0,
+          skyImpacted: false,
+        });
+      }
+      return;
+    }
+
     const startX =
       move.archetype === 'melee'
         ? fighter.x + fighter.castDirX * (move.range * 0.65)
@@ -2232,9 +2447,10 @@ export class BattleScene {
     e.facingX = nx;
     e.facingY = ny;
 
-    // Level-scaled tactical IQ (0.15 at Lv.3 -> 1.0 at Lv.30+; Gym Leaders get +0.35 bonus!)
-    const gymBoost = this.activeGymInfo ? 0.35 : 0;
-    const iq = Math.min(1, 0.12 + e.member.level / 32 + gymBoost);
+    // Steep level-scaled tactical cunning (Lv.5 ≈ 0.33, Lv.10 ≈ 0.71, Lv.14+ = 1.0; Gym Leaders get +0.25!)
+    const gymBoost = this.activeGymInfo ? 0.25 : 0;
+    const lvIq = Math.min(0.95, Math.pow(Math.max(1, e.member.level) / 14, 1.35));
+    const iq = Math.min(1, 0.08 + lvIq + gymBoost);
 
     // 1. ONIX SPECIAL ABILITY: DIG (10 EN cost -> 3s underground immune -> 1s cracked floor -> eruption!)
     if (
@@ -2571,6 +2787,49 @@ export class BattleScene {
       const target = a.ownerIsEnemy ? this.player : this.enemy;
 
       if (a.move.archetype === 'projectile') {
+        const speed = Math.hypot(a.vx, a.vy) || a.move.speed || 280;
+
+        if (a.pattern === 'cone_horiz' && a.elapsed >= (a.phaseTimer ?? 0.24)) {
+          // After fanning out in a cone, straighten and travel horizontally!
+          const targetVx = (a.horizDirX ?? (a.dirX >= 0 ? 1 : -1)) * speed;
+          const blend = Math.min(1, dt * 14);
+          a.vx += (targetVx - a.vx) * blend;
+          a.vy += (0 - a.vy) * blend;
+          const mag = Math.hypot(a.vx, a.vy) || 1;
+          a.vx = (a.vx / mag) * speed;
+          a.vy = (a.vy / mag) * speed;
+          a.dirX = a.vx / speed;
+          a.dirY = a.vy / speed;
+        } else if (a.pattern === 'homing_30' && a.elapsed < 1.15) {
+          // Gently home toward target, NEVER curving > 30° from initial launch angle and NEVER reversing!
+          const initAngle = Math.atan2(a.initDirY ?? a.dirY, a.initDirX ?? a.dirX);
+          const curAngle = Math.atan2(a.vy, a.vx);
+          const desiredAngle = Math.atan2(target.y - a.y, target.x - a.x);
+
+          const wrap = (ang: number) => {
+            let r = ang;
+            while (r > Math.PI) r -= Math.PI * 2;
+            while (r < -Math.PI) r += Math.PI * 2;
+            return r;
+          };
+
+          const diffFromInit = wrap(desiredAngle - initAngle);
+          // Only steer if target is still ahead (within ±90° of launch), and clamp total offset to ±30° (π/6)
+          if (Math.abs(diffFromInit) < Math.PI * 0.5) {
+            const maxTurn = Math.PI / 6; // 30 degrees
+            const clampedTarget = initAngle + Math.max(-maxTurn, Math.min(maxTurn, diffFromInit));
+            const stepDiff = wrap(clampedTarget - curAngle);
+            const maxStep = 2.4 * dt;
+            const nextAngle = curAngle + Math.max(-maxStep, Math.min(maxStep, stepDiff));
+            const finalOffset = Math.max(-maxTurn, Math.min(maxTurn, wrap(nextAngle - initAngle)));
+            const finalAngle = initAngle + finalOffset;
+            a.dirX = Math.cos(finalAngle);
+            a.dirY = Math.sin(finalAngle);
+            a.vx = a.dirX * speed;
+            a.vy = a.dirY * speed;
+          }
+        }
+
         const prevX = a.x;
         const prevY = a.y;
         const stepX = a.vx * dt;
@@ -2604,6 +2863,16 @@ export class BattleScene {
             maxLife: 0.2,
           });
         }
+      } else if (a.pattern === 'sky_drop') {
+        // Stay anchored at the highlighted danger zone; trigger impact after 2.0s!
+        const delay = a.skyFallDelay ?? 2.0;
+        if (!a.skyImpacted && a.elapsed >= delay) {
+          a.skyImpacted = true;
+          this.audio.play('aoe_burst', 0.34);
+          this.triggerShake(0.22, 6);
+          this.spawnBurst(a.x, a.y, a.move.color, 20);
+          this.spawnBurst(a.x, a.y, a.move.coreColor, 12);
+        }
       } else if (a.move.archetype === 'dash' || a.move.archetype === 'aoe') {
         a.x = owner.x;
         a.y = owner.y;
@@ -2629,11 +2898,11 @@ export class BattleScene {
 
       // Airborne combat rules:
       // - Flying-type Pokémon hovering in air: IMMUNE to Physical attacks, but Special attacks HIT for 1.2× damage!
-      // - Non-flying Pokémon at peak jump height: briefly dodges ground/projectile/beam attacks.
+      // - Non-flying Pokémon at peak jump height: briefly dodges ground/projectile/beam attacks (but NOT sky drops!).
       const targetIsAirborneFlying =
         target.isFlying || (target.z > 16 && target.member.species.types.includes('flying'));
       const isPhysical = a.move.category === 'physical';
-      const dodgedByJump = !targetIsAirborneFlying && target.z > 16;
+      const dodgedByJump = a.pattern !== 'sky_drop' && !targetIsAirborneFlying && target.z > 16;
 
       if (
         !a.hasHit &&
@@ -2643,7 +2912,7 @@ export class BattleScene {
         target.invulnTimer <= 0 &&
         this.checkAttackHit(a, target)
       ) {
-        if (targetIsAirborneFlying && isPhysical) {
+        if (targetIsAirborneFlying && isPhysical && a.pattern !== 'sky_drop') {
           if (!a.immuneShown) {
             a.immuneShown = true;
             this.spawnText(target.x, target.y - 34, 'FLYING IMMUNE!', '#a78bfa', 0.85);
@@ -2674,6 +2943,12 @@ export class BattleScene {
 
   private checkAttackHit(a: ActiveAttack, target: Fighter): boolean {
     const tr = target.member.species.radius;
+
+    if (a.pattern === 'sky_drop') {
+      const delay = a.skyFallDelay ?? 2.0;
+      if (a.elapsed < delay || a.elapsed > delay + 0.28) return false;
+      return Math.hypot(target.x - a.x, target.y - a.y) <= a.move.radius + tr;
+    }
 
     if (a.move.archetype === 'cone') {
       const dx = target.x - a.x;
@@ -3535,7 +3810,7 @@ export class BattleScene {
   }
 
   private drawBattleObstacleSprite(ctx: CanvasRenderingContext2D, obs: BattleObstacle): void {
-    const spriteId = OBSTACLE_SPRITE_MAP[obs.kind];
+    const spriteId = obs.spriteId ?? OBSTACLE_SPRITE_MAP[obs.kind];
     const img = getBattleObstacleSprite(spriteId);
     if (!img) return;
 

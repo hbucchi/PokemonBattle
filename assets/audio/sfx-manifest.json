@@ -2409,5 +2409,133 @@
       "stability": 0.0
     },
     "ffmpeg_filter": "volume=0.98,atempo=1.2"
+  },
+  {
+    "id": "ui_dialog_blip",
+    "prompt": "Very quiet discreet soft low-pitched wooden marimba tap UI click sound effect, warm muted low tone, minimal subtle RPG text advance blip, no reverb",
+    "duration_seconds": 0.5,
+    "ffmpeg_filter": "atrim=0:0.12,lowpass=f=900,afade=t=out:st=0.06:d=0.06,volume=0.55"
+  },
+  {
+    "id": "sfx_room_door",
+    "prompt": "Very discreet soft low-pitched wooden door latch and gentle muffled footstep sound effect, warm quiet low tone RPG room transition, subtle not loud",
+    "duration_seconds": 0.6,
+    "ffmpeg_filter": "atrim=0:0.28,lowpass=f=850,afade=t=out:st=0.18:d=0.10,volume=0.60"
+  },
+  {
+    "id": "bgm_cerulean_city",
+    "prompt": "Calm slow 72 BPM classical coastal town chamber music, delicate classical harp arpeggios, gentle solo flute and warm soft strings evoking shimmering sunlit water, serene classical RPG city loop, no drums, no percussion, no vocals",
+    "duration_seconds": 22.0,
+    "ffmpeg_filter": "afade=t=in:st=0:d=0.6,afade=t=out:st=21.2:d=0.8,volume=0.82"
+  },
+  {
+    "id": "voice_v3_misty_01",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[excited, shouting] YEAH!! WELCOME TO CERULEAN GYM!! [laughs] My all-out Water offense is gonna WASH you away!! LET'S GO!!",
+    "voice_settings": {
+      "stability": 0.0
+    },
+    "ffmpeg_filter": "asetrate=44100*1.08,aresample=44100,atempo=1.12,volume=0.98"
+  },
+  {
+    "id": "voice_v3_misty_02",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[excited, cheering] WOO!! Ready to make a BIG splash?! [excited, shouting] My Staryu, Psyduck, and Starmie are SUPER pumped!! COME AT ME!!",
+    "voice_settings": {
+      "stability": 0.0
+    },
+    "ffmpeg_filter": "asetrate=44100*1.08,aresample=44100,atempo=1.12,volume=0.98"
+  },
+  {
+    "id": "voice_v3_misty_ko_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[angry, shouting] HEY, DAMMIT!! YOU WON'T GET AWAY WITH THAT!! Watch what my NEXT Water Pok\u00e9mon does!!",
+    "voice_settings": {
+      "stability": 0.0
+    },
+    "ffmpeg_filter": "asetrate=44100*1.08,aresample=44100,atempo=1.12,volume=0.98"
+  },
+  {
+    "id": "voice_v3_misty_ko_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[angry, shouting] ARGH!! NO WAY!! [mad, aggressive] Okay, now you made me SUPER mad!! HERE WE GO!!",
+    "voice_settings": {
+      "stability": 0.0
+    },
+    "ffmpeg_filter": "asetrate=44100*1.08,aresample=44100,atempo=1.12,volume=0.98"
+  },
+  {
+    "id": "voice_v3_misty_ko_3",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[mad, shouting] UGH, LUCKY HIT!! Don't think you're getting my Cascade Badge THAT easily!!",
+    "voice_settings": {
+      "stability": 0.0
+    },
+    "ffmpeg_filter": "asetrate=44100*1.08,aresample=44100,atempo=1.12,volume=0.98"
+  },
+  {
+    "id": "voice_v3_misty_ko_4",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[angry, shouting] WHAT?! YOU KNOCKED THEM OUT?! Fine, feel the FULL power of the ocean!!",
+    "voice_settings": {
+      "stability": 0.0
+    },
+    "ffmpeg_filter": "asetrate=44100*1.08,aresample=44100,atempo=1.12,volume=0.98"
+  },
+  {
+    "id": "voice_v3_misty_win_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[excited, cheering] YES!! HAHA, TOTALLY WIPED OUT!! [laughs] Come back to Cerulean Gym when you can swim with the pros!!",
+    "voice_settings": {
+      "stability": 0.0
+    },
+    "ffmpeg_filter": "asetrate=44100*1.08,aresample=44100,atempo=1.12,volume=0.98"
+  },
+  {
+    "id": "voice_v3_misty_win_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[excited, shouting] WOOHOO!! MY WATER TEAM IS UNSTOPPABLE!! [laughs] Better luck next time!!",
+    "voice_settings": {
+      "stability": 0.0
+    },
+    "ffmpeg_filter": "asetrate=44100*1.08,aresample=44100,atempo=1.12,volume=0.98"
+  },
+  {
+    "id": "voice_v3_misty_lose_1",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[angry, shouting] WHAT?! NO WAY!! DAMMIT!! You actually BEAT my Water team?! Ugh, fine, take the Cascade Badge!!",
+    "voice_settings": {
+      "stability": 0.0
+    },
+    "ffmpeg_filter": "asetrate=44100*1.08,aresample=44100,atempo=1.12,volume=0.98"
+  },
+  {
+    "id": "voice_v3_misty_lose_2",
+    "mode": "tts",
+    "model_id": "eleven_v3",
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "text": "[mad, shouting] ARGH, DAMMIT!! HOW DID YOU SURVIVE MY STARMIE?! I'm SO mad, you better rematch me!!",
+    "voice_settings": {
+      "stability": 0.0
+    },
+    "ffmpeg_filter": "asetrate=44100*1.08,aresample=44100,atempo=1.12,volume=0.98"
   }
 ]
