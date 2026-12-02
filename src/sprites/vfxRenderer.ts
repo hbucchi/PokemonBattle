@@ -88,13 +88,13 @@ export function drawTeleportWarpEffect(
 function tierScale(tier: MoveSizeTier): number {
   switch (tier) {
     case 'small':
-      return 0.78;
+      return 0.68;
     case 'medium':
-      return 1.0;
+      return 0.84;
     case 'large':
-      return 1.32;
+      return 1.04;
     case 'huge':
-      return 1.72;
+      return 1.24;
   }
 }
 
@@ -110,7 +110,7 @@ export function drawAttackEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack)
     return;
   }
 
-  // New elemental orb patterns (cross4, cone_horiz, homing_30): crisp AI-generated elemental orb sprites!
+  // New elemental orb patterns (cross4, cone_horiz, homing_30): compact Ember-sized AI-generated orb sprites!
   if (a.pattern === 'cross4' || a.pattern === 'cone_horiz' || a.pattern === 'homing_30') {
     drawElementalOrbEffect(ctx, a, alpha, scale);
     ctx.restore();
@@ -150,25 +150,26 @@ function drawElementalOrbEffect(
   ctx: CanvasRenderingContext2D,
   a: ActiveAttack,
   alpha: number,
-  scale: number,
+  _scale: number,
 ): void {
   const elem = resolveElementVfxKey(a.move.type, a.move.vfxStyle);
   const img = getVfxSheet(`vfx_orb_${elem}`);
-  const sz = Math.max(28, a.move.radius * 2.35) * Math.min(1.25, scale);
+  // Compact Ember-sized orb (~22–26px visual diameter) so multi-orb patterns are cleanly avoidable!
+  const sz = Math.max(20, Math.min(26, a.move.radius * 2.5));
 
   ctx.save();
   ctx.globalAlpha = Math.min(1, alpha + 0.18);
   ctx.translate(a.x, a.y);
 
   // Soft elemental glow behind orb
-  const grad = ctx.createRadialGradient(0, 0, sz * 0.1, 0, 0, sz * 0.68);
+  const grad = ctx.createRadialGradient(0, 0, sz * 0.1, 0, 0, sz * 0.6);
   grad.addColorStop(0, a.move.coreColor);
   grad.addColorStop(0.55, a.move.color);
   grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.globalAlpha = 0.38;
+  ctx.globalAlpha = 0.32;
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(0, 0, sz * 0.68, 0, Math.PI * 2);
+  ctx.arc(0, 0, sz * 0.6, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.globalAlpha = 1;
@@ -187,7 +188,7 @@ function drawElementalOrbEffect(
 
 function drawSkyDropEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void {
   const delay = a.skyFallDelay ?? 2.0;
-  const r = Math.max(38, a.move.radius);
+  const r = Math.max(28, Math.min(38, a.move.radius));
   const elem = resolveElementVfxKey(a.move.type, a.move.vfxStyle);
   const dropImg = getVfxSheet(`vfx_drop_${elem}`);
 
@@ -209,8 +210,8 @@ function drawSkyDropEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void
     // Outer dashed warning ring
     ctx.globalAlpha = 0.65 + 0.35 * pulse;
     ctx.strokeStyle = p > 0.72 ? '#ef4444' : a.move.coreColor;
-    ctx.lineWidth = 3;
-    ctx.setLineDash([8, 5]);
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 5]);
     ctx.beginPath();
     ctx.ellipse(0, 0, r, r * 0.64, 0, 0, Math.PI * 2);
     ctx.stroke();
@@ -219,7 +220,7 @@ function drawSkyDropEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void
     // Shrinking countdown inner ring approaching impact!
     const innerScale = Math.max(0.12, 1 - p);
     ctx.strokeStyle = a.move.color;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2;
     ctx.globalAlpha = 0.85;
     ctx.beginPath();
     ctx.ellipse(0, 0, r * innerScale, r * 0.64 * innerScale, 0, 0, Math.PI * 2);
@@ -228,14 +229,14 @@ function drawSkyDropEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void
     // In the final 0.32s before impact, show the falling object plunging rapidly from the sky!
     if (p > 0.84) {
       const fallT = (p - 0.84) / 0.16;
-      const dropY = -(1 - fallT) * 260;
+      const dropY = -(1 - fallT) * 240;
       ctx.globalAlpha = 1;
       if (dropImg) {
         const aspect = dropImg.naturalWidth / Math.max(1, dropImg.naturalHeight);
-        const dh = r * 2.2;
+        const dh = r * 1.9;
         const dw = dh * aspect;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(dropImg, -dw / 2, dropY - dh + 12, dw, dh);
+        ctx.drawImage(dropImg, -dw / 2, dropY - dh + 10, dw, dh);
       }
     }
   } else {
@@ -247,22 +248,22 @@ function drawSkyDropEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void
     ctx.globalAlpha = fade * 0.75;
     ctx.fillStyle = a.move.coreColor;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * (0.7 + postT * 0.45), r * 0.64 * (0.7 + postT * 0.45), 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, r * (0.7 + postT * 0.4), r * 0.64 * (0.7 + postT * 0.4), 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = a.move.color;
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * (0.85 + postT * 0.5), r * 0.64 * (0.85 + postT * 0.5), 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, r * (0.85 + postT * 0.45), r * 0.64 * (0.85 + postT * 0.45), 0, 0, Math.PI * 2);
     ctx.stroke();
 
     if (dropImg) {
       const aspect = dropImg.naturalWidth / Math.max(1, dropImg.naturalHeight);
-      const dh = r * 2.35 * (1 - postT * 0.15);
+      const dh = r * 1.95 * (1 - postT * 0.15);
       const dw = dh * aspect;
       ctx.globalAlpha = fade;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(dropImg, -dw / 2, -dh + 18, dw, dh);
+      ctx.drawImage(dropImg, -dw / 2, -dh + 14, dw, dh);
     }
   }
 

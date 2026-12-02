@@ -18,8 +18,8 @@ export interface ComputedStats {
   cooldownRecoveryRate: number; // 0.65x (slowest) to 1.55x (fastest) ability cooldown recovery
 }
 
-// Slower tactical GBA pacing baseline
-const BASELINE_MOVE_SPEED = 118;
+// Grounded tactical pacing baseline: slow & deliberate at low levels, Mewtwo Lv.100 reaches peak speed!
+const BASELINE_MOVE_SPEED = 82;
 const MIN_BASE_SPEED = 15; // #079 Slowpoke
 const MAX_BASE_SPEED = 150; // #101 Electrode
 
@@ -38,15 +38,15 @@ export function getBaseStats(dexNumber: number): BaseStats {
 
 /**
  * Weight speed factor:
- * - Very light Pokémon (<= 5 kg)   -> 1.10× speed
- * - Very heavy Pokémon (>= 150 kg) -> 0.80× speed
+ * - Very light Pokémon (<= 5 kg)   -> 1.08× speed
+ * - Very heavy Pokémon (>= 150 kg) -> 0.84× speed
  */
 export function getWeightSpeedFactor(weightKg: number): number {
   const minW = Math.log(5);
   const maxW = Math.log(150);
   const w = Math.log(Math.max(1, weightKg));
   const t = Math.max(0, Math.min(1, (w - minW) / (maxW - minW)));
-  return 1.1 - t * 0.3;
+  return 1.08 - t * 0.24;
 }
 
 /**
@@ -69,7 +69,7 @@ export function calcBattleXpReward(enemyDexNumber: number, enemyLevel: number, i
   return Math.max(12, Math.round(((baseYield * enemyLevel) / 5) * rareBonus));
 }
 
-// Evolution stage lookup for Gen 1 (Stage 0 = basic, Stage 1 = 1st evo >= +22%, Stage 2 = final 3-stage evo >= +48%)
+// Evolution stage lookup for Gen 1 (Stage 0 = basic, Stage 1 = 1st evo, Stage 2 = final 3-stage evo)
 const STAGE_1_EVOS = new Set([
   2, 5, 8, 11, 14, 17, 20, 22, 24, 26, 28, 30, 33, 36, 38, 40, 42, 44, 47, 49, 51, 53, 55, 57, 59,
   61, 64, 67, 70, 73, 75, 78, 80, 82, 85, 87, 89, 91, 93, 97, 99, 101, 103, 105, 110, 112, 117, 119,
@@ -78,29 +78,29 @@ const STAGE_1_EVOS = new Set([
 const STAGE_2_EVOS = new Set([3, 6, 9, 12, 15, 18, 31, 34, 45, 62, 65, 68, 71, 76, 94, 149]);
 
 export function getEvolutionStageMultiplier(dexNumber: number): number {
-  if (STAGE_2_EVOS.has(dexNumber)) return 1.55;
-  if (STAGE_1_EVOS.has(dexNumber)) return 1.26;
+  if (STAGE_2_EVOS.has(dexNumber)) return 1.24;
+  if (STAGE_1_EVOS.has(dexNumber)) return 1.12;
   return 1.0;
 }
 
 /**
- * Stretches the power scale around a medium base stat (65), so stronger species
- * and higher-level Pokémon feel dramatically superior.
+ * Gently distinguishes stronger species without creating extreme same-level 1-shot ratios.
  */
 function amplifyBaseStat(base: number): number {
-  return Math.max(10, Math.round(base * Math.pow(base / 65, 0.88)));
+  return Math.max(15, Math.round(base * Math.pow(base / 65, 0.25)));
 }
 
 /**
- * Stretched level power scaling so a Lv.10 Pokémon is far superior to a Lv.5 Pokémon
- * in combat stats, movement speed, jump height/hang-time, cooldown speed, and AI cunning!
+ * Balanced Lv.1 -> Lv.100 progression:
+ * - Low levels (Lv.1–15) move slowly and do short hops; Mewtwo Lv.100 reaches peak speed & jump!
+ * - Combat stats scale cleanly with level so same-level neutral fights take 6–12 hits,
+ *   while large level differences allow 1–2 hit knockouts.
  */
 export function computeBattleStats(dexNumber: number, level: number, weightKg = 20): ComputedStats {
   const b = getBaseStats(dexNumber);
   const lv = Math.max(1, Math.min(100, level));
   const evoMult = getEvolutionStageMultiplier(dexNumber);
-  // Superlinear level growth: Lv.5 -> 1.0x, Lv.10 -> 2.38x, Lv.20 -> 5.75x
-  const lvPower = Math.pow(lv / 5, 1.25);
+  const lvProgress = (lv - 1) / 99; // 0.0 at Lv.1 -> 1.0 at Lv.100
 
   const effHp = amplifyBaseStat(b.hp) * evoMult;
   const effAtk = amplifyBaseStat(b.attack) * evoMult;
@@ -109,15 +109,15 @@ export function computeBattleStats(dexNumber: number, level: number, weightKg = 
   const effSpD = amplifyBaseStat(b.spDefense) * evoMult;
   const effSpd = amplifyBaseStat(b.speed) * evoMult;
 
-  // 3× HP scale for tactical battles, stretched by level
-  const maxHp = (Math.floor((2 * effHp * lv * (0.75 + 0.25 * lvPower)) / 100) + lv * 2 + 12) * 3;
-  const attack = Math.floor((2 * effAtk * lv * (0.7 + 0.3 * lvPower)) / 100) + Math.round(lv * 0.8) + 4;
-  const defense = Math.floor((2 * effDef * lv * (0.7 + 0.3 * lvPower)) / 100) + Math.round(lv * 0.8) + 4;
-  const spAttack = Math.floor((2 * effSpA * lv * (0.7 + 0.3 * lvPower)) / 100) + Math.round(lv * 0.8) + 4;
-  const spDefense = Math.floor((2 * effSpD * lv * (0.7 + 0.3 * lvPower)) / 100) + Math.round(lv * 0.8) + 4;
-  const speed = Math.floor((2 * effSpd * lv * (0.7 + 0.3 * lvPower)) / 100) + Math.round(lv * 0.8) + 4;
+  // 3× HP scale, proportional linear level growth
+  const maxHp = Math.round((Math.floor((2 * effHp * lv) / 100) + lv + 14) * 3);
+  const attack = Math.floor((2 * effAtk * lv) / 100) + Math.round(lv * 0.45) + 6;
+  const defense = Math.floor((2 * effDef * lv) / 100) + Math.round(lv * 0.45) + 6;
+  const spAttack = Math.floor((2 * effSpA * lv) / 100) + Math.round(lv * 0.45) + 6;
+  const spDefense = Math.floor((2 * effSpD * lv) / 100) + Math.round(lv * 0.45) + 6;
+  const speed = Math.floor((2 * effSpd * lv) / 100) + Math.round(lv * 0.45) + 6;
 
-  // Max Energy (Special) & Max Stamina (Physical/Jump) share the same level scale
+  // Max Energy (Special) & Max Stamina (Physical/Jump)
   const maxMp = Math.floor((2 * b.spAttack * lv) / 100) + lv * 3 + 60;
   const maxStamina = Math.floor((2 * b.attack * lv) / 100) + lv * 3 + 60;
 
@@ -126,24 +126,27 @@ export function computeBattleStats(dexNumber: number, level: number, weightKg = 
   const maxDeviationDeg = baseSpread * baseSpread;
   const accuracy = Math.max(1, Math.min(100, Math.round(1 + ((4.6 - baseSpread) / 4.6) * 99)));
 
-  // Speed mapped by species base speed + strong level multiplier (Lv.10 is ~32% faster than Lv.5!)
+  // Speed mapped across full Lv.1..100 range:
+  // Charmander Lv.5 ≈ 56 px/s, Lv.10 ≈ 69 px/s, Charmeleon Lv.28 ≈ 115 px/s, Mewtwo Lv.100 ≈ 315 px/s!
   const t = Math.max(0, Math.min(1, (b.speed - MIN_BASE_SPEED) / (MAX_BASE_SPEED - MIN_BASE_SPEED)));
-  const speedMult = 0.56 + t * (2.25 - 0.56);
+  const speedMult = 0.62 + t * 1.08;
   const weightFactor = getWeightSpeedFactor(weightKg);
-  const lvSpeedMult = 0.72 + Math.min(1.65, Math.pow(lv / 10, 0.85) * 0.65);
-
+  const lvSpeedMult = 0.50 + 2.38 * Math.pow(lvProgress, 0.88);
   const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedMult * weightFactor * lvSpeedMult);
 
-  // Jump velocity & airtime scale strongly with level (Lv.10 jumps much higher & hangs longer than Lv.5!)
-  const jumpScale = 0.76 + t * 0.42;
-  const lvJumpMult = 0.84 + Math.min(0.72, (lv - 1) * 0.036);
-  const lvHangFactor = 1 / (1 + Math.min(0.36, (lv - 1) * 0.018));
-  const jumpVelocity = Math.round(300 * jumpScale * Math.min(1.06, weightFactor) * lvJumpMult);
-  const jumpGravity = Math.round(880 * (0.85 + t * 0.35) * lvHangFactor);
+  // Jump height & airtime mapped across full Lv.1..100 range:
+  // Lv.5 does a tiny hop (peak z ≈ 18px, 0.36s), Lv.28 medium hop (peak z ≈ 34px, 0.54s),
+  // Mewtwo Lv.100 leaps high (peak z ≈ 125px, 1.18s)!
+  const jumpScale = 0.82 + t * 0.30;
+  const jumpWeight = Math.max(0.92, Math.min(1.04, weightFactor));
+  const jumpVelocity = Math.round(
+    (182 + 230 * Math.pow(lvProgress, 0.88)) * jumpScale * jumpWeight,
+  );
+  const jumpGravity = Math.round((1060 - 380 * Math.pow(lvProgress, 0.82)) * (0.94 + t * 0.12));
 
-  const critChance = 0.04 + t * 0.12 + Math.min(0.08, lv * 0.002);
-  // Faster & higher-level Pokémon recover ability cooldowns much faster
-  const cooldownRecoveryRate = Number((0.62 + t * 0.85 + Math.min(0.95, (lv - 1) * 0.035)).toFixed(2));
+  const critChance = 0.04 + t * 0.08 + Math.min(0.06, lv * 0.0008);
+  // Cooldown recovery scales smoothly from Lv.1 to Lv.100
+  const cooldownRecoveryRate = Number((0.65 + t * 0.45 + Math.pow(lvProgress, 0.85) * 0.85).toFixed(2));
 
   return {
     maxHp,
@@ -182,11 +185,14 @@ export function applyAccuracyDeviation(
 }
 
 /**
- * Official Gen 3 / FireRed damage formula adapted for Physical (ATK vs DEF)
- * and Super/Special (SP.ATK vs SP.DEF) moves.
+ * Balanced real-time battle damage formula:
+ * - Same-level, neutral-type, roughly equal Pokémon take 6–12 hits to KO (regardless of level!).
+ * - Type advantage & stronger species shift this meaningfully without causing random same-level 1-shots.
+ * - Large level gaps (e.g. Lv.25 vs Lv.10) scale up to 1–2 hit knockouts.
  */
 export function calculateDamage(params: {
   level: number;
+  defenderLevel?: number;
   power: number;
   isPhysical: boolean;
   attacker: ComputedStats;
@@ -198,6 +204,7 @@ export function calculateDamage(params: {
 }): number {
   const {
     level,
+    defenderLevel = level,
     power,
     isPhysical,
     attacker,
@@ -211,9 +218,28 @@ export function calculateDamage(params: {
 
   const off = isPhysical ? attacker.attack : attacker.spAttack;
   const def = isPhysical ? defender.defense : defender.spDefense;
-  const base = (((2 * level) / 5 + 2) * power * (off / Math.max(1, def))) / 50 + 2;
-  const variance = 0.88 + Math.random() * 0.12;
-  const critMult = isCrit ? 1.5 : 1.0;
+  const statRatio = Math.pow(off / Math.max(1, def), 0.72);
 
-  return Math.max(1, Math.round(base * stab * typeMultiplier * critMult * extraMultiplier * variance));
+  // Move power factor: power 40 -> 0.94, power 65 -> 1.14, power 95 -> 1.34, power 120 -> 1.49
+  const powerFactor = 0.45 + Math.pow(Math.max(15, power) / 60, 0.68) * 0.65;
+
+  // Level-difference factor: 1.0x at equal levels; climbs sharply only on big level gaps
+  const lvRatio = (Math.max(1, level) + 4) / (Math.max(1, defenderLevel) + 4);
+  const lvFactor =
+    lvRatio >= 1
+      ? Math.pow(lvRatio, 1.35)
+      : Math.max(0.25, Math.pow(lvRatio, 1.15));
+
+  // Balanced type effectiveness (2.0x -> 1.60x, 4.0x -> 2.20x, 0.5x -> 0.55x)
+  const effTypeMult =
+    typeMultiplier > 1
+      ? 1 + (typeMultiplier - 1) * 0.6
+      : Math.max(0.35, typeMultiplier * 1.1);
+
+  const stabMult = stab > 1 ? 1.15 : 1.0;
+  const critMult = isCrit ? 1.35 : 1.0;
+  const variance = 0.9 + Math.random() * 0.14;
+
+  const baseDamage = defender.maxHp * 0.105 * powerFactor * statRatio * lvFactor;
+  return Math.max(1, Math.round(baseDamage * stabMult * effTypeMult * critMult * extraMultiplier * variance));
 }

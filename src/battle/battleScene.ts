@@ -2146,21 +2146,22 @@ export class BattleScene {
 
     const pattern = getMoveSpecialPattern(move);
     if (pattern === 'cross4') {
-      // Fires 4 elemental orbs simultaneously in N, S, W, E cardinal directions!
+      // Fires 4 compact Ember-sized elemental orbs simultaneously in N, S, W, E cardinal directions!
       const dirs: Array<[number, number]> = [
         [0, -1],
         [0, 1],
         [-1, 0],
         [1, 0],
       ];
-      const spd = Math.max(260, move.speed || 300);
-      const rng = Math.max(300, move.range || 320);
+      const spd = Math.min(250, Math.max(210, move.speed || 230));
+      const rng = Math.max(280, move.range || 300);
       const orbMove: MoveDef = {
         ...move,
         archetype: 'projectile',
+        sizeTier: 'small',
         speed: spd,
         range: rng,
-        radius: Math.max(14, move.radius || 16),
+        radius: 9,
       };
       for (const [dx, dy] of dirs) {
         this.attacks.push({
@@ -2174,7 +2175,7 @@ export class BattleScene {
           dirX: dx,
           dirY: dy,
           elapsed: 0,
-          duration: 1.45,
+          duration: 1.55,
           distanceTraveled: 0,
           hasHit: false,
           pattern: 'cross4',
@@ -2184,16 +2185,17 @@ export class BattleScene {
     }
 
     if (pattern === 'cone_horiz') {
-      // Fires 3 energy balls in a cone (±26°), then they straighten and travel horizontally!
+      // Fires 3 compact energy balls in a cone (±26°), then they straighten and travel horizontally!
       const hDirX = fighter.castDirX >= 0 ? 1 : -1;
       const baseAngle = Math.atan2(fighter.castDirY, fighter.castDirX);
-      const spd = Math.max(280, move.speed || 320);
+      const spd = Math.min(255, Math.max(215, move.speed || 235));
       const orbMove: MoveDef = {
         ...move,
         archetype: 'projectile',
+        sizeTier: 'small',
         speed: spd,
-        range: 460,
-        radius: Math.max(13, move.radius || 15),
+        range: 440,
+        radius: 9,
       };
       for (const offset of [-0.46, 0, 0.46]) {
         const ang = baseAngle + offset;
@@ -2210,7 +2212,7 @@ export class BattleScene {
           dirX: dx,
           dirY: dy,
           elapsed: 0,
-          duration: 1.7,
+          duration: 1.85,
           distanceTraveled: 0,
           hasHit: false,
           pattern: 'cone_horiz',
@@ -2222,14 +2224,15 @@ export class BattleScene {
     }
 
     if (pattern === 'homing_30') {
-      // Gently homes toward the foe, capped at ±30° total turn from launch so it never reverses!
-      const spd = Math.max(270, move.speed || 310);
+      // Compact homing orb capped at ±30° total turn from launch so it never reverses!
+      const spd = Math.min(245, Math.max(210, move.speed || 225));
       const orbMove: MoveDef = {
         ...move,
         archetype: 'projectile',
+        sizeTier: 'small',
         speed: spd,
-        range: 460,
-        radius: Math.max(14, move.radius || 16),
+        range: 440,
+        radius: 10,
       };
       this.attacks.push({
         id: this.nextAttackId++,
@@ -2244,7 +2247,7 @@ export class BattleScene {
         initDirX: fighter.castDirX,
         initDirY: fighter.castDirY,
         elapsed: 0,
-        duration: 1.75,
+        duration: 1.9,
         distanceTraveled: 0,
         hasHit: false,
         pattern: 'homing_30',
@@ -2253,12 +2256,13 @@ export class BattleScene {
     }
 
     if (pattern === 'sky_drop') {
-      // Highlights 2 danger zones on the battlefield floor; 2.0s later elemental hazards plummet from the sky!
+      // Highlights 2 compact avoidable danger zones; 2.0s later elemental hazards plummet from the sky!
       const target = fighter.isEnemy ? this.player : this.enemy;
-      const dropRadius = Math.max(46, Math.min(68, move.radius || 54));
+      const dropRadius = 34;
       const dropMove: MoveDef = {
         ...move,
         archetype: 'aoe',
+        sizeTier: 'medium',
         radius: dropRadius,
       };
       const margin = dropRadius + 16;
@@ -2998,6 +3002,7 @@ export class BattleScene {
 
     const damage = calculateDamage({
       level: attacker.member.level,
+      defenderLevel: target.member.level,
       power: a.move.power,
       isPhysical,
       attacker: attacker.member.stats,
