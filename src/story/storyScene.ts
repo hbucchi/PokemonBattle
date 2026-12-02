@@ -1310,11 +1310,11 @@ export class StoryScene {
     if (spriteId === 'npc_red') {
       const runImg = getStorySprite('npc_red_run');
       if (runImg) {
-        let col = 1; // Default: legs cleanly together!
+        let col = 1; // Default: both feet resting level!
         let bob = 0;
-        if (moving && this.stepProgress >= 0.22 && this.stepProgress < 0.78) {
-          col = this.stepParity === 0 ? 0 : 2; // 0 = left leg front, 2 = right leg front
-          bob = -1.2;
+        if (moving && this.stepProgress >= 0.18 && this.stepProgress < 0.82) {
+          col = this.stepParity === 0 ? 0 : 2; // 0 = left foot up / forward, 2 = right foot up / forward
+          bob = facing === 'left' || facing === 'right' ? -0.8 : 0;
         }
         ctx.save();
         ctx.translate(x, y + bob);
