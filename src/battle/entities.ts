@@ -1,6 +1,6 @@
 import { MoveDef, MovePattern } from '../data/moves';
 import { PokemonSpecies } from '../data/pokemon';
-import { computeBattleStats, ComputedStats, xpRequiredForLevel } from '../data/stats';
+import { computeBattleStats, ComputedStats, getPokemonStage, PokemonStage, xpRequiredForLevel } from '../data/stats';
 
 export type PokemonGender = 'male' | 'female';
 
@@ -23,6 +23,8 @@ export function rollPokemonGender(speciesId: string): PokemonGender {
 export interface PartyMember {
   species: PokemonSpecies;
   gender: PokemonGender;
+  stage: PokemonStage;
+  equippedMoves: [string, string, string, string];
   hp: number;
   mp: number;
   stamina: number;
@@ -133,10 +135,13 @@ export interface FloatingText {
 }
 
 export function createPartyMember(species: PokemonSpecies, level = 5): PartyMember {
-  const stats = computeBattleStats(species.dexNumber, level, species.weightKg);
+  const stage = getPokemonStage(level);
+  const stats = computeBattleStats(species.dexNumber, stage, species.weightKg);
   return {
     species,
     gender: rollPokemonGender(species.id),
+    stage,
+    equippedMoves: [...species.moves] as [string, string, string, string],
     hp: stats.maxHp,
     mp: stats.maxMp,
     stamina: stats.maxStamina,

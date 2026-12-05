@@ -1,6 +1,9 @@
 import './styles.css';
 import { BattleScene } from './battle/battleScene';
+import { getLearnableMovesForSpecies, getUnlockedMovesForSpecies, MOVES } from './data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from './data/pokemon';
+import { STAGE_SHORT_LABELS } from './data/stats';
+import { TYPE_COLORS } from './data/types';
 import { AudioManager } from './engine/audio';
 import { ActionName, InputManager } from './engine/input';
 import { StoryScene } from './story/storyScene';
@@ -258,8 +261,10 @@ const menuBody = document.getElementById('gb-menu-body') as HTMLDivElement | nul
 const menuBack = document.getElementById('gb-menu-back') as HTMLButtonElement | null;
 const menuClose = document.getElementById('gb-menu-close') as HTMLButtonElement | null;
 
-type MenuView = 'main' | 'pokemon' | 'bag' | 'trainer';
+type MenuView = 'main' | 'pokemon' | 'pokemon_detail' | 'bag' | 'trainer';
 let currentMenuView: MenuView = 'main';
+let selectedPokemonIdx = 0;
+let selectedMoveSlot = 0;
 let bagFeedback = '';
 
 function getSpriteThumbUrl(speciesId: string): string {
@@ -512,7 +517,7 @@ function renderMenu(): void {
       const q = query.trim().toLowerCase();
       party.forEach((m, idx) => {
         if (q) {
-          const hay = `${m.species.dexNumber} #${String(m.species.dexNumber).padStart(3, '0')} ${m.species.name} ${m.species.types.join(' ')}`.toLowerCase();
+          const hay = `${m.species.dexNumber} #${String(m.species.dexNumber).padStart(3, '0')} ${m.species.name} ${m.species.types.join(' ')} ${m.stage}`.toLowerCase();
           if (!hay.includes(q)) return;
         }
         const maxHp = scene.getMemberMaxHp(m);
@@ -524,13 +529,15 @@ function renderMenu(): void {
         card.innerHTML = `
           <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(m.species.id)}')"></div>
           <div class="poke-card-name">Lv.${m.level} ${m.species.name} ${genderIcon}</div>
-          <div class="poke-card-meta">${m.species.weightKg}kg • ${m.species.types.join('/').toUpperCase()}</div>
+          <div class="poke-card-meta"><span class="stage-pill stage-${m.stage}">${STAGE_SHORT_LABELS[m.stage]}</span> • ${m.species.types.join('/').toUpperCase()}</div>
           <div class="poke-hp-track"><div class="poke-hp-fill" style="width:${pct}%"></div></div>
-          <div class="poke-card-meta">${idx === activeIdx ? 'LEAD' : `HP ${m.hp}/${maxHp}`}</div>
+          <div class="poke-card-meta">${idx === activeIdx ? '★ LEAD • TAP FOR MOVES' : `HP ${m.hp}/${maxHp} • TAP`}</div>
         `;
         card.addEventListener('click', () => {
-          scene.selectPartyMember(idx);
-          if (activeMode === 'story') renderMenu();
+          selectedPokemonIdx = idx;
+          selectedMoveSlot = 0;
+          currentMenuView = 'pokemon_detail';
+          renderMenu();
         });
         grid.appendChild(card);
       });
@@ -541,6 +548,126 @@ function renderMenu(): void {
 
     menuBody.appendChild(search);
     menuBody.appendChild(grid);
+    return;
+  }
+
+  if (currentMenuView === 'pokemon_detail') {
+    const party = scene.getParty();
+    const member = party[selectedPokemonIdx];
+    if (!member) {
+      currentMenuView = 'pokemon';
+      renderMenu();
+      return;
+    }
+    const activeIdx = scene.getActivePartyIndex();
+    const isLead = selectedPokemonIdx === activeIdx;
+    const maxHp = scene.getMemberMaxHp(member);
+    const genderIcon = member.gender === 'female' ? '♀' : '♂';
+    const unlockedMoves = getUnlockedMovesForSpecies(
+      member.species.moves,
+      member.species.types,
+      member.level,
+    );
+    const allLearnable = getLearnableMovesForSpecies(member.species.moves, member.species.types);
+    const nextLocked = allLearnable.find((e) => e.unlockLevel > member.level);
+
+    menuTitle.textContent = `${member.species.name.toUpperCase()} — MOVES & STAGE`;
+    menuBack.classList.remove('hidden');
+
+    const slotLabels = ['[1] BASIC ATK', '[2] SPC 1', '[3] SPC 2', '[4] SPC 3'];
+    const slotsHtml = member.equippedMoves
+      .map((moveId, idx) => {
+        const mv = MOVES[moveId];
+        const typeColor = mv ? TYPE_COLORS[mv.type] : '#64748b';
+        const isSel = idx === selectedMoveSlot;
+        return `
+          <button type="button" class="move-slot-btn${isSel ? ' selected' : ''}" data-slot="${idx}">
+            <span class="move-slot-tag">${slotLabels[idx]}</span>
+            <span class="move-slot-name">${mv ? mv.name : '—'}</span>
+            <span class="move-slot-meta">
+              <span class="move-type-dot" style="background:${typeColor}"></span>
+              ${mv ? `${mv.type.toUpperCase()} • PWR ${mv.power} • ${mv.category === 'physical' ? 'PHY' : 'SPC'}` : ''}
+            </span>
+          </button>
+        `;
+      })
+      .join('');
+
+    const availHtml = unlockedMoves
+      .map((entry) => {
+        const mv = entry.move;
+        const typeColor = TYPE_COLORS[mv.type];
+        const equippedAt = member.equippedMoves.indexOf(entry.moveId);
+        const isCurrentSlot = member.equippedMoves[selectedMoveSlot] === entry.moveId;
+        return `
+          <button type="button" class="move-pick-btn${isCurrentSlot ? ' current' : ''}" data-move-id="${entry.moveId}">
+            <div class="move-pick-top">
+              <span class="move-type-badge" style="background:${typeColor}">${mv.type.toUpperCase()}</span>
+              <span class="move-pick-name">${mv.name}</span>
+              <span class="move-pick-lv">Lv.${entry.unlockLevel}</span>
+            </div>
+            <div class="move-pick-sub">
+              <span>${mv.category === 'physical' ? 'PHY' : 'SPC'} • PWR ${mv.power} • ${mv.mpCost} EN</span>
+              ${equippedAt >= 0 ? `<span class="move-eq-tag">SLOT ${equippedAt + 1}</span>` : ''}
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+
+    const st = member.stats;
+    menuBody.innerHTML = `
+      <div class="poke-detail-wrap">
+        <div class="poke-detail-header">
+          <div class="poke-thumb detail-thumb" style="background-image:url('${getSpriteThumbUrl(member.species.id)}')"></div>
+          <div class="poke-detail-info">
+            <div class="poke-detail-title">
+              ${member.species.name} ${genderIcon}
+              <span class="stage-pill stage-${member.stage}">${STAGE_SHORT_LABELS[member.stage]}</span>
+              <span class="poke-detail-lv">Lv.${member.level}</span>
+            </div>
+            <div class="poke-detail-stats">
+              HP ${member.hp}/${maxHp} • ATK ${st.attack} • DEF ${st.defense} • SP.A ${st.spAttack} • SP.D ${st.spDefense} • SPD ${st.speed} (${st.moveSpeed}px/s)
+            </div>
+            <div class="poke-detail-actions">
+              <button type="button" class="bag-use-btn" id="btn-set-lead" ${isLead || member.hp <= 0 ? 'disabled' : ''}>
+                ${isLead ? '★ ACTIVE LEAD' : member.hp <= 0 ? 'FAINTED' : activeMode === 'story' ? '★ SET AS LEAD' : '★ SEND OUT'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="move-section-title">EQUIPPED MOVES — TAP A SLOT TO REPLACE</div>
+        <div class="move-slots-grid">${slotsHtml}</div>
+
+        <div class="move-section-title">
+          AVAILABLE MOVES (${unlockedMoves.length} UNLOCKED)${nextLocked ? ` • NEXT AT LV.${nextLocked.unlockLevel}` : ' • ALL LEARNED!'}
+        </div>
+        <div class="move-pool-grid">${availHtml}</div>
+      </div>
+    `;
+
+    const leadBtn = menuBody.querySelector<HTMLButtonElement>('#btn-set-lead');
+    leadBtn?.addEventListener('click', () => {
+      scene.selectPartyMember(selectedPokemonIdx);
+      if (activeMode === 'story') renderMenu();
+    });
+
+    menuBody.querySelectorAll<HTMLButtonElement>('[data-slot]').forEach((b) => {
+      b.addEventListener('click', () => {
+        selectedMoveSlot = Number(b.dataset.slot ?? 0);
+        renderMenu();
+      });
+    });
+
+    menuBody.querySelectorAll<HTMLButtonElement>('[data-move-id]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const moveId = b.dataset.moveId;
+        if (!moveId) return;
+        scene.setPartyMemberMove(selectedPokemonIdx, selectedMoveSlot, moveId);
+        renderMenu();
+      });
+    });
     return;
   }
 
@@ -669,7 +796,11 @@ storyScene.setWildEncounterListener((speciesId, level, isGymBattle, allowedObsta
 });
 
 menuBack?.addEventListener('click', () => {
-  currentMenuView = 'main';
+  if (currentMenuView === 'pokemon_detail') {
+    currentMenuView = 'pokemon';
+  } else {
+    currentMenuView = 'main';
+  }
   renderMenu();
 });
 

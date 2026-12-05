@@ -1,6 +1,95 @@
 import { BaseStats, GEN1_BASE_STATS } from './gen1BaseStats';
 
+export type PokemonStage = 'learning' | 'wary' | 'mature';
+
+export const STAGE_LABELS: Record<PokemonStage, string> = {
+  learning: 'Learning',
+  wary: 'Wary',
+  mature: 'Mature',
+};
+
+export const STAGE_SHORT_LABELS: Record<PokemonStage, string> = {
+  learning: 'LEARNING',
+  wary: 'WARY',
+  mature: 'MATURE',
+};
+
+export interface StageConfig {
+  statMult: number;
+  hpMult: number;
+  energyBase: number;
+  accuracy: number;
+  maxDeviationDeg: number;
+  moveSpeedMult: number;
+  jumpMult: number;
+  gravityMult: number;
+  critBonus: number;
+  cdBonus: number;
+  chargeRate: number;
+}
+
+const STAGE_CONFIGS: Record<PokemonStage, StageConfig> = {
+  learning: {
+    statMult: 0.85,
+    hpMult: 0.85,
+    energyBase: 95,
+    accuracy: 74,
+    maxDeviationDeg: 9.5,
+    moveSpeedMult: 0.9,
+    jumpMult: 0.88,
+    gravityMult: 1.06,
+    critBonus: 0.0,
+    cdBonus: 0.0,
+    chargeRate: 14,
+  },
+  wary: {
+    statMult: 1.0,
+    hpMult: 1.0,
+    energyBase: 115,
+    accuracy: 88,
+    maxDeviationDeg: 4.0,
+    moveSpeedMult: 1.0,
+    jumpMult: 1.0,
+    gravityMult: 1.0,
+    critBonus: 0.02,
+    cdBonus: 0.16,
+    chargeRate: 19,
+  },
+  mature: {
+    statMult: 1.18,
+    hpMult: 1.18,
+    energyBase: 140,
+    accuracy: 98,
+    maxDeviationDeg: 1.0,
+    moveSpeedMult: 1.12,
+    jumpMult: 1.12,
+    gravityMult: 0.92,
+    critBonus: 0.04,
+    cdBonus: 0.32,
+    chargeRate: 25,
+  },
+};
+
+/**
+ * Maps a Pokémon's level to one of the 3 maturity stages:
+ * - Learning: Lv. 1–14
+ * - Wary:     Lv. 15–34
+ * - Mature:   Lv. 35+
+ * Stats ONLY depend on this stage (and evolution stage), never on raw level.
+ */
+export function getPokemonStage(levelOrStage: number | PokemonStage): PokemonStage {
+  if (typeof levelOrStage === 'string') return levelOrStage;
+  if (levelOrStage >= 35) return 'mature';
+  if (levelOrStage >= 15) return 'wary';
+  return 'learning';
+}
+
+export function getStageChargeMpPerSec(levelOrStage: number | PokemonStage): number {
+  return STAGE_CONFIGS[getPokemonStage(levelOrStage)].chargeRate;
+}
+
 export interface ComputedStats {
+  stage: PokemonStage;
   maxHp: number;
   maxMp: number;
   maxStamina: number;
@@ -9,17 +98,17 @@ export interface ComputedStats {
   spAttack: number;
   spDefense: number;
   speed: number;
-  accuracy: number; // 1 to 100 (scales logarithmically with level)
-  maxDeviationDeg: number; // max angle deviation in degrees: (4.6 - ln(lv))^2
-  moveSpeed: number; // pixels/sec (slower baseline + 60%-220% Speed + 1.1x-0.8x Weight factor)
-  jumpVelocity: number; // vertical launch speed scaled by Speed
-  jumpGravity: number; // gravity scaled so fast Pokémon jump snappier
-  critChance: number; // 0.04 to 0.16 scaled by Speed
-  cooldownRecoveryRate: number; // 0.65x (slowest) to 1.55x (fastest) ability cooldown recovery
+  accuracy: number; // 74 (Learning), 88 (Wary), 98 (Mature)
+  maxDeviationDeg: number;
+  moveSpeed: number; // pixels/sec (deliberately slower baseline so fast Pokémon truly shine!)
+  jumpVelocity: number;
+  jumpGravity: number;
+  critChance: number;
+  cooldownRecoveryRate: number;
 }
 
-// Grounded tactical pacing baseline: slow & deliberate at low levels, Mewtwo Lv.100 reaches peak speed!
-const BASELINE_MOVE_SPEED = 82;
+// Deliberately slower baseline so slow/average Pokémon feel grounded and fast Pokémon feel truly special!
+const BASELINE_MOVE_SPEED = 56;
 const MIN_BASE_SPEED = 15; // #079 Slowpoke
 const MAX_BASE_SPEED = 150; // #101 Electrode
 
@@ -38,20 +127,19 @@ export function getBaseStats(dexNumber: number): BaseStats {
 
 /**
  * Weight speed factor:
- * - Very light Pokémon (<= 5 kg)   -> 1.08× speed
- * - Very heavy Pokémon (>= 150 kg) -> 0.84× speed
+ * - Very light Pokémon (<= 5 kg)   -> 1.07× speed
+ * - Very heavy Pokémon (>= 150 kg) -> 0.85× speed
  */
 export function getWeightSpeedFactor(weightKg: number): number {
   const minW = Math.log(5);
   const maxW = Math.log(150);
   const w = Math.log(Math.max(1, weightKg));
   const t = Math.max(0, Math.min(1, (w - minW) / (maxW - minW)));
-  return 1.08 - t * 0.24;
+  return 1.07 - t * 0.22;
 }
 
 /**
- * Stretched experience curve: requires significantly more XP per level so leveling up feels earned!
- *   Lv 1 -> 0, Lv 5 -> 350, Lv 10 -> 3107, Lv 20 -> 27598
+ * Stretched experience curve: requires earned XP per level (levels unlock new moves & evolutions).
  */
 export function xpRequiredForLevel(level: number): number {
   if (level <= 1) return 0;
@@ -69,86 +157,107 @@ export function calcBattleXpReward(enemyDexNumber: number, enemyLevel: number, i
   return Math.max(12, Math.round(((baseYield * enemyLevel) / 5) * rareBonus));
 }
 
-// Evolution stage lookup for Gen 1 (Stage 0 = basic, Stage 1 = 1st evo, Stage 2 = final 3-stage evo)
-const STAGE_1_EVOS = new Set([
-  2, 5, 8, 11, 14, 17, 20, 22, 24, 26, 28, 30, 33, 36, 38, 40, 42, 44, 47, 49, 51, 53, 55, 57, 59,
-  61, 64, 67, 70, 73, 75, 78, 80, 82, 85, 87, 89, 91, 93, 97, 99, 101, 103, 105, 110, 112, 117, 119,
-  121, 130, 134, 135, 136, 139, 141, 148,
+// Evolution stage lookup for Gen 1:
+// Large power jumps between evolution stages (e.g. Venusaur is WAY stronger than Bulbasaur!)
+const LEGENDARY_DEX = new Set([144, 145, 146, 150, 151]);
+
+const STAGE_2_EVOS = new Set([
+  3, 6, 9, 12, 15, 18, 31, 34, 45, 62, 65, 68, 71, 76, 94, 149,
 ]);
-const STAGE_2_EVOS = new Set([3, 6, 9, 12, 15, 18, 31, 34, 45, 62, 65, 68, 71, 76, 94, 149]);
+
+// Middle stage of 3-stage evolution lines (Ivysaur, Charmeleon, Wartortle, Pidgeotto, etc.)
+const STAGE_1_MIDDLE_EVOS = new Set([
+  2, 5, 8, 11, 14, 17, 30, 33, 44, 61, 64, 67, 70, 75, 93, 148,
+]);
+
+// Final stage of 2-stage evolution lines (Raticate, Raichu, Arcanine, Gyarados, etc.)
+const STAGE_1_FINAL_EVOS = new Set([
+  20, 22, 24, 26, 28, 36, 38, 40, 42, 47, 49, 51, 53, 55, 57, 59,
+  73, 78, 80, 82, 85, 87, 89, 91, 97, 99, 101, 103, 105, 110, 112,
+  117, 119, 121, 130, 134, 135, 136, 139, 141,
+]);
+
+// Single-stage strong/rare Pokémon (Snorlax, Lapras, Aerodactyl, Scyther, etc.)
+const SINGLE_STAGE_STRONG = new Set([
+  106, 107, 113, 115, 122, 123, 124, 125, 126, 127, 128, 131, 137, 142, 143,
+]);
+
+// Single-stage regular Pokémon (Farfetch'd, Onix, Lickitung, Tangela, Ditto)
+const SINGLE_STAGE_REGULAR = new Set([83, 95, 108, 114, 132]);
 
 export function getEvolutionStageMultiplier(dexNumber: number): number {
-  if (STAGE_2_EVOS.has(dexNumber)) return 1.24;
-  if (STAGE_1_EVOS.has(dexNumber)) return 1.12;
+  if (LEGENDARY_DEX.has(dexNumber)) return 1.88;
+  if (STAGE_2_EVOS.has(dexNumber)) return 1.82;
+  if (STAGE_1_FINAL_EVOS.has(dexNumber)) return 1.50;
+  if (SINGLE_STAGE_STRONG.has(dexNumber)) return 1.48;
+  if (STAGE_1_MIDDLE_EVOS.has(dexNumber)) return 1.36;
+  if (SINGLE_STAGE_REGULAR.has(dexNumber)) return 1.18;
   return 1.0;
 }
 
 /**
- * Gently distinguishes stronger species without creating extreme same-level 1-shot ratios.
+ * Compresses the stat distance between species of the same evolution stage
+ * so every same-stage battle is close and challenging, while preserving each
+ * species' distinct strengths (fast, bulky, attacker, etc.).
  */
-function amplifyBaseStat(base: number): number {
-  return Math.max(15, Math.round(base * Math.pow(base / 65, 0.25)));
+function compressBaseStat(base: number): number {
+  return Math.max(45, Math.round(75 + (base - 75) * 0.35));
 }
 
 /**
- * Balanced Lv.1 -> Lv.100 progression:
- * - Low levels (Lv.1–15) move slowly and do short hops; Mewtwo Lv.100 reaches peak speed & jump!
- * - Combat stats scale cleanly with level so same-level neutral fights take 6–12 hits,
- *   while large level differences allow 1–2 hit knockouts.
+ * Stage-based battle stat computation:
+ * - Stats ONLY change based on maturity stage (Learning / Wary / Mature) and evolution stage.
+ * - Raw level does NOT alter stats (level is only for unlocking moves & triggering evolutions).
+ * - Within the same evolution stage, stat spread is tight so all fights are challenging.
+ * - Across evolution stages (e.g. Bulbasaur -> Ivysaur -> Venusaur), stats jump dramatically.
+ * - Overall movement speed is deliberately slower so genuinely fast Pokémon feel amazing!
  */
-export function computeBattleStats(dexNumber: number, level: number, weightKg = 20): ComputedStats {
+export function computeBattleStats(
+  dexNumber: number,
+  levelOrStage: number | PokemonStage,
+  weightKg = 20,
+): ComputedStats {
   const b = getBaseStats(dexNumber);
-  const lv = Math.max(1, Math.min(100, level));
+  const stage = getPokemonStage(levelOrStage);
+  const cfg = STAGE_CONFIGS[stage];
   const evoMult = getEvolutionStageMultiplier(dexNumber);
-  const lvProgress = (lv - 1) / 99; // 0.0 at Lv.1 -> 1.0 at Lv.100
 
-  const effHp = amplifyBaseStat(b.hp) * evoMult;
-  const effAtk = amplifyBaseStat(b.attack) * evoMult;
-  const effDef = amplifyBaseStat(b.defense) * evoMult;
-  const effSpA = amplifyBaseStat(b.spAttack) * evoMult;
-  const effSpD = amplifyBaseStat(b.spDefense) * evoMult;
-  const effSpd = amplifyBaseStat(b.speed) * evoMult;
+  const effHp = compressBaseStat(b.hp) * evoMult;
+  const effAtk = compressBaseStat(b.attack) * evoMult;
+  const effDef = compressBaseStat(b.defense) * evoMult;
+  const effSpA = compressBaseStat(b.spAttack) * evoMult;
+  const effSpD = compressBaseStat(b.spDefense) * evoMult;
+  const effSpd = compressBaseStat(b.speed) * evoMult;
 
-  // 3× HP scale, proportional linear level growth
-  const maxHp = Math.round((Math.floor((2 * effHp * lv) / 100) + lv + 14) * 3);
-  const attack = Math.floor((2 * effAtk * lv) / 100) + Math.round(lv * 0.45) + 6;
-  const defense = Math.floor((2 * effDef * lv) / 100) + Math.round(lv * 0.45) + 6;
-  const spAttack = Math.floor((2 * effSpA * lv) / 100) + Math.round(lv * 0.45) + 6;
-  const spDefense = Math.floor((2 * effSpD * lv) / 100) + Math.round(lv * 0.45) + 6;
-  const speed = Math.floor((2 * effSpd * lv) / 100) + Math.round(lv * 0.45) + 6;
+  const maxHp = Math.round(effHp * cfg.hpMult * 3.1);
+  const attack = Math.round(effAtk * cfg.statMult);
+  const defense = Math.round(effDef * cfg.statMult);
+  const spAttack = Math.round(effSpA * cfg.statMult);
+  const spDefense = Math.round(effSpD * cfg.statMult);
+  const speed = Math.round(effSpd * cfg.statMult);
 
-  // Max Energy (Special) & Max Stamina (Physical/Jump)
-  const maxMp = Math.floor((2 * b.spAttack * lv) / 100) + lv * 3 + 60;
-  const maxStamina = Math.floor((2 * b.attack * lv) / 100) + lv * 3 + 60;
+  // Max Energy (Special) & Max Stamina (Physical/Jump) depend only on stage + compressed stats
+  const maxMp = Math.round(cfg.energyBase + compressBaseStat(b.spAttack) * 0.65 * Math.sqrt(evoMult));
+  const maxStamina = Math.round(cfg.energyBase + compressBaseStat(b.attack) * 0.65 * Math.sqrt(evoMult));
 
-  // Level-dependent Accuracy (1..100) & angular deviation: (4.6 - ln(lv))^2 degrees
-  const baseSpread = Math.max(0, 4.6 - Math.log(lv));
-  const maxDeviationDeg = baseSpread * baseSpread;
-  const accuracy = Math.max(1, Math.min(100, Math.round(1 + ((4.6 - baseSpread) / 4.6) * 99)));
-
-  // Speed mapped across full Lv.1..100 range:
-  // Charmander Lv.5 ≈ 56 px/s, Lv.10 ≈ 69 px/s, Charmeleon Lv.28 ≈ 115 px/s, Mewtwo Lv.100 ≈ 315 px/s!
+  // Nonlinear speed curve: slow & average Pokémon move deliberately (35–60 px/s),
+  // while truly fast species (Pikachu, Jolteon, Alakazam, Dugtrio, Electrode) surge ahead (75–120+ px/s)!
   const t = Math.max(0, Math.min(1, (b.speed - MIN_BASE_SPEED) / (MAX_BASE_SPEED - MIN_BASE_SPEED)));
-  const speedMult = 0.62 + t * 1.08;
+  const speedCurve = 0.65 + 1.45 * Math.pow(t, 1.75);
   const weightFactor = getWeightSpeedFactor(weightKg);
-  const lvSpeedMult = 0.50 + 2.38 * Math.pow(lvProgress, 0.88);
-  const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedMult * weightFactor * lvSpeedMult);
+  const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedCurve * weightFactor * cfg.moveSpeedMult);
 
-  // Jump height & airtime mapped across full Lv.1..100 range:
-  // Lv.5 does a tiny hop (peak z ≈ 18px, 0.36s), Lv.28 medium hop (peak z ≈ 34px, 0.54s),
-  // Mewtwo Lv.100 leaps high (peak z ≈ 125px, 1.18s)!
-  const jumpScale = 0.82 + t * 0.30;
+  // Jump velocity & gravity scaled by stage + speed
+  const jumpScale = 0.85 + t * 0.28;
   const jumpWeight = Math.max(0.92, Math.min(1.04, weightFactor));
-  const jumpVelocity = Math.round(
-    (182 + 230 * Math.pow(lvProgress, 0.88)) * jumpScale * jumpWeight,
-  );
-  const jumpGravity = Math.round((1060 - 380 * Math.pow(lvProgress, 0.82)) * (0.94 + t * 0.12));
+  const jumpVelocity = Math.round(235 * cfg.jumpMult * jumpScale * jumpWeight);
+  const jumpGravity = Math.round(920 * cfg.gravityMult * (0.94 + t * 0.12));
 
-  const critChance = 0.04 + t * 0.08 + Math.min(0.06, lv * 0.0008);
-  // Cooldown recovery scales smoothly from Lv.1 to Lv.100
-  const cooldownRecoveryRate = Number((0.65 + t * 0.45 + Math.pow(lvProgress, 0.85) * 0.85).toFixed(2));
+  const critChance = Number((0.04 + t * 0.08 + cfg.critBonus).toFixed(3));
+  const cooldownRecoveryRate = Number((0.68 + t * 0.44 + cfg.cdBonus).toFixed(2));
 
   return {
+    stage,
     maxHp,
     maxMp,
     maxStamina,
@@ -157,8 +266,8 @@ export function computeBattleStats(dexNumber: number, level: number, weightKg = 
     spAttack,
     spDefense,
     speed,
-    accuracy,
-    maxDeviationDeg,
+    accuracy: cfg.accuracy,
+    maxDeviationDeg: cfg.maxDeviationDeg,
     moveSpeed,
     jumpVelocity,
     jumpGravity,
@@ -168,16 +277,15 @@ export function computeBattleStats(dexNumber: number, level: number, weightKg = 
 }
 
 /**
- * Deviates an aimed 360-degree direction vector by a random angle within
- * ±(4.6 - ln(level))^2 degrees.
+ * Deviates an aimed 360-degree direction vector by a random angle based on maturity stage
+ * (Learning: ±9.5°, Wary: ±4.0°, Mature: ±1.0°).
  */
 export function applyAccuracyDeviation(
   dirX: number,
   dirY: number,
-  level: number,
+  levelOrStage: number | PokemonStage,
 ): { x: number; y: number } {
-  const baseSpread = Math.max(0, 4.6 - Math.log(Math.max(1, level)));
-  const maxDevDeg = baseSpread * baseSpread;
+  const maxDevDeg = STAGE_CONFIGS[getPokemonStage(levelOrStage)].maxDeviationDeg;
   const offsetDeg = (Math.random() * 2 - 1) * maxDevDeg;
   const baseAngle = Math.atan2(dirY, dirX);
   const finalAngle = baseAngle + (offsetDeg * Math.PI) / 180;
@@ -185,13 +293,13 @@ export function applyAccuracyDeviation(
 }
 
 /**
- * Balanced real-time battle damage formula:
- * - Same-level, neutral-type, roughly equal Pokémon take 6–12 hits to KO (regardless of level!).
- * - Type advantage & stronger species shift this meaningfully without causing random same-level 1-shots.
- * - Large level gaps (e.g. Lv.25 vs Lv.10) scale up to 1–2 hit knockouts.
+ * Stage- & evolution-driven real-time battle damage formula (independent of raw level!):
+ * - Same-stage, same-evolution-tier fights take ~6–9 hits, keeping every battle tense & challenging.
+ * - Higher evolution stages (e.g. Venusaur vs Bulbasaur) have massively higher ATK/SP.A/DEF/HP,
+ *   allowing dominant 1–2 hit knockouts while taking minimal damage in return.
  */
 export function calculateDamage(params: {
-  level: number;
+  level?: number;
   defenderLevel?: number;
   power: number;
   isPhysical: boolean;
@@ -203,8 +311,6 @@ export function calculateDamage(params: {
   extraMultiplier?: number;
 }): number {
   const {
-    level,
-    defenderLevel = level,
     power,
     isPhysical,
     attacker,
@@ -218,17 +324,12 @@ export function calculateDamage(params: {
 
   const off = isPhysical ? attacker.attack : attacker.spAttack;
   const def = isPhysical ? defender.defense : defender.spDefense;
-  const statRatio = Math.pow(off / Math.max(1, def), 0.72);
+  const statRatio = Math.pow(off / Math.max(1, def), 1.1);
+  // Scales gently with attacker's offensive tier so equal-tier high-evo clashes still take ~7–8 hits
+  const tierScale = Math.pow(off / 56, 0.65);
 
   // Move power factor: power 40 -> 0.94, power 65 -> 1.14, power 95 -> 1.34, power 120 -> 1.49
   const powerFactor = 0.45 + Math.pow(Math.max(15, power) / 60, 0.68) * 0.65;
-
-  // Level-difference factor: 1.0x at equal levels; climbs sharply only on big level gaps
-  const lvRatio = (Math.max(1, level) + 4) / (Math.max(1, defenderLevel) + 4);
-  const lvFactor =
-    lvRatio >= 1
-      ? Math.pow(lvRatio, 1.35)
-      : Math.max(0.25, Math.pow(lvRatio, 1.15));
 
   // Balanced type effectiveness (2.0x -> 1.60x, 4.0x -> 2.20x, 0.5x -> 0.55x)
   const effTypeMult =
@@ -240,6 +341,7 @@ export function calculateDamage(params: {
   const critMult = isCrit ? 1.35 : 1.0;
   const variance = 0.9 + Math.random() * 0.14;
 
-  const baseDamage = defender.maxHp * 0.105 * powerFactor * statRatio * lvFactor;
+  const baseDamage = 24 * powerFactor * statRatio * tierScale;
   return Math.max(1, Math.round(baseDamage * stabMult * effTypeMult * critMult * extraMultiplier * variance));
 }
+

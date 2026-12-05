@@ -50,6 +50,7 @@ const STORY_SPRITE_IDS = [
   'npc_red_run',
   'npc_oak',
   'npc_blue',
+  'npc_brock',
   'npc_mom',
   'npc_daisy',
   'npc_aide',
@@ -58,6 +59,8 @@ const STORY_SPRITE_IDS = [
   'npc_dancer',
   'npc_mrs_charming',
   'npc_misty',
+  'npc_girl',
+  'npc_swimmer',
 ] as const;
 
 const storySpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
@@ -74,7 +77,7 @@ function getStorySprite(id: string): HTMLImageElement | null {
 
   const embedded = (window as unknown as { __EMBEDDED_SPRITES__?: Record<string, string> })
     .__EMBEDDED_SPRITES__?.[id];
-  img.src = embedded ? `data:image/png;base64,${embedded}` : `./sprites/${id}.png`;
+  img.src = embedded ? `data:image/png;base64,${embedded}` : `./sprites/${id}.png?v=firered2`;
   return null;
 }
 
@@ -814,7 +817,7 @@ export class StoryScene {
         this.pendingGymChallenge = {
           leaderInfo: {
             leaderName: 'Brock',
-            leaderSpriteId: 'npc_blue',
+            leaderSpriteId: 'npc_brock',
             badgeName: 'Boulder Badge',
             isGym: true,
             voiceGroup: 'brock',
@@ -1340,8 +1343,9 @@ export class StoryScene {
       case 'prof_oak':
         return 'npc_oak';
       case 'rival_blue':
-      case 'gym_brock':
         return 'npc_blue';
+      case 'gym_brock':
+        return 'npc_brock';
       case 'mom':
         return 'npc_mom';
       case 'nurse_joy':
@@ -1357,17 +1361,19 @@ export class StoryScene {
       case 'gym_misty':
         return 'npc_misty';
       case 'daisy':
+        return 'npc_daisy';
       case 'pallet_girl':
       case 'pewter_girl':
+        return 'npc_girl';
       case 'cerulean_swimmer':
-        return 'npc_daisy';
+        return 'npc_swimmer';
       default:
         return 'npc_aide';
     }
   }
 
   /**
-   * Renders 3-direction character sprites:
+   * Renders authentic GBA Pokémon FireRed 3-direction character sprites (32×48 frames):
    * - For Red while moving: strictly alternates [left-front (0) -> legs-together (1) -> right-front (2) -> legs-together (1)]
    *   synchronized to each tile step!
    * - When stopped: rests cleanly in legs-together pose (col 1 of `npc_red_run` so transition into/out of walking is seamless!).
@@ -1386,17 +1392,20 @@ export class StoryScene {
     if (spriteId === 'npc_red') {
       const runImg = getStorySprite('npc_red_run');
       if (runImg) {
+        const fw = Math.round(runImg.naturalWidth / 3);
+        const fh = Math.round(runImg.naturalHeight / 3);
         let col = 1; // Default: both feet resting level!
         let bob = 0;
         if (moving && this.stepProgress >= 0.18 && this.stepProgress < 0.82) {
-          col = this.stepParity === 0 ? 0 : 2; // 0 = left foot up / forward, 2 = right foot up / forward
+          col = this.stepParity === 0 ? 0 : 2; // 0 = left foot forward, 2 = right foot forward
           bob = facing === 'left' || facing === 'right' ? -0.8 : 0;
         }
         ctx.save();
         ctx.translate(x, y + bob);
         if (flipX) ctx.scale(-1, 1);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(runImg, col * 32, dirIdx * 36, 32, 36, -16, -24, 32, 36);
+        // Anchor feet cleanly at the bottom of the 32×32 tile (+14px from tile center)
+        ctx.drawImage(runImg, col * fw, dirIdx * fh, fw, fh, -16, 14 - fh, 32, fh);
         ctx.restore();
         return;
       }
@@ -1405,11 +1414,14 @@ export class StoryScene {
     const img = getStorySprite(spriteId);
     if (!img) return;
 
+    const fw = Math.round(img.naturalWidth / 3);
+    const fh = img.naturalHeight;
+
     ctx.save();
     ctx.translate(x, y);
     if (flipX) ctx.scale(-1, 1);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, dirIdx * 32, 0, 32, 36, -16, -24, 32, 36);
+    ctx.drawImage(img, dirIdx * fw, 0, fw, fh, -16, 14 - fh, 32, fh);
     ctx.restore();
   }
 

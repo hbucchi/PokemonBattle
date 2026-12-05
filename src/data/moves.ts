@@ -391,6 +391,96 @@ export function isMoveUnlocked(moveId: string, slotIndex: number, level: number)
   return level >= getMoveUnlockLevel(moveId, slotIndex);
 }
 
+const UNIVERSAL_NORMAL_MOVES = [
+  'tackle',
+  'scratch',
+  'quick_attack',
+  'headbutt',
+  'swift',
+  'take_down',
+  'body_slam',
+  'slash',
+  'double_edge',
+  'hyper_beam',
+];
+
+export interface LearnableMoveEntry {
+  moveId: string;
+  move: MoveDef;
+  unlockLevel: number;
+}
+
+/**
+ * Returns all moves a Pokémon species can learn as it levels up:
+ * - Its 4 signature moves (slot 0 always unlocked at Lv.1)
+ * - All catalog moves matching any of its types (excluding boss-only Teleport unless native)
+ * - Core universal Normal-type moves
+ * Sorted by unlock level ascending.
+ */
+export function getLearnableMovesForSpecies(
+  speciesMoves: readonly string[],
+  speciesTypes: readonly PokemonType[],
+): LearnableMoveEntry[] {
+  const bestLevel = new Map<string, number>();
+
+  const register = (moveId: string, unlockLv: number) => {
+    if (!MOVES[moveId]) return;
+    const prev = bestLevel.get(moveId);
+    if (prev === undefined || unlockLv < prev) {
+      bestLevel.set(moveId, unlockLv);
+    }
+  };
+
+  // 1. Signature moves
+  speciesMoves.forEach((id, idx) => {
+    register(id, getMoveUnlockLevel(id, idx));
+  });
+
+  // 2. All moves matching the species' types
+  const nativeHasTeleport = speciesMoves.includes('teleport');
+  const typeSet = new Set<PokemonType>(speciesTypes);
+  for (const [id, def] of Object.entries(MOVES)) {
+    if (id === 'teleport' && !nativeHasTeleport) continue;
+    if (typeSet.has(def.type)) {
+      register(id, getMoveUnlockLevel(id, 1));
+    }
+  }
+
+  // 3. Universal Normal moves
+  for (const id of UNIVERSAL_NORMAL_MOVES) {
+    register(id, getMoveUnlockLevel(id, 1));
+  }
+
+  const entries: LearnableMoveEntry[] = [];
+  for (const [moveId, unlockLevel] of bestLevel.entries()) {
+    const move = MOVES[moveId];
+    if (move) entries.push({ moveId, move, unlockLevel });
+  }
+
+  entries.sort((a, b) => a.unlockLevel - b.unlockLevel || a.move.name.localeCompare(b.move.name));
+  return entries;
+}
+
+export function getUnlockedMovesForSpecies(
+  speciesMoves: readonly string[],
+  speciesTypes: readonly PokemonType[],
+  level: number,
+): LearnableMoveEntry[] {
+  return getLearnableMovesForSpecies(speciesMoves, speciesTypes).filter((e) => level >= e.unlockLevel);
+}
+
+export function getNewlyUnlockedMoves(
+  speciesMoves: readonly string[],
+  speciesTypes: readonly PokemonType[],
+  oldLevel: number,
+  newLevel: number,
+): LearnableMoveEntry[] {
+  if (newLevel <= oldLevel) return [];
+  return getLearnableMovesForSpecies(speciesMoves, speciesTypes).filter(
+    (e) => e.unlockLevel > oldLevel && e.unlockLevel <= newLevel,
+  );
+}
+
 const CROSS4_MOVES = new Set([
   'fire_spin',
   'whirlpool',
