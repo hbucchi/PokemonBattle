@@ -66,8 +66,8 @@
             <div class="gb-menu-body">
               <div class="menu-main-list">
                 <button type="button" id="mode-btn-story" class="menu-main-btn">
-                  <span>🏡 STORY MODE</span>
-                  <span class="menu-main-sub">Pallet Town → Route 1 → Route 2 → Brock's Gym (Start Lv.5 Charmander)</span>
+                  <span>🏡 STORY MODE (LOAD / NEW / DELETE)</span>
+                  <span class="menu-main-sub">Load a saved game, start a new adventure in Prof. Oak's Lab, or manage save slots</span>
                 </button>
                 <button type="button" id="mode-btn-arena" class="menu-main-btn wild-btn-capture">
                   <span>⚔️ ARENA MODE (LV. 50)</span>
@@ -79,6 +79,29 @@
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- Save / Load / New / Delete Game Modal -->
+        <div id="save-slots-modal" class="gb-menu hidden" role="dialog" aria-label="Story Mode Save Slots">
+          <div class="gb-menu-window save-slots-window">
+            <div class="gb-menu-header">
+              <span>STORY MODE — LOAD / NEW / DELETE</span>
+              <div class="gb-menu-header-actions">
+                <button type="button" id="save-slots-back" class="gb-menu-small">◀ BACK</button>
+              </div>
+            </div>
+            <div id="save-slots-body" class="gb-menu-body"></div>
+          </div>
+        </div>
+
+        <!-- Prof. Oak's Table Starter Selection Confirmation Modal -->
+        <div id="starter-pick-modal" class="gb-menu hidden" role="dialog" aria-label="Choose Your Starter Pokémon">
+          <div class="gb-menu-window wild-choice-window">
+            <div class="gb-menu-header">
+              <span id="starter-pick-title">PROF. OAK'S TABLE</span>
+            </div>
+            <div id="starter-pick-body" class="gb-menu-body"></div>
           </div>
         </div>
 

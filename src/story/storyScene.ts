@@ -1,5 +1,9 @@
 import { AudioManager } from '../engine/audio';
 import type { ObstacleKind, VoiceGroup } from '../battle/battleScene';
+import type { PartyMember } from '../battle/entities';
+import { getMaxSpawnLevel, getMinSpawnLevel, MYTHICAL_LV50_IDS, RARE_LV40_IDS } from '../data/evolutions';
+import { ALL_SPECIES_SORTED, POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
+import { getTypeMultiplier } from '../data/types';
 import { InputManager } from '../engine/input';
 import {
   isTileSolid,
@@ -9,6 +13,67 @@ import {
   TileKind,
   WarpDef,
 } from './palletTownMaps';
+
+/**
+ * Picks a Pokémon species for Gary that beats the player's lead Pokémon's type
+ * (classic starter triangle for starters; best type-counter species matching playerLevel for any other Pokémon).
+ */
+function pickGaryCounterSpecies(playerSpecies: PokemonSpecies, playerLevel: number): PokemonSpecies {
+  const id = playerSpecies.id;
+  // Classic starter counter triangle (evolves alongside player's level!)
+  if (id === 'bulbasaur' || id === 'ivysaur' || id === 'venusaur') {
+    if (playerLevel >= 36) return POKEMON_SPECIES.charizard;
+    if (playerLevel >= 16) return POKEMON_SPECIES.charmeleon;
+    return POKEMON_SPECIES.charmander;
+  }
+  if (id === 'charmander' || id === 'charmeleon' || id === 'charizard') {
+    if (playerLevel >= 36) return POKEMON_SPECIES.blastoise;
+    if (playerLevel >= 16) return POKEMON_SPECIES.wartortle;
+    return POKEMON_SPECIES.squirtle;
+  }
+  if (id === 'squirtle' || id === 'wartortle' || id === 'blastoise') {
+    if (playerLevel >= 32) return POKEMON_SPECIES.venusaur;
+    if (playerLevel >= 16) return POKEMON_SPECIES.ivysaur;
+    return POKEMON_SPECIES.bulbasaur;
+  }
+
+  // General type counter for any other Pokémon at the same level
+  const validPool = ALL_SPECIES_SORTED.filter((sp) => {
+    if (sp.id === playerSpecies.id) return false;
+    if (playerLevel < 40 && (RARE_LV40_IDS.has(sp.id) || MYTHICAL_LV50_IDS.has(sp.id))) return false;
+    return playerLevel >= getMinSpawnLevel(sp.id) && playerLevel <= getMaxSpawnLevel(sp.id);
+  });
+  const pool = validPool.length > 0 ? validPool : ALL_SPECIES_SORTED;
+
+  let bestScore = -999;
+  let bestCandidates: PokemonSpecies[] = [];
+
+  for (const cand of pool) {
+    // Best offensive multiplier of candidate's types against player's types
+    let offBest = 0;
+    for (const ct of cand.types) {
+      offBest = Math.max(offBest, getTypeMultiplier(ct, playerSpecies.types));
+    }
+    // Worst incoming multiplier of player's types against candidate's types
+    let defWorst = 0;
+    for (const pt of playerSpecies.types) {
+      defWorst = Math.max(defWorst, getTypeMultiplier(pt, cand.types));
+    }
+    // Strongly reward super-effective offense (>=2x) and resisting player's type (<=0.5x)
+    const score = offBest * 3 - defWorst * 1.5;
+    if (score > bestScore + 0.01) {
+      bestScore = score;
+      bestCandidates = [cand];
+    } else if (Math.abs(score - bestScore) <= 0.01) {
+      bestCandidates.push(cand);
+    }
+  }
+
+  if (bestCandidates.length > 0) {
+    return bestCandidates[Math.floor(Math.random() * bestCandidates.length)];
+  }
+  return POKEMON_SPECIES.squirtle;
+}
 
 const TILE = 32;
 const TILE_STEP_DURATION = 0.255; // Smooth, relaxed tile-to-tile walking cadence (~3.9 tiles/sec)
@@ -144,6 +209,7 @@ export class StoryScene {
       leaderSpriteId: string;
       badgeName?: string;
       isGym: boolean;
+      keepExactLevels?: boolean;
       voiceGroup?: VoiceGroup;
       posePrefix?: string;
       victoryLines: string[];
@@ -154,6 +220,12 @@ export class StoryScene {
   ) => void;
   private hasBadgeCheck?: (badgeName: string) => boolean;
   private onHealParty?: () => void;
+  private starterStateProvider?: () => {
+    hasStarter: boolean;
+    starterSpeciesId?: string;
+    leadMember: PartyMember | null;
+  };
+  private onStarterPick?: (speciesId: 'bulbasaur' | 'charmander' | 'squirtle') => void;
 
   constructor(
     private readonly input: InputManager,
@@ -201,6 +273,22 @@ export class StoryScene {
     this.hasBadgeCheck = cb;
   }
 
+  public setStarterStateProvider(
+    cb: () => {
+      hasStarter: boolean;
+      starterSpeciesId?: string;
+      leadMember: PartyMember | null;
+    },
+  ): void {
+    this.starterStateProvider = cb;
+  }
+
+  public setStarterPickListener(
+    cb: (speciesId: 'bulbasaur' | 'charmander' | 'squirtle') => void,
+  ): void {
+    this.onStarterPick = cb;
+  }
+
   public setGymChallengeListener(
     cb: (
       leaderInfo: {
@@ -208,6 +296,7 @@ export class StoryScene {
         leaderSpriteId: string;
         badgeName?: string;
         isGym: boolean;
+        keepExactLevels?: boolean;
         voiceGroup?: VoiceGroup;
         posePrefix?: string;
         victoryLines: string[];
@@ -326,6 +415,31 @@ export class StoryScene {
     this.syncMusic();
   }
 
+  public resetToOaksLab(): void {
+    this.mapId = 'oaks_lab';
+    this.snapToTile(6, 6, 'up');
+    this.dialogLines = [
+      'PROF. OAK: Welcome, RED! Before you head out on your journey, you need your very first POKéMON!',
+      'PROF. OAK: Walk over to the table on my right and choose one of the 3 POKé BALLS: BULBASAUR, CHARMANDER, or SQUIRTLE!',
+    ];
+    this.dialogIndex = 0;
+    this.pendingWarp = null;
+    this.pendingNpcBattle = null;
+    this.pendingGymChallenge = null;
+    this.fadeAlpha = 0;
+    this.fadeDir = 'none';
+    this.syncMusic();
+  }
+
+  public showStarterChosenDialog(speciesName: string): void {
+    this.audio.play('catch_success', 0.28);
+    this.openDialog([
+      `RED received ${speciesName.toUpperCase()} from PROF. OAK!`,
+      `PROF. OAK: ${speciesName.toUpperCase()} is full of energy! Take great care of your new partner!`,
+      `GARY: Hey, RED! Now that you picked ${speciesName.toUpperCase()}, come talk to me for a battle!`,
+    ]);
+  }
+
   private lastSafePoint: { mapId: StoryMapId; x: number; y: number; label: string } = {
     mapId: 'pallet_town',
     x: 5,
@@ -339,6 +453,7 @@ export class StoryScene {
       leaderSpriteId: string;
       badgeName?: string;
       isGym: boolean;
+      keepExactLevels?: boolean;
       voiceGroup?: VoiceGroup;
       posePrefix?: string;
       victoryLines: string[];
@@ -618,6 +733,16 @@ export class StoryScene {
 
     // 2. 10% wild Pokémon encounter roll per tall_grass tile step
     if (map.tiles[ty]?.[tx] === 'tall_grass') {
+      const starterState = this.starterStateProvider?.();
+      if (starterState && !starterState.hasStarter) {
+        this.isMoving = false;
+        this.autoWalkPath = [];
+        this.openDialog([
+          "PROF. OAK: Hey! Wait! Don't go out into the tall grass without a POKéMON!",
+          "Visit PROF. OAK'S LAB and pick one of the 3 POKé BALLS on the table first!",
+        ]);
+        return true;
+      }
       if (Math.random() < WILD_GRASS_CHANCE_PER_STEP) {
         this.isMoving = false;
         this.autoWalkPath = [];
@@ -733,6 +858,56 @@ export class StoryScene {
             : this.facing === 'left'
               ? 'right'
               : 'left';
+      if (npc.id === 'prof_oak') {
+        const st = this.starterStateProvider?.();
+        if (st && !st.hasStarter) {
+          this.openDialog([
+            'PROF. OAK: Welcome, RED! Before you set off on your journey, you need your very own POKéMON!',
+            'PROF. OAK: Walk over to the table on my right and choose one of the 3 POKé BALLS: BULBASAUR, CHARMANDER, or SQUIRTLE!',
+          ]);
+        } else {
+          const starterName = st?.starterSpeciesId
+            ? POKEMON_SPECIES[st.starterSpeciesId]?.name.toUpperCase() ?? 'your partner'
+            : 'your partner';
+          this.openDialog([
+            `PROF. OAK: Look how happy ${starterName} is! Train hard, learn new moves, and grow from LEARNING to MATURE!`,
+            'PROF. OAK: My nephew GARY is right over there if you want a challenging battle anytime!',
+          ]);
+        }
+        return true;
+      }
+      if (npc.id === 'rival_blue') {
+        const st = this.starterStateProvider?.();
+        if (st && (!st.hasStarter || !st.leadMember)) {
+          this.openDialog([
+            'GARY: Yo, RED! Gramps wants you to pick one of the 3 POKé BALLS on the table first.',
+            'GARY: Go choose your POKéMON, then come back and battle me!',
+          ]);
+          return true;
+        }
+        const lead = st?.leadMember;
+        const leadSp = lead?.species ?? POKEMON_SPECIES.charmander;
+        const matchLv = lead?.level ?? 5;
+        const counterSp = pickGaryCounterSpecies(leadSp, matchLv);
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Gary',
+            leaderSpriteId: 'npc_blue',
+            isGym: false,
+            keepExactLevels: true,
+            victoryLines: [
+              `GARY: WHAT?! Unbelievable! I even picked ${counterSp.name.toUpperCase()} to counter your ${leadSp.name.toUpperCase()}!`,
+              'GARY: Smell ya later, RED! Talk to me anytime when you want another rival showdown!',
+            ],
+          },
+          roster: [{ speciesId: counterSp.id, level: matchLv }],
+        };
+        this.openDialog([
+          `GARY: Heh, ready to battle, RED? I brought my Lv.${matchLv} ${counterSp.name.toUpperCase()} — it beats your ${leadSp.name.toUpperCase()}'s type!`,
+          'GARY: Let\'s see what you\'ve got!',
+        ]);
+        return true;
+      }
       if (npc.id === 'nurse_joy') {
         this.lastSafePoint = {
           mapId: 'pewter_city',
@@ -744,6 +919,22 @@ export class StoryScene {
         this.audio.play('catch_success', 0.25);
         this.openDialog(npc.lines);
         return true;
+      }
+      // Guard all trainer/gym challenges if the player has not chosen a starter yet
+      if (
+        npc.id === 'trainer_route1_charming' ||
+        npc.id === 'trainer_route2' ||
+        npc.id === 'trainer_pallet_dancer' ||
+        npc.id === 'gym_brock' ||
+        npc.id === 'gym_misty'
+      ) {
+        const st = this.starterStateProvider?.();
+        if (st && !st.hasStarter) {
+          this.openDialog([
+            "You don't have a POKéMON yet! Visit PROF. OAK'S LAB and choose one of the 3 POKé BALLS on the table first!",
+          ]);
+          return true;
+        }
       }
       if (npc.id === 'trainer_route1_charming') {
         this.pendingGymChallenge = {
@@ -895,6 +1086,28 @@ export class StoryScene {
     }
     const inter = map.interactables.find((it) => it.x === target.tx && it.y === target.ty);
     if (inter) {
+      if (map.id === 'oaks_lab' && target.ty === 3 && (target.tx === 8 || target.tx === 9 || target.tx === 10)) {
+        const starterMap: Record<number, 'bulbasaur' | 'charmander' | 'squirtle'> = {
+          8: 'bulbasaur',
+          9: 'charmander',
+          10: 'squirtle',
+        };
+        const pickedId = starterMap[target.tx];
+        const st = this.starterStateProvider?.();
+        if (st && !st.hasStarter) {
+          this.audio.play('ui_dialog_blip', 0.16);
+          this.onStarterPick?.(pickedId);
+          return true;
+        }
+        const chosenName = st?.starterSpeciesId
+          ? POKEMON_SPECIES[st.starterSpeciesId]?.name.toUpperCase() ?? 'your starter'
+          : 'your starter';
+        this.openDialog([
+          ...inter.lines,
+          `You already chose ${chosenName}! Leave the other POKé BALLS for PROF. OAK's research.`,
+        ]);
+        return true;
+      }
       this.openDialog(inter.lines);
       return true;
     }

@@ -870,3 +870,202 @@ body {
   font-weight: 900;
 }
 
+/* Save / Load / New / Delete Game Modal */
+.save-slots-window {
+  width: min(520px, 94%);
+}
+
+.save-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.save-slot-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.save-slot-card.current {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.save-slot-card.empty {
+  border-style: dashed;
+  background: #f8fafc;
+}
+
+.save-slot-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.save-slot-thumb {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+
+.save-slot-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.save-slot-icon.empty-icon {
+  background: #e2e8f0;
+  color: #64748b;
+}
+
+.save-slot-icon.lab-icon {
+  background: #dbeafe;
+}
+
+.save-slot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.save-slot-title {
+  font-size: 11px;
+  font-weight: 900;
+  color: #1e3a8a;
+  letter-spacing: 0.4px;
+}
+
+.save-active-tag {
+  background: #2563eb;
+  color: #ffffff;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 8.5px;
+  margin-left: 4px;
+}
+
+.save-slot-lead {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.save-slot-meta {
+  font-size: 10px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.save-slot-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.save-btn {
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 2px solid transparent;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.save-btn-load {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.save-btn-load:hover {
+  background: #1d4ed8;
+}
+
+.save-btn-new {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.save-btn-new:hover {
+  background: #15803d;
+}
+
+.save-btn-del {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.save-btn-del.confirming {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #991b1b;
+}
+
+.save-btn-cancel {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+/* Prof. Oak Starter Pick Modal */
+.starter-pick-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 6px 4px;
+}
+
+.starter-pick-thumb {
+  width: 84px;
+  height: 84px;
+}
+
+.starter-pick-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.starter-pick-types {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+
+.starter-pick-desc {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  line-height: 1.4;
+  max-width: 340px;
+}
+
+.starter-pick-btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+

@@ -534,21 +534,19 @@ function buildOaksLab(): StoryMapDef {
         isLabCoat: true,
         lines: [
           'OAK: Welcome, RED! This is my POKéMON Research Lab.',
-          'Those 3 POKé BALLS on the table hold BULBASAUR, CHARMANDER, and SQUIRTLE.',
-          'Press SELECT anytime if you want to jump into Random Arena battles!',
+          'Step over to the table on my right and choose one of the 3 POKé BALLS: BULBASAUR, CHARMANDER, or SQUIRTLE!',
         ],
       },
       {
         id: 'rival_blue',
-        name: 'BLUE',
+        name: 'GARY',
         x: 4,
         y: 4,
         facing: 'down',
         shirtColor: '#2563eb',
         hairColor: '#92400e',
         lines: [
-          "BLUE: Yo, RED! Gramps isn't letting us head out to Route 1 just yet.",
-          "Don't fall behind once we start our journey!",
+          'GARY: Yo, RED! Pick your starter from Gramps\' table and then battle me!',
         ],
       },
       {

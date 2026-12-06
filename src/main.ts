@@ -231,13 +231,202 @@ const modeBtnStory = document.getElementById('mode-btn-story') as HTMLButtonElem
 const modeBtnArena = document.getElementById('mode-btn-arena') as HTMLButtonElement | null;
 const modeBtnSandbox = document.getElementById('mode-btn-sandbox') as HTMLButtonElement | null;
 
-modeBtnStory?.addEventListener('click', () => {
+// Save / Load / New / Delete Game Modal
+const saveSlotsModal = document.getElementById('save-slots-modal') as HTMLDivElement | null;
+const saveSlotsBody = document.getElementById('save-slots-body') as HTMLDivElement | null;
+const saveSlotsBack = document.getElementById('save-slots-back') as HTMLButtonElement | null;
+let saveSlotsReturnTo: 'mode' | 'pause' = 'mode';
+let confirmDeleteSlot: number | null = null;
+
+function formatSavedTime(ts?: number): string {
+  if (!ts) return '';
+  try {
+    const d = new Date(ts);
+    return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function renderSaveSlotsModal(): void {
+  if (!saveSlotsBody) return;
+  const slots = scene.listSaveSlots();
+  const activeSlot = scene.getActiveSaveSlot();
+
+  const rowsHtml = slots
+    .map((s) => {
+      const isCurrent = s.exists && s.slot === activeSlot;
+      if (!s.exists) {
+        return `
+          <div class="save-slot-card empty">
+            <div class="save-slot-left">
+              <div class="save-slot-icon empty-icon">+</div>
+              <div class="save-slot-info">
+                <div class="save-slot-title">SLOT ${s.slot} — EMPTY</div>
+                <div class="save-slot-meta">Start a brand-new adventure in Prof. Oak's Lab!</div>
+              </div>
+            </div>
+            <div class="save-slot-actions">
+              <button type="button" class="save-btn save-btn-new" data-slot-new="${s.slot}">✨ NEW GAME</button>
+            </div>
+          </div>
+        `;
+      }
+
+      const thumbHtml = s.leadSpeciesId
+        ? `<div class="poke-thumb save-slot-thumb" style="background-image:url('${getSpriteThumbUrl(s.leadSpeciesId)}')"></div>`
+        : `<div class="save-slot-icon lab-icon">🧪</div>`;
+      const stageBadge = s.leadStage
+        ? `<span class="stage-pill stage-${s.leadStage}">${STAGE_SHORT_LABELS[s.leadStage]}</span>`
+        : '';
+      const leadLine = s.starterChosen && s.leadName
+        ? `Lv.${s.leadLevel ?? 5} ${s.leadName} ${stageBadge}`
+        : `In Prof. Oak's Lab (Choose Starter)`;
+      const timeStr = formatSavedTime(s.savedAt);
+      const isConfirmingDel = confirmDeleteSlot === s.slot;
+
+      return `
+        <div class="save-slot-card${isCurrent ? ' current' : ''}">
+          <div class="save-slot-left">
+            ${thumbHtml}
+            <div class="save-slot-info">
+              <div class="save-slot-title">
+                SLOT ${s.slot}${isCurrent ? ' <span class="save-active-tag">ACTIVE</span>' : ''}
+              </div>
+              <div class="save-slot-lead">${leadLine}</div>
+              <div class="save-slot-meta">
+                Party: ${s.partyCount} • Badges: ${s.badgeCount}/8 • Caught: ${s.caughtCount}${timeStr ? ` • ${timeStr}` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="save-slot-actions">
+            <button type="button" class="save-btn save-btn-load" data-slot-load="${s.slot}">▶ LOAD</button>
+            <button type="button" class="save-btn save-btn-del${isConfirmingDel ? ' confirming' : ''}" data-slot-del="${s.slot}">
+              ${isConfirmingDel ? 'CONFIRM?' : '🗑 DELETE'}
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  saveSlotsBody.innerHTML = `<div class="save-slots-list">${rowsHtml}</div>`;
+
+  saveSlotsBody.querySelectorAll<HTMLButtonElement>('[data-slot-new]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const slot = Number(btn.dataset.slotNew ?? 1);
+      confirmDeleteSlot = null;
+      scene.startNewStoryGame(slot);
+      saveSlotsModal?.classList.add('hidden');
+      modeSelectModal?.classList.add('hidden');
+      draftModal?.classList.add('hidden');
+      closeActiveMenu();
+      activeMode = 'story';
+      storyScene.resetToOaksLab();
+      canvas.focus();
+    });
+  });
+
+  saveSlotsBody.querySelectorAll<HTMLButtonElement>('[data-slot-load]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const slot = Number(btn.dataset.slotLoad ?? 1);
+      confirmDeleteSlot = null;
+      scene.loadStorySlot(slot);
+      saveSlotsModal?.classList.add('hidden');
+      modeSelectModal?.classList.add('hidden');
+      draftModal?.classList.add('hidden');
+      closeActiveMenu();
+      activeMode = 'story';
+      if (!scene.hasStarterChosen()) {
+        storyScene.resetToOaksLab();
+      } else {
+        storyScene.resetToPalletTown();
+      }
+      canvas.focus();
+    });
+  });
+
+  saveSlotsBody.querySelectorAll<HTMLButtonElement>('[data-slot-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const slot = Number(btn.dataset.slotDel ?? 1);
+      if (confirmDeleteSlot !== slot) {
+        confirmDeleteSlot = slot;
+        renderSaveSlotsModal();
+        return;
+      }
+      confirmDeleteSlot = null;
+      scene.deleteStorySlot(slot);
+      renderSaveSlotsModal();
+    });
+  });
+}
+
+function openSaveSlotsModal(returnTo: 'mode' | 'pause'): void {
+  saveSlotsReturnTo = returnTo;
+  confirmDeleteSlot = null;
   modeSelectModal?.classList.add('hidden');
   draftModal?.classList.add('hidden');
-  scene.enterStoryMode();
-  activeMode = 'story';
-  storyScene.syncMusic();
-  canvas.focus();
+  saveSlotsModal?.classList.remove('hidden');
+  renderSaveSlotsModal();
+}
+
+saveSlotsBack?.addEventListener('click', () => {
+  confirmDeleteSlot = null;
+  saveSlotsModal?.classList.add('hidden');
+  if (saveSlotsReturnTo === 'mode') {
+    modeSelectModal?.classList.remove('hidden');
+  } else {
+    canvas.focus();
+  }
+});
+
+// Prof. Oak's Table Starter Selection Confirmation Modal
+const starterPickModal = document.getElementById('starter-pick-modal') as HTMLDivElement | null;
+const starterPickTitle = document.getElementById('starter-pick-title') as HTMLSpanElement | null;
+const starterPickBody = document.getElementById('starter-pick-body') as HTMLDivElement | null;
+
+const STARTER_BLURBS: Record<'bulbasaur' | 'charmander' | 'squirtle', string> = {
+  bulbasaur: 'A calm Grass/Poison partner with balanced stats and strong Vine Whip & Razor Leaf attacks.',
+  charmander: 'A fiery Fire partner with high offense, quick reflexes, and blazing Ember & Flamethrower moves.',
+  squirtle: 'A sturdy Water partner with tough defense and crisp Bubble & Water Gun attacks.',
+};
+
+function openStarterPickModal(speciesId: 'bulbasaur' | 'charmander' | 'squirtle'): void {
+  if (!starterPickModal || !starterPickTitle || !starterPickBody) return;
+  const sp = POKEMON_SPECIES[speciesId];
+  if (!sp) return;
+  starterPickTitle.textContent = `CHOOSE ${sp.name.toUpperCase()}?`;
+  const typeBadges = sp.types
+    .map((t) => `<span class="move-type-badge" style="background:${TYPE_COLORS[t]}">${t.toUpperCase()}</span>`)
+    .join(' ');
+  starterPickBody.innerHTML = `
+    <div class="starter-pick-wrap">
+      <div class="poke-thumb starter-pick-thumb" style="background-image:url('${getSpriteThumbUrl(sp.id)}')"></div>
+      <div class="starter-pick-name">#${String(sp.dexNumber).padStart(3, '0')} ${sp.name}</div>
+      <div class="starter-pick-types">${typeBadges}</div>
+      <div class="starter-pick-desc">${STARTER_BLURBS[speciesId]}</div>
+      <div class="starter-pick-btns">
+        <button type="button" id="btn-confirm-starter" class="save-btn save-btn-new">✓ YES, CHOOSE ${sp.name.toUpperCase()}!</button>
+        <button type="button" id="btn-cancel-starter" class="save-btn save-btn-cancel">✕ LOOK AT OTHERS</button>
+      </div>
+    </div>
+  `;
+  starterPickModal.classList.remove('hidden');
+
+  starterPickBody.querySelector<HTMLButtonElement>('#btn-confirm-starter')?.addEventListener('click', () => {
+    scene.chooseStarter(speciesId);
+    starterPickModal.classList.add('hidden');
+    storyScene.showStarterChosenDialog(sp.name);
+    canvas.focus();
+  });
+  starterPickBody.querySelector<HTMLButtonElement>('#btn-cancel-starter')?.addEventListener('click', () => {
+    starterPickModal.classList.add('hidden');
+    canvas.focus();
+  });
+}
+
+modeBtnStory?.addEventListener('click', () => {
+  openSaveSlotsModal('mode');
 });
 
 modeBtnArena?.addEventListener('click', () => {
@@ -419,6 +608,10 @@ function renderMenu(): void {
           <span>▶ TRAINER CARD</span>
           <span class="menu-main-sub">Badges: ${summary.badges.length}/8 • Caught: ${summary.caughtCount}</span>
         </button>
+        <button type="button" class="menu-main-btn" data-nav="save_slots">
+          <span>▶ LOAD / NEW / DELETE GAME</span>
+          <span class="menu-main-sub">Active Save: Slot ${scene.getActiveSaveSlot()} (auto-saved)</span>
+        </button>
         <button type="button" class="menu-main-btn" data-nav="mode_select">
           <span>▶ MAIN MENU (STORY / ARENA LV.50)</span>
           <span class="menu-main-sub">Switch between Story Mode &amp; Lv.50 Arena</span>
@@ -443,6 +636,9 @@ function renderMenu(): void {
         } else if (nav === 'trainer') {
           currentMenuView = 'trainer';
           renderMenu();
+        } else if (nav === 'save_slots') {
+          closeActiveMenu();
+          openSaveSlotsModal('pause');
         } else if (nav === 'mode_select') {
           closeActiveMenu();
           modeSelectModal?.classList.remove('hidden');
@@ -782,6 +978,14 @@ scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
 storyScene.setHealPartyListener(() => scene.healPartyFull());
 storyScene.setBadgeChecker((badgeName) => scene.hasBadge(badgeName));
+storyScene.setStarterStateProvider(() => ({
+  hasStarter: scene.hasStarterChosen(),
+  starterSpeciesId: scene.getStarterSpeciesId(),
+  leadMember: scene.getStoryLeadMember(),
+}));
+storyScene.setStarterPickListener((speciesId) => {
+  openStarterPickModal(speciesId);
+});
 storyScene.setGymChallengeListener((leaderInfo, roster, randomTeamCount, allowedObstacles) => {
   wildChoiceModal?.classList.add('hidden');
   activeMode = 'battle';

@@ -81,6 +81,21 @@ export interface BattleUiSnapshot {
   canAdvance: boolean;
 }
 
+export interface SaveSlotSummary {
+  slot: number;
+  exists: boolean;
+  starterChosen: boolean;
+  starterSpeciesId?: string;
+  leadSpeciesId?: string;
+  leadName?: string;
+  leadLevel?: number;
+  leadStage?: PokemonStage;
+  partyCount: number;
+  badgeCount: number;
+  caughtCount: number;
+  savedAt?: number;
+}
+
 const ARENA = {
   left: 24,
   top: 78,
@@ -270,6 +285,7 @@ export class BattleScene {
     leaderSpriteId: string;
     badgeName?: string;
     isGym: boolean;
+    keepExactLevels?: boolean;
     voiceGroup?: VoiceGroup;
     posePrefix?: string;
     victoryLines: string[];
@@ -351,20 +367,196 @@ export class BattleScene {
 
   private storyParty: PartyMember[] = [];
   private storyActiveIndex = 0;
+  private starterChosen = false;
+  private starterSpeciesId: string | undefined = undefined;
+  private activeSaveSlot = 1;
   private readonly STORY_SAVE_KEY = 'pokemonbattle_story_save_v1';
+  private readonly STORY_SLOT_PREFIX = 'pokemonbattle_story_slot_';
+  private readonly ACTIVE_SLOT_KEY = 'pokemonbattle_active_slot';
+
+  private getSlotKey(slot: number): string {
+    return `${this.STORY_SLOT_PREFIX}${Math.max(1, Math.min(3, Math.floor(slot)))}`;
+  }
+
+  private migrateLegacySaveIfNeeded(): void {
+    try {
+      const legacy = window.localStorage.getItem(this.STORY_SAVE_KEY);
+      if (legacy && !window.localStorage.getItem(this.getSlotKey(1))) {
+        window.localStorage.setItem(this.getSlotKey(1), legacy);
+      }
+      const savedActive = Number(window.localStorage.getItem(this.ACTIVE_SLOT_KEY));
+      if (savedActive >= 1 && savedActive <= 3) {
+        this.activeSaveSlot = savedActive;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   private setupInitialBackdrop(): void {
+    this.migrateLegacySaveIfNeeded();
     this.loadStoryState();
-    this.party = this.storyParty;
-    this.activePartyIndex = this.storyActiveIndex;
+    this.party =
+      this.storyParty.length > 0
+        ? this.storyParty
+        : [createPartyMember(POKEMON_SPECIES.charmander, 5)];
+    this.activePartyIndex = Math.min(this.storyActiveIndex, Math.max(0, this.party.length - 1));
     this.awaitingDraft = true;
     this.spawnNextRandomEncounter(true);
   }
 
-  public enterStoryMode(): void {
-    if (this.storyParty.length === 0) {
-      this.loadStoryState();
+  public getActiveSaveSlot(): number {
+    return this.activeSaveSlot;
+  }
+
+  public hasStarterChosen(): boolean {
+    return this.starterChosen && this.storyParty.length > 0;
+  }
+
+  public getStarterSpeciesId(): string | undefined {
+    return this.starterSpeciesId;
+  }
+
+  public getStoryLeadMember(): PartyMember | null {
+    return this.storyParty[this.storyActiveIndex] ?? this.storyParty[0] ?? null;
+  }
+
+  public chooseStarter(speciesId: 'bulbasaur' | 'charmander' | 'squirtle'): void {
+    const sp = POKEMON_SPECIES[speciesId];
+    if (!sp) return;
+    this.storyParty = [createPartyMember(sp, 5)];
+    this.storyActiveIndex = 0;
+    this.starterChosen = true;
+    this.starterSpeciesId = speciesId;
+    this.party = this.storyParty;
+    this.activePartyIndex = 0;
+    this.saveStoryState();
+  }
+
+  public listSaveSlots(): SaveSlotSummary[] {
+    this.migrateLegacySaveIfNeeded();
+    const summaries: SaveSlotSummary[] = [];
+    for (let slot = 1; slot <= 3; slot++) {
+      try {
+        const raw = window.localStorage.getItem(this.getSlotKey(slot));
+        if (!raw) {
+          summaries.push({
+            slot,
+            exists: false,
+            starterChosen: false,
+            partyCount: 0,
+            badgeCount: 0,
+            caughtCount: 0,
+          });
+          continue;
+        }
+        const data = JSON.parse(raw) as {
+          activeIndex?: number;
+          starterChosen?: boolean;
+          starterSpeciesId?: string;
+          savedAt?: number;
+          badges?: string[];
+          caughtNames?: string[];
+          party?: Array<{ speciesId: string; level: number }>;
+        };
+        const partyArr = Array.isArray(data.party) ? data.party : [];
+        const leadIdx = Math.max(0, Math.min(partyArr.length - 1, data.activeIndex ?? 0));
+        const lead = partyArr[leadIdx];
+        const leadSp = lead ? POKEMON_SPECIES[lead.speciesId] : undefined;
+        const chosen = typeof data.starterChosen === 'boolean' ? data.starterChosen : partyArr.length > 0;
+        summaries.push({
+          slot,
+          exists: true,
+          starterChosen: chosen,
+          starterSpeciesId: data.starterSpeciesId ?? lead?.speciesId,
+          leadSpeciesId: leadSp?.id,
+          leadName: leadSp?.name,
+          leadLevel: lead?.level,
+          leadStage: lead ? getPokemonStage(lead.level || 5) : undefined,
+          partyCount: partyArr.length,
+          badgeCount: Array.isArray(data.badges) ? data.badges.length : 0,
+          caughtCount: Array.isArray(data.caughtNames) ? data.caughtNames.length : 0,
+          savedAt: typeof data.savedAt === 'number' ? data.savedAt : undefined,
+        });
+      } catch {
+        summaries.push({
+          slot,
+          exists: false,
+          starterChosen: false,
+          partyCount: 0,
+          badgeCount: 0,
+          caughtCount: 0,
+        });
+      }
     }
+    return summaries;
+  }
+
+  public startNewStoryGame(slot: number): void {
+    this.activeSaveSlot = Math.max(1, Math.min(3, Math.floor(slot)));
+    try {
+      window.localStorage.setItem(this.ACTIVE_SLOT_KEY, String(this.activeSaveSlot));
+    } catch {
+      // ignore
+    }
+    this.storyParty = [];
+    this.storyActiveIndex = 0;
+    this.starterChosen = false;
+    this.starterSpeciesId = undefined;
+    this.caughtNames = [];
+    this.badges = [];
+    this.speciesDefeatCount.clear();
+    this.potions = 5;
+    this.ethers = 5;
+    this.pokeballCount = 10;
+    this.battleMode = 'story_wild';
+    this.party = this.storyParty;
+    this.activePartyIndex = 0;
+    this.saveStoryState();
+  }
+
+  public loadStorySlot(slot: number): boolean {
+    const clamped = Math.max(1, Math.min(3, Math.floor(slot)));
+    this.activeSaveSlot = clamped;
+    try {
+      window.localStorage.setItem(this.ACTIVE_SLOT_KEY, String(clamped));
+    } catch {
+      // ignore
+    }
+    const loaded = this.loadStoryState(clamped);
+    this.battleMode = 'story_wild';
+    this.party = this.storyParty;
+    this.activePartyIndex = Math.min(this.storyActiveIndex, Math.max(0, this.storyParty.length - 1));
+    return loaded;
+  }
+
+  public deleteStorySlot(slot: number): void {
+    const clamped = Math.max(1, Math.min(3, Math.floor(slot)));
+    try {
+      window.localStorage.removeItem(this.getSlotKey(clamped));
+      if (clamped === 1) {
+        window.localStorage.removeItem(this.STORY_SAVE_KEY);
+      }
+    } catch {
+      // ignore
+    }
+    if (this.activeSaveSlot === clamped) {
+      this.storyParty = [];
+      this.storyActiveIndex = 0;
+      this.starterChosen = false;
+      this.starterSpeciesId = undefined;
+      this.caughtNames = [];
+      this.badges = [];
+      this.speciesDefeatCount.clear();
+      this.potions = 5;
+      this.ethers = 5;
+      this.pokeballCount = 10;
+      this.party = this.storyParty;
+      this.activePartyIndex = 0;
+    }
+  }
+
+  public enterStoryMode(): void {
     this.battleMode = 'story_wild';
     this.party = this.storyParty;
     this.activePartyIndex = Math.min(this.storyActiveIndex, Math.max(0, this.storyParty.length - 1));
@@ -398,22 +590,7 @@ export class BattleScene {
   }
 
   public resetStorySave(): void {
-    try {
-      window.localStorage.removeItem(this.STORY_SAVE_KEY);
-    } catch {
-      // ignore storage errors
-    }
-    this.storyParty = [createPartyMember(POKEMON_SPECIES.charmander, 5)];
-    this.storyActiveIndex = 0;
-    this.caughtNames = [];
-    this.badges = [];
-    this.speciesDefeatCount.clear();
-    this.potions = 5;
-    this.ethers = 5;
-    this.pokeballCount = 10;
-    this.party = this.storyParty;
-    this.activePartyIndex = 0;
-    this.saveStoryState();
+    this.startNewStoryGame(this.activeSaveSlot);
   }
 
   public saveStoryState(): void {
@@ -423,6 +600,9 @@ export class BattleScene {
     try {
       const payload = {
         hpScale3x: true,
+        starterChosen: this.starterChosen,
+        starterSpeciesId: this.starterSpeciesId,
+        savedAt: Date.now(),
         activeIndex: this.storyActiveIndex,
         potions: this.potions,
         ethers: this.ethers,
@@ -441,18 +621,20 @@ export class BattleScene {
           stamina: m.stamina,
         })),
       };
-      window.localStorage.setItem(this.STORY_SAVE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(this.getSlotKey(this.activeSaveSlot), JSON.stringify(payload));
     } catch {
       // ignore storage quota/privacy errors
     }
   }
 
-  private loadStoryState(): void {
+  private loadStoryState(slot = this.activeSaveSlot): boolean {
     try {
-      const raw = window.localStorage.getItem(this.STORY_SAVE_KEY);
+      const raw = window.localStorage.getItem(this.getSlotKey(slot));
       if (raw) {
         const data = JSON.parse(raw) as {
           hpScale3x?: boolean;
+          starterChosen?: boolean;
+          starterSpeciesId?: string;
           activeIndex?: number;
           potions?: number;
           ethers?: number;
@@ -471,9 +653,9 @@ export class BattleScene {
             stamina: number;
           }>;
         };
-        if (Array.isArray(data.party) && data.party.length > 0) {
-          const hpSaveMult = data.hpScale3x ? 1 : 3;
-          const restored: PartyMember[] = [];
+        const hpSaveMult = data.hpScale3x ? 1 : 3;
+        const restored: PartyMember[] = [];
+        if (Array.isArray(data.party)) {
           for (const p of data.party) {
             const sp = POKEMON_SPECIES[p.speciesId];
             if (!sp) continue;
@@ -497,26 +679,36 @@ export class BattleScene {
             m.stamina = Math.max(0, Math.min(m.stats.maxStamina, p.stamina ?? m.stats.maxStamina));
             restored.push(m);
           }
-          if (restored.length > 0) {
-            this.storyParty = restored;
-            this.storyActiveIndex = Math.max(0, Math.min(restored.length - 1, data.activeIndex ?? 0));
-            if (typeof data.potions === 'number') this.potions = data.potions;
-            if (typeof data.ethers === 'number') this.ethers = data.ethers;
-            if (typeof data.pokeballCount === 'number') this.pokeballCount = data.pokeballCount;
-            if (Array.isArray(data.caughtNames)) this.caughtNames = data.caughtNames;
-            if (Array.isArray(data.badges)) this.badges = data.badges;
-            if (Array.isArray(data.speciesDefeatCount)) {
-              this.speciesDefeatCount = new Map(data.speciesDefeatCount);
-            }
-            return;
-          }
         }
+        this.storyParty = restored;
+        this.storyActiveIndex = Math.max(0, Math.min(Math.max(0, restored.length - 1), data.activeIndex ?? 0));
+        this.starterChosen =
+          typeof data.starterChosen === 'boolean' ? data.starterChosen : restored.length > 0;
+        this.starterSpeciesId = data.starterSpeciesId ?? restored[0]?.species.id;
+        this.potions = typeof data.potions === 'number' ? data.potions : 5;
+        this.ethers = typeof data.ethers === 'number' ? data.ethers : 5;
+        this.pokeballCount = typeof data.pokeballCount === 'number' ? data.pokeballCount : 10;
+        this.caughtNames = Array.isArray(data.caughtNames) ? data.caughtNames : [];
+        this.badges = Array.isArray(data.badges) ? data.badges : [];
+        this.speciesDefeatCount = Array.isArray(data.speciesDefeatCount)
+          ? new Map(data.speciesDefeatCount)
+          : new Map();
+        return true;
       }
     } catch {
-      // fall through to fresh save
+      // fall through to fresh unsaved state
     }
-    this.storyParty = [createPartyMember(POKEMON_SPECIES.charmander, 5)];
+    this.storyParty = [];
     this.storyActiveIndex = 0;
+    this.starterChosen = false;
+    this.starterSpeciesId = undefined;
+    this.caughtNames = [];
+    this.badges = [];
+    this.speciesDefeatCount.clear();
+    this.potions = 5;
+    this.ethers = 5;
+    this.pokeballCount = 10;
+    return false;
   }
 
   public setMenuToggleListener(cb: (open: boolean) => void): void {
@@ -807,6 +999,7 @@ export class BattleScene {
       leaderSpriteId: string;
       badgeName?: string;
       isGym: boolean;
+      keepExactLevels?: boolean;
       voiceGroup?: VoiceGroup;
       posePrefix?: string;
       victoryLines: string[];
@@ -815,9 +1008,7 @@ export class BattleScene {
     randomTeamCount?: number,
     allowedObstacles?: ObstacleKind[],
   ): void {
-    if (this.storyParty.length === 0) {
-      this.loadStoryState();
-    }
+    if (this.storyParty.length === 0) return;
 
     const avgLv =
       this.storyParty.reduce((sum, m) => sum + m.level, 0) /
@@ -850,8 +1041,8 @@ export class BattleScene {
         picked.push({ speciesId: candidate.id, level: scaledNonGymLv });
       }
       finalRoster = picked;
-    } else if (!leaderInfo.isGym) {
-      // All non-Gym trainers scale to 70% of the player's average level; Gym Leaders keep fixed levels
+    } else if (!leaderInfo.isGym && !leaderInfo.keepExactLevels) {
+      // Regular non-Gym trainers scale to 70% of the player's average level; Gym Leaders & Gary keep exact levels
       finalRoster = finalRoster.map((entry) => ({ ...entry, level: scaledNonGymLv }));
     }
 
