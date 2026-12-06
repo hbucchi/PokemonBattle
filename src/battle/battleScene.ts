@@ -279,7 +279,7 @@ export class BattleScene {
   private mistyKoVoiceBag: string[] = [];
   private mistyWinVoiceBag: string[] = [];
   private mistyLoseVoiceBag: string[] = [];
-  private activeGymRoster: Array<{ speciesId: string; level: number }> = [];
+  private activeGymRoster: Array<{ speciesId: string; level: number; forcedStage?: PokemonStage }> = [];
   private activeGymInfo: {
     leaderName: string;
     leaderSpriteId: string;
@@ -472,7 +472,7 @@ export class BattleScene {
           leadSpeciesId: leadSp?.id,
           leadName: leadSp?.name,
           leadLevel: lead?.level,
-          leadStage: lead ? getPokemonStage(lead.level || 5) : undefined,
+          leadStage: lead ? getPokemonStage(lead.level || 5, leadSp?.dexNumber) : undefined,
           partyCount: partyArr.length,
           badgeCount: Array.isArray(data.badges) ? data.badges.length : 0,
           caughtCount: Array.isArray(data.caughtNames) ? data.caughtNames.length : 0,
@@ -1010,14 +1010,11 @@ export class BattleScene {
   ): void {
     if (this.storyParty.length === 0) return;
 
-    const avgLv =
-      this.storyParty.reduce((sum, m) => sum + m.level, 0) /
-      Math.max(1, this.storyParty.length);
-    const scaledNonGymLv = Math.max(1, Math.round(avgLv * 0.7));
+    // All trainers match the player's exact number of Pokémon, exact levels, and exact tiers!
+    const targetCount = Math.max(1, this.storyParty.length);
+    const basePoolIds: string[] = [];
 
-    let finalRoster = roster;
-    if (randomTeamCount && randomTeamCount > 0) {
-      // Non-Gym random rosters scale to 70% of player's average level (minimum Lv. 1)
+    if (randomTeamCount && randomTeamCount > 0 && roster.length === 0) {
       const baseBugPlantIds = [
         'bulbasaur',
         'caterpie',
@@ -1029,28 +1026,54 @@ export class BattleScene {
         'exeggcute',
         'tangela',
       ];
-      const pool = baseBugPlantIds
-        .map((id) => POKEMON_SPECIES[id])
-        .filter((sp): sp is PokemonSpecies => Boolean(sp));
-      const picked: Array<{ speciesId: string; level: number }> = [];
-      const used = new Set<string>();
-      while (picked.length < randomTeamCount && used.size < pool.length) {
-        const candidate = pool[Math.floor(Math.random() * pool.length)];
-        if (used.has(candidate.id)) continue;
-        used.add(candidate.id);
-        picked.push({ speciesId: candidate.id, level: scaledNonGymLv });
+      const shuffled = [...baseBugPlantIds].sort(() => Math.random() - 0.5);
+      basePoolIds.push(...shuffled);
+    } else {
+      for (const entry of roster) {
+        if (POKEMON_SPECIES[entry.speciesId]) {
+          basePoolIds.push(entry.speciesId);
+        }
       }
-      finalRoster = picked;
-    } else if (!leaderInfo.isGym && !leaderInfo.keepExactLevels) {
-      // Regular non-Gym trainers scale to 70% of the player's average level; Gym Leaders & Gary keep exact levels
-      finalRoster = finalRoster.map((entry) => ({ ...entry, level: scaledNonGymLv }));
     }
+
+    if (basePoolIds.length === 0) {
+      basePoolIds.push('pidgey');
+    }
+
+    // If player has more Pokémon than the trainer's base roster, pad with same-type Gen 1 species (or cycle)
+    const trainerTypes = new Set(
+      basePoolIds.flatMap((id) => POKEMON_SPECIES[id]?.types ?? []),
+    );
+    const sameTypeExtras = ALL_SPECIES_SORTED.filter(
+      (sp) => !basePoolIds.includes(sp.id) && sp.types.some((t) => trainerTypes.has(t)),
+    ).sort(() => Math.random() - 0.5);
+
+    const speciesSequence: string[] = [];
+    for (let i = 0; i < targetCount; i++) {
+      if (i < basePoolIds.length) {
+        speciesSequence.push(basePoolIds[i]);
+      } else if (sameTypeExtras.length > 0) {
+        speciesSequence.push(sameTypeExtras.shift()!.id);
+      } else {
+        speciesSequence.push(basePoolIds[i % basePoolIds.length]);
+      }
+    }
+
+    const finalRoster: Array<{ speciesId: string; level: number; forcedStage: PokemonStage }> =
+      speciesSequence.map((speciesId, idx) => {
+        const pm = this.storyParty[idx] ?? this.storyParty[0];
+        return {
+          speciesId,
+          level: pm.level,
+          forcedStage: pm.stage,
+        };
+      });
 
     if (finalRoster.length === 0) return;
     this.activeGymInfo = leaderInfo;
     this.activeGymRoster = finalRoster.slice(1);
     const first = finalRoster[0];
-    this.startWildStoryBattle(first.speciesId, first.level, true, allowedObstacles);
+    this.startWildStoryBattle(first.speciesId, first.level, true, allowedObstacles, first.forcedStage);
 
     // Play non-repeating ElevenLabs v3 challenge voice line for Brock or Female NPC!
     this.playOpponentVoice(leaderInfo.voiceGroup, 'intro');
@@ -1078,6 +1101,7 @@ export class BattleScene {
     level = 5,
     isGymBattle = false,
     allowedObstacles?: ObstacleKind[],
+    forcedStage?: PokemonStage,
   ): void {
     this.battleMode = 'story_wild';
     if (!isGymBattle) {
@@ -1142,7 +1166,7 @@ export class BattleScene {
     this.generateBattleObstacles(effectiveAllowed);
     this.battleCamInitialized = false;
     this.player = this.makeFighter(activeMember, false, 156, 240, 1, 0);
-    this.enemy = this.makeFighter(createPartyMember(wildSpecies, level), true, 564, 240, -1, 0);
+    this.enemy = this.makeFighter(createPartyMember(wildSpecies, level, forcedStage), true, 564, 240, -1, 0);
     this.attacks = [];
     this.pokeballs = [];
     this.particles = [];
@@ -3461,7 +3485,14 @@ export class BattleScene {
         calcBattleXpReward(nextSpecies.dexNumber, nextEntry.level, true),
       );
       this.enemyXpGrantedSoFar = 0;
-      this.enemy = this.makeFighter(createPartyMember(nextSpecies, nextEntry.level), true, 564, 240, -1, 0);
+      this.enemy = this.makeFighter(
+        createPartyMember(nextSpecies, nextEntry.level, nextEntry.forcedStage),
+        true,
+        564,
+        240,
+        -1,
+        0,
+      );
       this.resolveFighterObstacles(this.enemy);
       this.enemy.invulnTimer = 0.7;
       this.attacks = [];
@@ -3588,7 +3619,7 @@ export class BattleScene {
       }
 
       // Stats ONLY change when maturity stage changes (Learning -> Wary -> Mature)
-      const nextStage = getPokemonStage(member.level);
+      const nextStage = getPokemonStage(member.level, member.species.dexNumber);
       if (nextStage !== member.stage) {
         const oldMaxHp = member.stats.maxHp;
         const oldMaxMp = member.stats.maxMp;

@@ -134,8 +134,12 @@ export interface FloatingText {
   scale: number;
 }
 
-export function createPartyMember(species: PokemonSpecies, level = 5): PartyMember {
-  const stage = getPokemonStage(level);
+export function createPartyMember(
+  species: PokemonSpecies,
+  level = 5,
+  forcedStage?: PokemonStage,
+): PartyMember {
+  const stage = forcedStage ?? getPokemonStage(level, species.dexNumber);
   const stats = computeBattleStats(species.dexNumber, stage, species.weightKg);
   return {
     species,

@@ -126,6 +126,10 @@ const STORY_SPRITE_IDS = [
   'npc_misty',
   'npc_girl',
   'npc_swimmer',
+  'npc_youngster',
+  'npc_hiker',
+  'npc_camper',
+  'npc_psychic',
 ] as const;
 
 const storySpriteCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
@@ -926,6 +930,11 @@ export class StoryScene {
         npc.id === 'trainer_route1_charming' ||
         npc.id === 'trainer_route2' ||
         npc.id === 'trainer_pallet_dancer' ||
+        npc.id === 'trainer_pallet_joey' ||
+        npc.id === 'trainer_pewter_hiker' ||
+        npc.id === 'trainer_pewter_camper' ||
+        npc.id === 'trainer_cerulean_swimmer' ||
+        npc.id === 'trainer_cerulean_psychic' ||
         npc.id === 'gym_brock' ||
         npc.id === 'gym_misty'
       ) {
@@ -936,6 +945,123 @@ export class StoryScene {
           ]);
           return true;
         }
+      }
+      if (npc.id === 'trainer_pallet_joey') {
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Youngster Joey',
+            leaderSpriteId: 'npc_youngster',
+            isGym: false,
+            posePrefix: 'gary',
+            victoryLines: [
+              'YOUNGSTER JOEY: Whoa!! Your team beat even my top-percentage RATTATA!',
+              'YOUNGSTER JOEY: Come battle me in PALLET TOWN anytime!',
+            ],
+          },
+          roster: [
+            { speciesId: 'rattata', level: 5 },
+            { speciesId: 'pidgey', level: 5 },
+            { speciesId: 'spearow', level: 5 },
+          ],
+        };
+        this.openDialog([
+          'YOUNGSTER JOEY: Hey! My RATTATA and PIDGEY are in the top percentage! Let\'s battle!',
+        ]);
+        return true;
+      }
+      if (npc.id === 'trainer_pewter_hiker') {
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Hiker Bruno',
+            leaderSpriteId: 'npc_hiker',
+            isGym: false,
+            posePrefix: 'brock',
+            victoryLines: [
+              'HIKER BRUNO: Bwahaha! You crushed my rocks! You are definitely ready for BROCK!',
+              'HIKER BRUNO: Talk to me in PEWTER CITY whenever you want a tough rematch!',
+            ],
+          },
+          roster: [
+            { speciesId: 'geodude', level: 10 },
+            { speciesId: 'sandshrew', level: 10 },
+            { speciesId: 'rhyhorn', level: 10 },
+          ],
+        };
+        this.openDialog([
+          'HIKER BRUNO: Bwahaha! Let\'s see if your team can crack my Rock & Ground squad!',
+        ]);
+        return true;
+      }
+      if (npc.id === 'trainer_pewter_camper') {
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Camper Leo',
+            leaderSpriteId: 'npc_camper',
+            isGym: false,
+            posePrefix: 'gary',
+            victoryLines: [
+              'CAMPER LEO: Nice moves! That was an awesome PEWTER CITY battle!',
+              'CAMPER LEO: Challenge me again anytime you pass through PEWTER CITY!',
+            ],
+          },
+          roster: [
+            { speciesId: 'nidoran-m', level: 10 },
+            { speciesId: 'bellsprout', level: 10 },
+            { speciesId: 'ekans', level: 10 },
+          ],
+        };
+        this.openDialog([
+          'CAMPER LEO: Ready for a real PEWTER CITY warm-up?! Show me what your team can do!',
+        ]);
+        return true;
+      }
+      if (npc.id === 'trainer_cerulean_swimmer') {
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Swimmer Marina',
+            leaderSpriteId: 'npc_swimmer',
+            isGym: false,
+            voiceGroup: 'misty_young',
+            posePrefix: 'misty',
+            victoryLines: [
+              'SWIMMER MARINA: Splash out! You surfed right past my Water POKéMON!',
+              'SWIMMER MARINA: Come find me in CERULEAN CITY anytime for another round!',
+            ],
+          },
+          roster: [
+            { speciesId: 'poliwag', level: 18 },
+            { speciesId: 'horsea', level: 18 },
+            { speciesId: 'goldeen', level: 18 },
+          ],
+        };
+        this.openDialog([
+          'SWIMMER MARINA: Think you can ride CERULEAN CITY\'s waves?! Battle my Water team!',
+        ]);
+        return true;
+      }
+      if (npc.id === 'trainer_cerulean_psychic') {
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: 'Psychic Luna',
+            leaderSpriteId: 'npc_psychic',
+            isGym: false,
+            voiceGroup: 'aria_young_v2',
+            posePrefix: 'aria',
+            victoryLines: [
+              'PSYCHIC LUNA: Incredible... I didn\'t foresee a strategy that sharp!',
+              'PSYCHIC LUNA: Return to me in CERULEAN CITY whenever you seek another mental duel!',
+            ],
+          },
+          roster: [
+            { speciesId: 'abra', level: 18 },
+            { speciesId: 'drowzee', level: 18 },
+            { speciesId: 'jigglypuff', level: 18 },
+          ],
+        };
+        this.openDialog([
+          'PSYCHIC LUNA: I foresaw our clash in CERULEAN CITY! Let\'s test your team\'s power!',
+        ]);
+        return true;
       }
       if (npc.id === 'trainer_route1_charming') {
         this.pendingGymChallenge = {
@@ -1581,7 +1707,16 @@ export class StoryScene {
       case 'pewter_girl':
         return 'npc_girl';
       case 'cerulean_swimmer':
+      case 'trainer_cerulean_swimmer':
         return 'npc_swimmer';
+      case 'trainer_pallet_joey':
+        return 'npc_youngster';
+      case 'trainer_pewter_hiker':
+        return 'npc_hiker';
+      case 'trainer_pewter_camper':
+        return 'npc_camper';
+      case 'trainer_cerulean_psychic':
+        return 'npc_psychic';
       default:
         return 'npc_aide';
     }

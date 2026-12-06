@@ -261,7 +261,19 @@ function buildPalletTown(): StoryMapDef {
         shirtColor: '#be123c',
         hairColor: '#7c2d12',
         lines: [
-          'DANCER CARMEN: Care for a graceful 2-on-2 dance right here in PALLET TOWN, darling?',
+          'DANCER CARMEN: Care for a graceful dance battle right here in PALLET TOWN, darling?',
+        ],
+      },
+      {
+        id: 'trainer_pallet_joey',
+        name: 'YOUNGSTER JOEY',
+        x: 13,
+        y: 9,
+        facing: 'down',
+        shirtColor: '#eab308',
+        hairColor: '#1e293b',
+        lines: [
+          'YOUNGSTER JOEY: My RATTATA and PIDGEY are in the top percentage! Wanna battle?!',
         ],
       },
     ],
@@ -980,6 +992,30 @@ function buildPewterCity(): StoryMapDef {
           'Talk to NURSE JOY across the counter inside to heal your team and set your checkpoint!',
         ],
       },
+      {
+        id: 'trainer_pewter_hiker',
+        name: 'HIKER BRUNO',
+        x: 7,
+        y: 15,
+        facing: 'right',
+        shirtColor: '#78350f',
+        hairColor: '#1e293b',
+        lines: [
+          'HIKER BRUNO: Bwahaha! Test your squad against my rock-solid GEODUDE and SANDSHREW!',
+        ],
+      },
+      {
+        id: 'trainer_pewter_camper',
+        name: 'CAMPER LEO',
+        x: 18,
+        y: 12,
+        facing: 'down',
+        shirtColor: '#15803d',
+        hairColor: '#92400e',
+        lines: [
+          'CAMPER LEO: Ready for a real PEWTER CITY warm-up before BROCK?! Let\'s battle!',
+        ],
+      },
     ],
   };
 }
@@ -1223,6 +1259,30 @@ function buildCeruleanCity(): StoryMapDef {
         lines: [
           'Welcome to CERULEAN CITY!',
           'MISTY is waiting inside the CERULEAN GYM just to the west — her STARMIE is super fast!',
+        ],
+      },
+      {
+        id: 'trainer_cerulean_swimmer',
+        name: 'SWIMMER MARINA',
+        x: 7,
+        y: 13,
+        facing: 'right',
+        shirtColor: '#0284c7',
+        hairColor: '#f59e0b',
+        lines: [
+          'SWIMMER MARINA: Think you can handle CERULEAN CITY\'s waves?! Battle my Water team!',
+        ],
+      },
+      {
+        id: 'trainer_cerulean_psychic',
+        name: 'PSYCHIC LUNA',
+        x: 14,
+        y: 14,
+        facing: 'left',
+        shirtColor: '#7e22ce',
+        hairColor: '#1e293b',
+        lines: [
+          'PSYCHIC LUNA: I foresaw our clash in CERULEAN CITY! Let\'s test your mind and team!',
         ],
       },
     ],

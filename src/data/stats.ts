@@ -71,21 +71,47 @@ const STAGE_CONFIGS: Record<PokemonStage, StageConfig> = {
 };
 
 /**
- * Maps a Pokémon's level to one of the 3 maturity stages:
- * - Learning: Lv. 1–14
- * - Wary:     Lv. 15–34
- * - Mature:   Lv. 35+
+ * Returns how many levels a Pokémon needs per maturity tier (5–8 levels depending on species):
+ * - Fast-maturing species (low BST): 5 levels (Wary Lv.6, Mature Lv.11)
+ * - Standard species:                6 levels (Wary Lv.7, Mature Lv.13)
+ * - Mid-tier species:                7 levels (Wary Lv.8, Mature Lv.15)
+ * - Late-blooming / powerful:        8 levels (Wary Lv.9, Mature Lv.17)
+ */
+export function getStageLevelStep(dexNumber: number): number {
+  const b = getBaseStats(dexNumber);
+  const bst = b.hp + b.attack + b.defense + b.spAttack + b.spDefense + b.speed;
+  if (bst <= 290) return 5;
+  if (bst <= 360) return 6;
+  if (bst <= 460) return 7;
+  return 8;
+}
+
+export function getStageThresholds(dexNumber: number): { waryLevel: number; matureLevel: number } {
+  const step = getStageLevelStep(dexNumber);
+  return { waryLevel: 1 + step, matureLevel: 1 + step * 2 };
+}
+
+/**
+ * Maps a Pokémon's level to one of the 3 maturity stages (every 5–8 levels depending on species):
+ * - Learning -> Wary -> Mature
  * Stats ONLY depend on this stage (and evolution stage), never on raw level.
  */
-export function getPokemonStage(levelOrStage: number | PokemonStage): PokemonStage {
+export function getPokemonStage(
+  levelOrStage: number | PokemonStage,
+  dexNumber?: number,
+): PokemonStage {
   if (typeof levelOrStage === 'string') return levelOrStage;
-  if (levelOrStage >= 35) return 'mature';
-  if (levelOrStage >= 15) return 'wary';
+  const step = dexNumber !== undefined ? getStageLevelStep(dexNumber) : 6;
+  if (levelOrStage >= 1 + step * 2) return 'mature';
+  if (levelOrStage >= 1 + step) return 'wary';
   return 'learning';
 }
 
-export function getStageChargeMpPerSec(levelOrStage: number | PokemonStage): number {
-  return STAGE_CONFIGS[getPokemonStage(levelOrStage)].chargeRate;
+export function getStageChargeMpPerSec(
+  levelOrStage: number | PokemonStage,
+  dexNumber?: number,
+): number {
+  return STAGE_CONFIGS[getPokemonStage(levelOrStage, dexNumber)].chargeRate;
 }
 
 export interface ComputedStats {
@@ -218,7 +244,7 @@ export function computeBattleStats(
   weightKg = 20,
 ): ComputedStats {
   const b = getBaseStats(dexNumber);
-  const stage = getPokemonStage(levelOrStage);
+  const stage = getPokemonStage(levelOrStage, dexNumber);
   const cfg = STAGE_CONFIGS[stage];
   const evoMult = getEvolutionStageMultiplier(dexNumber);
 
