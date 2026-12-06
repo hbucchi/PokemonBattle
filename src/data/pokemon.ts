@@ -537,17 +537,17 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
 
 import { MOVES } from './moves';
 
-const FALLBACK_SPECIAL_BY_TYPE: Record<string, string> = {
+const FALLBACK_RANGED_SPECIAL_BY_TYPE: Record<string, string> = {
   fire: 'ember',
   water: 'water_gun',
-  grass: 'razor_leaf',
-  electric: 'shock_wave',
+  grass: 'absorb',
+  electric: 'thundershock',
   ice: 'ice_beam',
   psychic: 'confusion',
   ghost: 'night_shade',
   poison: 'acid',
   dragon: 'dragon_rage',
-  fairy: 'dazzling_gleam',
+  fairy: 'moonblast',
   flying: 'gust',
   bug: 'acid',
   rock: 'swift',
@@ -556,27 +556,53 @@ const FALLBACK_SPECIAL_BY_TYPE: Record<string, string> = {
   normal: 'swift',
 };
 
-// Guarantee ALL 151 Pokémon have at least one Physical attack (slot 0) AND at least one Special attack (slots 1–3)
+const isRangedSpecial = (id: string): boolean => {
+  const mv = MOVES[id];
+  return Boolean(
+    mv &&
+      mv.category === 'special' &&
+      mv.archetype !== 'melee' &&
+      mv.archetype !== 'dash' &&
+      mv.archetype !== 'teleport',
+  );
+};
+
+// Guarantee ALL 151 Pokémon start with a Physical attack in Slot 0 AND a Ranged (distance) Special attack in Slot 1!
 for (const sp of Object.values(POKEMON_SPECIES)) {
   const m = [...sp.moves] as [string, string, string, string];
-  const hasPhys = m.some((id) => MOVES[id]?.category === 'physical');
-  const hasSpec = m.some((id) => MOVES[id]?.category === 'special');
 
-  if (!hasPhys) {
-    m[0] = 'tackle';
-  } else if (MOVES[m[0]]?.category !== 'physical') {
+  // 1. Slot 0: Physical attack
+  if (MOVES[m[0]]?.category !== 'physical') {
     const pIdx = m.findIndex((id) => MOVES[id]?.category === 'physical');
     if (pIdx > 0) {
       const tmp = m[0];
       m[0] = m[pIdx];
       m[pIdx] = tmp;
+    } else {
+      m[0] = 'tackle';
     }
   }
 
-  if (!hasSpec) {
-    const fallbackSpec = FALLBACK_SPECIAL_BY_TYPE[sp.types[0]] ?? 'swift';
-    m[1] = MOVES[fallbackSpec]?.category === 'special' ? fallbackSpec : 'swift';
+  // 2. Slot 1: Ranged (distance) Special attack (unlocked from Lv.1!)
+  if (!isRangedSpecial(m[1])) {
+    // Prefer an existing ranged special from slots 2-3 (lowest power first so early game feels balanced)
+    const specCandidates = [2, 3]
+      .filter((idx) => isRangedSpecial(m[idx]))
+      .sort((a, b) => (MOVES[m[a]]?.power ?? 999) - (MOVES[m[b]]?.power ?? 999));
+
+    const fallbackSpec = FALLBACK_RANGED_SPECIAL_BY_TYPE[sp.types[0]] ?? 'swift';
+    const validFallback = isRangedSpecial(fallbackSpec) ? fallbackSpec : 'swift';
+
+    if (specCandidates.length > 0 && (MOVES[m[specCandidates[0]]]?.power ?? 999) <= 85) {
+      const sIdx = specCandidates[0];
+      const tmp = m[1];
+      m[1] = m[sIdx];
+      m[sIdx] = tmp;
+    } else {
+      m[1] = validFallback;
+    }
   }
+
   sp.moves = m;
 }
 

@@ -379,8 +379,8 @@ const MOVE_UNLOCK_LEVELS: Record<string, number> = {
 };
 
 export function getMoveUnlockLevel(moveId: string, slotIndex: number): number {
-  // Slot 0 is always available from Lv.1 so every Pokémon always has at least 1 attack
-  if (slotIndex === 0) return 1;
+  // Slot 0 (Physical) and Slot 1 (Ranged Special) are always unlocked from Lv.1!
+  if (slotIndex === 0 || slotIndex === 1) return 1;
   if (MOVE_UNLOCK_LEVELS[moveId] !== undefined) {
     return MOVE_UNLOCK_LEVELS[moveId];
   }
