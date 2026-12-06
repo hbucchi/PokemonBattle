@@ -1072,56 +1072,6 @@ export function renderFatalityCutscene(
     ctx.restore();
   }
 
-  // 5B. Trainer crying in despair ("NOOOOOOOO!! PLEASE DON'T!!") when executing a trainer's Pokémon!
-  if (fc.trainerDespair && t < 5.3) {
-    const td = fc.trainerDespair;
-    const trImg = getFatalitySprite(td.trainerSpriteId);
-    const shakeX = Math.sin(t * 36) * 3.5;
-    const shakeY = Math.cos(t * 28) * 2.2;
-    const boxW = Math.min(350, width - 160);
-    const boxX = width - boxW - 118;
-    const boxY = 18;
-
-    ctx.save();
-    // Dramatic despair comic speech bubble
-    ctx.fillStyle = '#fef2f2';
-    ctx.strokeStyle = '#dc2626';
-    ctx.lineWidth = 4;
-    ctx.fillRect(boxX + shakeX * 0.5, boxY, boxW, 64);
-    ctx.strokeRect(boxX + shakeX * 0.5, boxY, boxW, 64);
-    ctx.fillStyle = '#991b1b';
-    ctx.font = '900 11px ui-monospace, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(`${td.trainerName.toUpperCase()} (IN DESPAIR):`, boxX + 12 + shakeX * 0.5, boxY + 20);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '900 15px Impact, "Arial Black", sans-serif';
-    ctx.fillText(td.cryLine, boxX + 12 + shakeX * 0.5, boxY + 46);
-
-    // Shaking horrified trainer portrait on top-right
-    if (trImg) {
-      ctx.imageSmoothingEnabled = false;
-      const isStrip = trImg.naturalWidth === 96 && trImg.naturalHeight === 48;
-      if (isStrip) {
-        ctx.drawImage(trImg, 0, 0, 32, 48, width - 98 + shakeX, 12 + shakeY, 64, 96);
-      } else {
-        const fit = Math.min(92 / Math.max(1, trImg.width), 92 / Math.max(1, trImg.height));
-        const dw = Math.round(trImg.width * fit);
-        const dh = Math.round(trImg.height * fit);
-        ctx.drawImage(trImg, width - 58 - dw / 2 + shakeX, 14 + shakeY, dw, dh);
-      }
-    }
-    // Flying blue pixel tear drops!
-    ctx.fillStyle = '#38bdf8';
-    for (let tear = 0; tear < 6; tear++) {
-      const tp = (t * 2.2 + tear * 0.31) % 1;
-      const side = tear % 2 === 0 ? -1 : 1;
-      const tx = width - 62 + side * (16 + tp * 34);
-      const ty = 38 - Math.sin(tp * Math.PI) * 16 + tp * 32;
-      ctx.fillRect(tx, ty, 5, 5);
-    }
-    ctx.restore();
-  }
-
   // Heavy white-crimson impact flash (4.82s - 5.34s) — ONLY for explosive fatalities!
   if (isExplosiveFatality && t >= 4.82 && t <= 5.34) {
     const fAlpha = 1 - Math.abs(t - 5.05) / 0.28;

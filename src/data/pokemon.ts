@@ -567,9 +567,22 @@ const isRangedSpecial = (id: string): boolean => {
   );
 };
 
-// Guarantee ALL 151 Pokémon start with a Physical attack in Slot 0 AND a Ranged (distance) Special attack in Slot 1!
+// Guarantee ALL 151 Pokémon start with a Physical attack in Slot 0 AND a type-matched Ranged (distance) Special attack in Slot 1!
 for (const sp of Object.values(POKEMON_SPECIES)) {
   const m = [...sp.moves] as [string, string, string, string];
+  const preferredType =
+    sp.types.find((t) => t !== 'normal') ?? sp.types[0] ?? 'normal';
+  const fallbackSpec = FALLBACK_RANGED_SPECIAL_BY_TYPE[preferredType] ?? 'swift';
+  const validFallback = isRangedSpecial(fallbackSpec) ? fallbackSpec : 'swift';
+
+  // Strip off-type Fire moves from non-Fire / non-Dragon Pokémon
+  if (!sp.types.includes('fire') && !sp.types.includes('dragon')) {
+    for (let i = 0; i < 4; i++) {
+      if (MOVES[m[i]]?.type === 'fire') {
+        m[i] = validFallback;
+      }
+    }
+  }
 
   // 1. Slot 0: Physical attack
   if (MOVES[m[0]]?.category !== 'physical') {
@@ -583,15 +596,19 @@ for (const sp of Object.values(POKEMON_SPECIES)) {
     }
   }
 
-  // 2. Slot 1: Ranged (distance) Special attack (unlocked from Lv.1!)
-  if (!isRangedSpecial(m[1])) {
-    // Prefer an existing ranged special from slots 2-3 (lowest power first so early game feels balanced)
+  // 2. Slot 1: Type-matched Ranged (distance) Special attack (unlocked from Lv.1!)
+  const slot1MatchesType =
+    isRangedSpecial(m[1]) &&
+    (sp.types.includes(MOVES[m[1]].type) || MOVES[m[1]].type === 'normal');
+  if (!slot1MatchesType) {
+    // Prefer an existing type-matched ranged special from slots 2-3 (lowest power first)
     const specCandidates = [2, 3]
-      .filter((idx) => isRangedSpecial(m[idx]))
+      .filter(
+        (idx) =>
+          isRangedSpecial(m[idx]) &&
+          (sp.types.includes(MOVES[m[idx]].type) || MOVES[m[idx]].type === 'normal'),
+      )
       .sort((a, b) => (MOVES[m[a]]?.power ?? 999) - (MOVES[m[b]]?.power ?? 999));
-
-    const fallbackSpec = FALLBACK_RANGED_SPECIAL_BY_TYPE[sp.types[0]] ?? 'swift';
-    const validFallback = isRangedSpecial(fallbackSpec) ? fallbackSpec : 'swift';
 
     if (specCandidates.length > 0 && (MOVES[m[specCandidates[0]]]?.power ?? 999) <= 85) {
       const sIdx = specCandidates[0];

@@ -488,22 +488,27 @@ export function getNewlyUnlockedMoves(
   );
 }
 
+// Simple single directional blasts for starting & early-game ranged moves
 const SINGLE_BLAST_MOVES = new Set([
   'ember',
   'water_gun',
-  'fire_blast',
-  'hydro_pump',
-  'hyper_beam',
-  'flamethrower',
-  'ice_beam',
-  'solar_beam',
-  'thunderbolt',
-  'dragon_rage',
-  'sonic_boom',
-  'sludge',
+  'bubble',
+  'gust',
+  'absorb',
+  'thundershock',
+  'thunder_shock',
+  'confusion',
+  'poison_sting',
+  'acid',
   'smog',
+  'swift',
+  'sonic_boom',
+  'night_shade',
+  'dragon_rage',
+  'psywave',
 ]);
 
+// Stronger mid/high-tier moves use varied, harder-to-escape patterns!
 const TWIN_HELIX_MOVES = new Set([
   'psybeam',
   'aurora_beam',
@@ -512,6 +517,7 @@ const TWIN_HELIX_MOVES = new Set([
   'razor_leaf',
   'twineedle',
   'water_pulse',
+  'sludge',
 ]);
 
 const NOVA_RING_MOVES = new Set([
@@ -528,39 +534,36 @@ const CROSS4_MOVES = new Set([
   'fire_spin',
   'whirlpool',
   'pin_missile',
-  'acid',
 ]);
 
 const CONE_HORIZ_MOVES = new Set([
-  'bubble',
   'tri_attack',
-  'gust',
-  'sand_attack',
   'razor_wind',
+  'sand_attack',
+  'fire_blast',
+  'hydro_pump',
+  'flamethrower',
 ]);
 
 const HOMING_30_MOVES = new Set([
-  'swift',
   'shadow_ball',
   'moonblast',
-  'night_shade',
-  'thundershock',
-  'confusion',
-  'poison_sting',
-  'absorb',
   'mega_drain',
-  'psywave',
   'magical_leaf',
+  'ice_beam',
 ]);
 
 const SKY_DROP_MOVES = new Set([
   'rock_slide',
   'rock_throw',
   'thunder',
+  'thunderbolt',
   'blizzard',
   'psychic',
   'sky_attack',
   'earthquake',
+  'solar_beam',
+  'hyper_beam',
 ]);
 
 export function getMoveSpecialPattern(move: MoveDef): MovePattern | null {
@@ -571,8 +574,8 @@ export function getMoveSpecialPattern(move: MoveDef): MovePattern | null {
   if (CONE_HORIZ_MOVES.has(move.id)) return 'cone_horiz';
   if (HOMING_30_MOVES.has(move.id)) return 'homing_30';
   if (SKY_DROP_MOVES.has(move.id)) return 'sky_drop';
-  if (move.archetype === 'projectile' || move.archetype === 'beam') {
-    return 'single_blast';
+  if (move.archetype === 'projectile' || move.archetype === 'beam' || move.archetype === 'cone') {
+    return move.power <= 50 ? 'single_blast' : 'homing_30';
   }
   return null;
 }

@@ -29,6 +29,8 @@ const ELEMENT_VFX_KEYS = [
   'ice',
   'psychic',
   'poison',
+  'wind',
+  'normal',
 ] as const;
 
 type ElementVfxKey = (typeof ELEMENT_VFX_KEYS)[number];
@@ -42,7 +44,8 @@ function resolveElementVfxKey(moveType: string, vfxStyle: string): ElementVfxKey
   if (moveType === 'ice' || vfxStyle === 'ice') return 'ice';
   if (moveType === 'psychic' || moveType === 'fairy' || moveType === 'dragon' || vfxStyle === 'psychic') return 'psychic';
   if (moveType === 'poison' || moveType === 'ghost' || vfxStyle === 'poison' || vfxStyle === 'ghost') return 'poison';
-  return 'fire';
+  if (moveType === 'flying' || vfxStyle === 'wind') return 'wind';
+  return 'normal';
 }
 
 export function preloadVfxSprites(): void {
@@ -52,7 +55,9 @@ export function preloadVfxSprites(): void {
   getVfxSheet('vfx_psychic');
   for (const elem of ELEMENT_VFX_KEYS) {
     getVfxSheet(`vfx_orb_${elem}`);
-    getVfxSheet(`vfx_drop_${elem}`);
+    if (elem !== 'normal') {
+      getVfxSheet(`vfx_drop_${elem}`);
+    }
   }
 }
 
@@ -110,8 +115,15 @@ export function drawAttackEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack)
     return;
   }
 
-  // New elemental orb patterns (cross4, cone_horiz, homing_30): compact Ember-sized AI-generated orb sprites!
-  if (a.pattern === 'cross4' || a.pattern === 'cone_horiz' || a.pattern === 'homing_30') {
+  // Elemental orb patterns (single_blast, cross4, cone_horiz, homing_30, twin_helix, nova_ring): type-matched orb sprites!
+  if (
+    a.pattern === 'single_blast' ||
+    a.pattern === 'cross4' ||
+    a.pattern === 'cone_horiz' ||
+    a.pattern === 'homing_30' ||
+    a.pattern === 'twin_helix' ||
+    a.pattern === 'nova_ring'
+  ) {
     drawElementalOrbEffect(ctx, a, alpha, scale);
     ctx.restore();
     return;
