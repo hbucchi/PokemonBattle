@@ -50,6 +50,9 @@ export function preloadTrainerBattleSprites(): void {
     'misty_throw',
     'misty_victory',
     'misty_defeat',
+    'gary_throw',
+    'gary_victory',
+    'gary_defeat',
   ]) {
     getThrowSprite(id);
   }

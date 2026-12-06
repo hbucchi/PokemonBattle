@@ -895,6 +895,7 @@ export class StoryScene {
             leaderSpriteId: 'npc_blue',
             isGym: false,
             keepExactLevels: true,
+            posePrefix: 'gary',
             victoryLines: [
               `GARY: WHAT?! Unbelievable! I even picked ${counterSp.name.toUpperCase()} to counter your ${leadSp.name.toUpperCase()}!`,
               'GARY: Smell ya later, RED! Talk to me anytime when you want another rival showdown!',
@@ -1012,6 +1013,7 @@ export class StoryScene {
             badgeName: 'Boulder Badge',
             isGym: true,
             voiceGroup: 'brock',
+            posePrefix: 'brock',
             victoryLines: hasBoulder
               ? [
                   'BROCK: What an incredible rematch!! Your POKéMON keep getting stronger and stronger!',

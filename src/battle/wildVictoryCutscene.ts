@@ -46,6 +46,8 @@ export function preloadVictoryCutsceneSprites(): void {
     'misty_defeat',
     'brock_victory',
     'brock_defeat',
+    'gary_victory',
+    'gary_defeat',
   ]) {
     getVictorySprite(id);
   }
