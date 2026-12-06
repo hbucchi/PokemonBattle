@@ -107,8 +107,8 @@ export interface ComputedStats {
   cooldownRecoveryRate: number;
 }
 
-// Deliberately slower baseline so slow/average Pokémon feel grounded and fast Pokémon feel truly special!
-const BASELINE_MOVE_SPEED = 56;
+// Deliberately slower baseline (tuned +1.1× for crisp battle feel) so fast Pokémon truly shine!
+const BASELINE_MOVE_SPEED = 62;
 const MIN_BASE_SPEED = 15; // #079 Slowpoke
 const MAX_BASE_SPEED = 150; // #101 Electrode
 

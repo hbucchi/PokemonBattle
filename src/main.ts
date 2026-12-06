@@ -939,6 +939,10 @@ scene.setStoryBattleListeners(
   },
   () => {
     wildChoiceModal?.classList.add('hidden');
+    for (const m of scene.getParty()) {
+      m.hp = m.stats.maxHp;
+    }
+    scene.saveStoryState();
     activeMode = 'story';
     storyScene.syncMusic();
     canvas.focus();

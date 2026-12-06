@@ -1089,16 +1089,11 @@ export class BattleScene {
     }
     // Always use the persistent Story Mode party — NEVER wipe back to Lv.5!
     this.party = this.storyParty;
-    if (this.party.every((m) => m.hp <= 0)) {
-      for (const m of this.party) {
-        m.hp = m.stats.maxHp;
-      }
-      this.storyActiveIndex = 0;
+    // Recover HP between battles (never mid-battle between trainer Pokémon or switches!)
+    for (const m of this.party) {
+      m.hp = m.stats.maxHp;
     }
-    const aliveIdx = this.party[this.storyActiveIndex]?.hp > 0
-      ? this.storyActiveIndex
-      : this.party.findIndex((m) => m.hp > 0);
-    this.activePartyIndex = aliveIdx >= 0 ? aliveIdx : 0;
+    this.activePartyIndex = Math.min(this.storyActiveIndex, Math.max(0, this.party.length - 1));
     this.storyActiveIndex = this.activePartyIndex;
 
     const activeMember = this.party[this.activePartyIndex];
@@ -1519,6 +1514,10 @@ export class BattleScene {
   }
 
   private spawnNextRandomEncounter(silent: boolean): void {
+    // Recover HP between battles (never mid-battle!)
+    for (const m of this.party) {
+      m.hp = m.stats.maxHp;
+    }
     const activeMember = this.party[this.activePartyIndex];
     // Energy (MP) does NOT recover between battles — only in-battle CHG, Ethers, or PC!
     activeMember.stamina = activeMember.stats.maxStamina;
