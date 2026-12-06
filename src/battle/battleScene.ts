@@ -341,6 +341,10 @@ export class BattleScene {
       'voice_despair_male_2',
       'voice_despair_female_1',
       'voice_despair_female_2',
+      'voice_grief_male_1',
+      'voice_grief_male_2',
+      'voice_grief_female_1',
+      'voice_grief_female_2',
       'voice_v3_brock_01',
       'voice_v3_brock_02',
       ...[1, 2, 3, 4].map((i) => `voice_v3_brock_ko_${i}`),
@@ -1497,11 +1501,18 @@ export class BattleScene {
     const info = this.activeGymInfo;
     this.activeGymInfo = null;
     if (this.trainerFatalityOccurred) {
-      this.audio.playTrainerDespairVoice(this.getTrainerGender(info), "Nooooo... please...", 0.44);
+      this.audio.playTrainerGriefVoice(this.getTrainerGender(info), 0.98);
     } else {
       this.playOpponentVoice(info.voiceGroup, 'lose');
     }
     const defeatSpriteId = this.getOpponentPoseSprite(info, 'defeat') ?? info.leaderSpriteId;
+    const leaderUpper = info.leaderName.toUpperCase();
+    const finalVictoryLines = this.trainerFatalityOccurred
+      ? [
+          `${leaderUpper}: You... you killed my POKéMON... why?!`,
+          `${leaderUpper}: How could you do something so cruel?!`,
+        ]
+      : info.victoryLines;
     if (info.isGym && info.badgeName) {
       if (!this.badges.includes(info.badgeName)) {
         this.badges.push(info.badgeName);
@@ -1515,15 +1526,15 @@ export class BattleScene {
         leaderSpriteId: defeatSpriteId,
         badgeName: info.badgeName,
         badgeCount: this.badges.length,
-        lines: info.victoryLines,
+        lines: finalVictoryLines,
         lineIndex: 0,
       };
     } else {
       this.saveStoryState();
       this.openWildVictoryCutscene(
         'TRAINER DEFEATED!',
-        `YOU BEAT ${info.leaderName.toUpperCase()}!`,
-        info.victoryLines,
+        `YOU BEAT ${leaderUpper}!`,
+        finalVictoryLines,
         defeatSpriteId,
       );
     }

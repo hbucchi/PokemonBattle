@@ -170,6 +170,11 @@ export function preloadFatalitySprites(): void {
     'fatality_jaws',
     'fatality_boulder',
     'fatality_gun',
+    'fatality_jaws_anim',
+    'fatality_gun_anim',
+    'fatality_acid_anim',
+    'fatality_lightning_anim',
+    'fatality_explosion_anim',
   ]) {
     getFatalitySprite(id);
   }
@@ -238,6 +243,11 @@ export function renderFatalityCutscene(
   const jawsImg = getFatalitySprite('fatality_jaws');
   const boulderImg = getFatalitySprite('fatality_boulder');
   const gunImg = getFatalitySprite('fatality_gun');
+  const jawsAnim = getFatalitySprite('fatality_jaws_anim');
+  const gunAnim = getFatalitySprite('fatality_gun_anim');
+  const acidAnim = getFatalitySprite('fatality_acid_anim');
+  const lightningAnim = getFatalitySprite('fatality_lightning_anim');
+  const explosionAnim = getFatalitySprite('fatality_explosion_anim');
   const poisonDropImg = getFatalitySprite('vfx_drop_poison');
   const poisonOrbImg = getFatalitySprite('vfx_orb_poison');
   const elecDropImg = getFatalitySprite('vfx_drop_electric');
@@ -650,39 +660,31 @@ export function renderFatalityCutscene(
         }
       }
     } else if (fc.variant === 'acid_melt') {
-      // Reptile-style Acid Melt using pixel-art poison orbs & drops!
+      // Animated 4-frame Gemini pixel-art Acid Melt!
       const startX = winX + 34;
       const startY = winY - 38;
-      for (let i = 0; i < 12; i++) {
-        const frac = (i / 11) * bp;
+      for (let i = 0; i < 10; i++) {
+        const frac = (i / 9) * bp;
         const ax = startX + (vicX - startX) * frac;
         const ay = startY + (vicY - 42 - startY) * frac + Math.sin(t * 14 + i) * 9;
-        const sz = 28 + frac * 34;
+        const sz = 28 + frac * 30;
         if (poisonOrbImg) {
           ctx.drawImage(poisonOrbImg, ax - sz / 2, ay - sz / 2, sz, sz);
-        } else {
-          ctx.fillStyle = i % 2 === 0 ? '#84cc16' : '#a3e635';
-          ctx.beginPath();
-          ctx.arc(ax, ay, sz * 0.35, 0, Math.PI * 2);
-          ctx.fill();
         }
       }
-      if (bp >= 0.55) {
-        const poolW = 36 + Math.min(1, (t - 2.45) / 2.0) * 110;
-        ctx.fillStyle = 'rgba(132, 204, 22, 0.86)';
-        ctx.beginPath();
-        ctx.ellipse(vicX, vicY + 8, poolW, 18, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(185, 28, 28, 0.68)';
-        ctx.beginPath();
-        ctx.ellipse(vicX + 6, vicY + 10, poolW * 0.65, 11, 0, 0, Math.PI * 2);
-        ctx.fill();
-        if (poisonDropImg) {
-          for (let d = 0; d < 5; d++) {
-            const dx = vicX + (d - 2) * 28;
-            const dy = vicY - 70 + ((t * 95 + d * 24) % 68);
-            ctx.drawImage(poisonDropImg, dx - 24, dy - 24, 48, 48);
-          }
+      if (bp >= 0.45 && acidAnim) {
+        const frame = Math.min(3, Math.floor(((t - 2.35) / 2.2) * 4));
+        const fw = Math.floor(acidAnim.naturalWidth / 4);
+        const fh = acidAnim.naturalHeight;
+        ctx.save();
+        ctx.globalAlpha = 0.96 * bFade;
+        ctx.drawImage(acidAnim, frame * fw, 0, fw, fh, vicX - 102, vicY - 118, 204, 152);
+        ctx.restore();
+      } else if (bp >= 0.55 && poisonDropImg) {
+        for (let d = 0; d < 5; d++) {
+          const dx = vicX + (d - 2) * 28;
+          const dy = vicY - 70 + ((t * 95 + d * 24) % 68);
+          ctx.drawImage(poisonDropImg, dx - 24, dy - 24, 48, 48);
         }
       }
     } else if (fc.variant === 'bisect_slash') {
@@ -739,8 +741,16 @@ export function renderFatalityCutscene(
         ctx.stroke();
       }
     } else if (fc.variant === 'high_voltage') {
-      // Raiden-style Electrocution using pixel-art lightning drops & electric orbs!
-      if (elecDropImg) {
+      // Animated 4-frame Gemini pixel-art High-Voltage Electrocution!
+      if (lightningAnim) {
+        const frame = Math.floor((t - 2.1) * 10) % 4;
+        const fw = Math.floor(lightningAnim.naturalWidth / 4);
+        const fh = lightningAnim.naturalHeight;
+        ctx.save();
+        ctx.globalAlpha = 0.96 * bFade;
+        ctx.drawImage(lightningAnim, frame * fw, 0, fw, fh, vicX - 110, 0, 220, vicY + 28);
+        ctx.restore();
+      } else if (elecDropImg) {
         for (let col = -1; col <= 1; col++) {
           const jitter = Math.sin(t * 42 + col * 3) * 10;
           ctx.drawImage(elecDropImg, vicX + col * 28 + jitter - 42, 0, 84, vicY + 12);
@@ -754,9 +764,18 @@ export function renderFatalityCutscene(
         }
       }
     } else if (fc.variant === 'detonate_gibs') {
+      // Animated 4-frame Gemini pixel-art Gore Explosion!
       const buildP = Math.min(1, (t - 2.1) / 2.6);
-      const glowR = 32 + buildP * 92;
-      if (fireOrbImg) {
+      if (explosionAnim) {
+        const frame = Math.min(3, Math.floor(buildP * 4));
+        const fw = Math.floor(explosionAnim.naturalWidth / 4);
+        const fh = explosionAnim.naturalHeight;
+        const sz = 140 + buildP * 110;
+        ctx.save();
+        ctx.globalAlpha = 0.96 * bFade;
+        ctx.drawImage(explosionAnim, frame * fw, 0, fw, fh, vicX - sz / 2, vicY - 48 - sz / 2, sz, sz);
+        ctx.restore();
+      } else if (fireOrbImg) {
         const sz = 68 + buildP * 120;
         ctx.save();
         ctx.globalAlpha = 0.72 * bFade;
@@ -765,39 +784,33 @@ export function renderFatalityCutscene(
         ctx.drawImage(fireOrbImg, -sz / 2, -sz / 2, sz, sz);
         ctx.restore();
       }
-      const g = ctx.createRadialGradient(vicX, vicY - 44, 6, vicX, vicY - 44, glowR);
-      g.addColorStop(0, `rgba(255, 255, 255, ${0.4 + buildP * 0.5})`);
-      g.addColorStop(0.45, `rgba(239, 68, 68, ${0.35 + buildP * 0.5})`);
-      g.addColorStop(1, 'rgba(153, 27, 27, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(vicX, vicY - 44, glowR, 0, Math.PI * 2);
-      ctx.fill();
     } else if (fc.variant === 'devour_chomp') {
-      // Animated giant pixel-art monster jaws lunging, snapping shut with crunch shake, and spraying gore!
+      // Animated 4-frame Gemini pixel-art Monster Jaws chomping down!
       const chompCycle = ((t - 2.1) * 1.65) % 1;
+      const frame = Math.min(3, Math.floor(chompCycle * 4));
       const snap = Math.abs(Math.cos(chompCycle * Math.PI));
-      const crunchShake = snap < 0.28 ? Math.sin(t * 75) * 6 : 0;
+      const crunchShake = frame >= 2 ? Math.sin(t * 75) * 6 : 0;
       const jx = vicX - 10 + crunchShake;
-      const jy = vicY - 56 + (snap < 0.28 ? Math.cos(t * 68) * 4 : 0);
-      if (jawsImg) {
+      const jy = vicY - 56 + (frame >= 2 ? Math.cos(t * 68) * 4 : 0);
+      if (jawsAnim) {
+        const fw = Math.floor(jawsAnim.naturalWidth / 4);
+        const fh = jawsAnim.naturalHeight;
+        ctx.save();
+        ctx.translate(jx, jy);
+        ctx.drawImage(jawsAnim, frame * fw, 0, fw, fh, -106, -106, 212, 212);
+        ctx.restore();
+      } else if (jawsImg) {
         ctx.save();
         ctx.translate(jx, jy);
         ctx.rotate((1 - snap) * -0.14);
-        const scaleX = 0.86 + (1 - snap) * 0.3;
-        const scaleY = 0.64 + snap * 0.56;
-        ctx.scale(scaleX, scaleY);
-        const jw = 196;
-        const jh = 206;
-        ctx.drawImage(jawsImg, -jw / 2, -jh / 2, jw, jh);
+        ctx.scale(0.86 + (1 - snap) * 0.3, 0.64 + snap * 0.56);
+        ctx.drawImage(jawsImg, -98, -103, 196, 206);
         ctx.restore();
       }
-      if (bloodImg && (snap < 0.42 || t >= 2.65)) {
+      if (bloodImg && (frame >= 2 || t >= 2.65)) {
         ctx.save();
         ctx.globalAlpha = 0.9 * bFade;
-        const bScale = 0.9 + (1 - snap) * 0.25;
         ctx.translate(vicX, vicY - 32);
-        ctx.scale(bScale, bScale);
         ctx.drawImage(bloodImg, -64, -68, 128, 142);
         ctx.restore();
       }
@@ -860,24 +873,39 @@ export function renderFatalityCutscene(
         ctx.restore();
       }
     } else if (fc.variant === 'gun_execute') {
+      // Animated 4-frame Gemini pixel-art Gun Execution!
       const gunX = winX + 46;
       const gunY = winY - 46;
       const shotTimes = [2.32, 2.74, 3.16, 3.58, 4.18];
       let recoil = 0;
       let flashAlpha = 0;
+      let gunFrame = 0;
       for (const st of shotTimes) {
         const dtShot = t - st;
-        if (dtShot >= 0 && dtShot < 0.18) {
-          const kick = 1 - dtShot / 0.18;
-          recoil = Math.max(recoil, kick * 13);
-          flashAlpha = Math.max(flashAlpha, kick);
+        if (dtShot >= 0 && dtShot < 0.34) {
+          if (dtShot < 0.08) {
+            gunFrame = 1; // Muzzle flash frame!
+            recoil = 10;
+            flashAlpha = 1;
+          } else if (dtShot < 0.18) {
+            gunFrame = 2; // Recoil + shell eject frame!
+            recoil = 13 * (1 - (dtShot - 0.08) / 0.1);
+            flashAlpha = 0.4;
+          } else {
+            gunFrame = 3; // Smoking barrel frame!
+            recoil = 2;
+          }
         }
       }
 
       ctx.save();
       ctx.translate(gunX - recoil, gunY - recoil * 0.22);
-      ctx.rotate(-recoil * 0.032);
-      if (gunImg) {
+      ctx.rotate(-recoil * 0.025);
+      if (gunAnim) {
+        const fw = Math.floor(gunAnim.naturalWidth / 4);
+        const fh = gunAnim.naturalHeight;
+        ctx.drawImage(gunAnim, gunFrame * fw, 0, fw, fh, -24, -46, 112, 92);
+      } else if (gunImg) {
         ctx.drawImage(gunImg, -14, -22, 86, 49);
       }
       ctx.restore();
@@ -885,10 +913,6 @@ export function renderFatalityCutscene(
       if (flashAlpha > 0) {
         ctx.save();
         ctx.globalAlpha = flashAlpha;
-        if (fireOrbImg) {
-          const fSz = 46 + flashAlpha * 28;
-          ctx.drawImage(fireOrbImg, gunX + 58 - fSz * 0.3, gunY - 12 - fSz * 0.5, fSz, fSz);
-        }
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 4.5;
         ctx.beginPath();
@@ -901,25 +925,6 @@ export function renderFatalityCutscene(
       for (let i = 0; i < shotTimes.length; i++) {
         const dtShot = t - shotTimes[i];
         if (dtShot <= 0) continue;
-        // Rising gunsmoke puff per shot
-        if (dtShot < 0.55) {
-          const smP = dtShot / 0.55;
-          ctx.fillStyle = `rgba(226, 232, 240, ${(1 - smP) * 0.45})`;
-          ctx.beginPath();
-          ctx.arc(gunX + 66 + smP * 24, gunY - 14 - smP * 34, 6 + smP * 14, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        // Spinning brass shell casing
-        const cx = gunX + 12 - dtShot * 58;
-        const cy = gunY - 12 - dtShot * 102 + 0.5 * 360 * dtShot * dtShot;
-        if (cy < height * 0.78) {
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(dtShot * 16);
-          ctx.fillStyle = '#facc15';
-          ctx.fillRect(-4, -2, 8, 4);
-          ctx.restore();
-        }
         if (dtShot < 0.42) {
           const sp = dtShot / 0.42;
           for (let b = 0; b < 7; b++) {

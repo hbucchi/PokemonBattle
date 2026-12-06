@@ -53,6 +53,21 @@ export function preloadTrainerBattleSprites(): void {
     'gary_throw',
     'gary_victory',
     'gary_defeat',
+    'youngster_throw',
+    'youngster_victory',
+    'youngster_defeat',
+    'hiker_throw',
+    'hiker_victory',
+    'hiker_defeat',
+    'camper_throw',
+    'camper_victory',
+    'camper_defeat',
+    'swimmer_throw',
+    'swimmer_victory',
+    'swimmer_defeat',
+    'psychic_throw',
+    'psychic_victory',
+    'psychic_defeat',
   ]) {
     getThrowSprite(id);
   }

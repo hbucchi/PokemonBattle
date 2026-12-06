@@ -314,6 +314,19 @@ export class AudioManager {
   }
 
   /**
+   * Plays a trainer's post-fatality grieving/suffering defeat line ("You killed my Pokémon... why?!").
+   */
+  public playTrainerGriefVoice(gender: 'male' | 'female', volume = 0.95): void {
+    if (this.muted) return;
+    const voicePool =
+      gender === 'female'
+        ? ['voice_grief_female_1', 'voice_grief_female_2']
+        : ['voice_grief_male_1', 'voice_grief_male_2'];
+    const voiceId = voicePool[Math.floor(Math.random() * voicePool.length)];
+    this.playVoice(voiceId, Math.max(0.95, volume));
+  }
+
+  /**
    * Plays rich contextualized layered SFX for attacks:
    * fire roar, energy blast boom, electric shock crackle, water splash, ice shatter, rock crunch, or physical lunge/slash.
    */

@@ -32,12 +32,12 @@ export interface StageConfig {
 
 const STAGE_CONFIGS: Record<PokemonStage, StageConfig> = {
   learning: {
-    statMult: 0.85,
-    hpMult: 0.85,
+    statMult: 0.8,
+    hpMult: 0.8,
     energyBase: 95,
     accuracy: 74,
     maxDeviationDeg: 9.5,
-    moveSpeedMult: 0.9,
+    moveSpeedMult: 0.8,
     jumpMult: 0.88,
     gravityMult: 1.06,
     critBonus: 0.0,
@@ -58,16 +58,16 @@ const STAGE_CONFIGS: Record<PokemonStage, StageConfig> = {
     chargeRate: 22,
   },
   mature: {
-    statMult: 1.18,
-    hpMult: 1.18,
-    energyBase: 140,
+    statMult: 1.25,
+    hpMult: 1.25,
+    energyBase: 145,
     accuracy: 98,
     maxDeviationDeg: 1.0,
-    moveSpeedMult: 1.12,
-    jumpMult: 1.12,
+    moveSpeedMult: 1.25,
+    jumpMult: 1.15,
     gravityMult: 0.92,
-    critBonus: 0.04,
-    cdBonus: 0.34,
+    critBonus: 0.05,
+    cdBonus: 0.36,
     chargeRate: 28,
   },
 };
@@ -228,12 +228,12 @@ const SINGLE_STAGE_STRONG = new Set([
 const SINGLE_STAGE_REGULAR = new Set([83, 95, 108, 114, 132]);
 
 export function getEvolutionStageMultiplier(dexNumber: number): number {
-  if (LEGENDARY_DEX.has(dexNumber)) return 1.88;
-  if (STAGE_2_EVOS.has(dexNumber)) return 1.82;
-  if (STAGE_1_FINAL_EVOS.has(dexNumber)) return 1.50;
+  if (LEGENDARY_DEX.has(dexNumber)) return 2.2;
+  if (STAGE_2_EVOS.has(dexNumber)) return 2.1; // +45% over Stage 1 middle (1.45 * 1.45)
+  if (STAGE_1_FINAL_EVOS.has(dexNumber)) return 1.48; // +48% over base stage
   if (SINGLE_STAGE_STRONG.has(dexNumber)) return 1.48;
-  if (STAGE_1_MIDDLE_EVOS.has(dexNumber)) return 1.36;
-  if (SINGLE_STAGE_REGULAR.has(dexNumber)) return 1.18;
+  if (STAGE_1_MIDDLE_EVOS.has(dexNumber)) return 1.45; // +45% over base stage
+  if (SINGLE_STAGE_REGULAR.has(dexNumber)) return 1.2;
   return 1.0;
 }
 
@@ -248,11 +248,9 @@ function compressBaseStat(base: number): number {
 
 /**
  * Stage-based battle stat computation:
- * - Stats ONLY change based on maturity stage (Learning / Wary / Mature) and evolution stage.
+ * - Stats ONLY change based on maturity stage (Learning / Wary / Mature: +25% per tier)
+ *   and evolution stage (+45% per evolution).
  * - Raw level does NOT alter stats (level is only for unlocking moves & triggering evolutions).
- * - Within the same evolution stage, stat spread is tight so all fights are challenging.
- * - Across evolution stages (e.g. Bulbasaur -> Ivysaur -> Venusaur), stats jump dramatically.
- * - Overall movement speed is deliberately slower so genuinely fast Pokémon feel amazing!
  */
 export function computeBattleStats(
   dexNumber: number,
@@ -282,12 +280,12 @@ export function computeBattleStats(
   const maxMp = Math.round(cfg.energyBase + compressBaseStat(b.spAttack) * 0.65 * Math.sqrt(evoMult));
   const maxStamina = Math.round(cfg.energyBase + compressBaseStat(b.attack) * 0.65 * Math.sqrt(evoMult));
 
-  // Nonlinear speed curve: slow & average Pokémon move deliberately (35–60 px/s),
-  // while truly fast species (Pikachu, Jolteon, Alakazam, Dugtrio, Electrode) surge ahead (75–120+ px/s)!
+  // Speed scales +25% per tier and also gets an evolution agility boost!
   const t = Math.max(0, Math.min(1, (b.speed - MIN_BASE_SPEED) / (MAX_BASE_SPEED - MIN_BASE_SPEED)));
   const speedCurve = 0.65 + 1.45 * Math.pow(t, 1.75);
   const weightFactor = getWeightSpeedFactor(weightKg);
-  const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedCurve * weightFactor * cfg.moveSpeedMult);
+  const evoSpeedBoost = Math.pow(evoMult, 0.38);
+  const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedCurve * weightFactor * cfg.moveSpeedMult * evoSpeedBoost);
 
   // Jump velocity & gravity scaled by stage + speed
   const jumpScale = 0.85 + t * 0.28;

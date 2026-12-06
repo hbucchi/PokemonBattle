@@ -946,7 +946,7 @@ export class StoryScene {
             leaderName: 'Youngster Joey',
             leaderSpriteId: 'npc_youngster',
             isGym: false,
-            posePrefix: 'gary',
+            posePrefix: 'youngster',
             victoryLines: [
               'YOUNGSTER JOEY: Whoa!! Your team beat even my top-percentage RATTATA!',
               'YOUNGSTER JOEY: Come battle me in PALLET TOWN anytime!',
@@ -969,7 +969,7 @@ export class StoryScene {
             leaderName: 'Hiker Bruno',
             leaderSpriteId: 'npc_hiker',
             isGym: false,
-            posePrefix: 'brock',
+            posePrefix: 'hiker',
             victoryLines: [
               'HIKER BRUNO: Bwahaha! You crushed my rocks! You are definitely ready for BROCK!',
               'HIKER BRUNO: Talk to me in PEWTER CITY whenever you want a tough rematch!',
@@ -992,7 +992,7 @@ export class StoryScene {
             leaderName: 'Camper Leo',
             leaderSpriteId: 'npc_camper',
             isGym: false,
-            posePrefix: 'gary',
+            posePrefix: 'camper',
             victoryLines: [
               'CAMPER LEO: Nice moves! That was an awesome PEWTER CITY battle!',
               'CAMPER LEO: Challenge me again anytime you pass through PEWTER CITY!',
@@ -1016,7 +1016,7 @@ export class StoryScene {
             leaderSpriteId: 'npc_swimmer',
             isGym: false,
             voiceGroup: 'misty_young',
-            posePrefix: 'misty',
+            posePrefix: 'swimmer',
             victoryLines: [
               'SWIMMER MARINA: Splash out! You surfed right past my Water POKéMON!',
               'SWIMMER MARINA: Come find me in CERULEAN CITY anytime for another round!',
@@ -1040,7 +1040,7 @@ export class StoryScene {
             leaderSpriteId: 'npc_psychic',
             isGym: false,
             voiceGroup: 'aria_young_v2',
-            posePrefix: 'aria',
+            posePrefix: 'psychic',
             victoryLines: [
               'PSYCHIC LUNA: Incredible... I didn\'t foresee a strategy that sharp!',
               'PSYCHIC LUNA: Return to me in CERULEAN CITY whenever you seek another mental duel!',
