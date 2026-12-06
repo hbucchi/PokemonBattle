@@ -81,6 +81,8 @@ export interface BattleUiSnapshot {
   pokeballs: number;
   canAdvance: boolean;
   dashCooldown: number;
+  dashCharges: number;
+  maxDashCharges: number;
 }
 
 export interface SaveSlotSummary {
@@ -108,9 +110,9 @@ const ARENA = {
 const PASSIVE_MP_PER_SEC = 1.0;
 const PASSIVE_STAMINA_PER_SEC = 2.5;
 const JUMP_STAMINA_COST = 8;
-const DASH_STAMINA_COST = 16;
-const DASH_COOLDOWN = 2.8;
-const DASH_DURATION = 0.22;
+const DASH_STAMINA_COST = 14;
+const DASH_COOLDOWN = 1.0;
+const DASH_DURATION = 0.2;
 const MAX_FLY_ENERGY = 100;
 const FLY_DRAIN_PER_SEC = 4.0;
 const FLY_REGEN_PER_SEC = 1.0;
@@ -588,11 +590,11 @@ export class BattleScene {
   }
 
   private nextWildTrackId(): string {
-    return `bgm_battle_wild_${this.drawFromShuffleBag(this.wildTrackBag, 5)}`;
+    return `bgm_battle_rock_${this.drawFromShuffleBag(this.wildTrackBag, 3)}`;
   }
 
   private nextGymTrackId(): string {
-    return `bgm_battle_gym_${this.drawFromShuffleBag(this.gymTrackBag, 12)}`;
+    return `bgm_battle_rock_${this.drawFromShuffleBag(this.gymTrackBag, 3)}`;
   }
 
   public resetStorySave(): void {
@@ -1672,6 +1674,8 @@ export class BattleScene {
       pokeballs: this.pokeballCount,
       canAdvance: this.state !== 'fighting',
       dashCooldown: this.player.dashCooldown,
+      dashCharges: this.player.dashCharges,
+      maxDashCharges: this.player.member.stats.maxDashCharges,
     };
   }
 
@@ -1736,6 +1740,8 @@ export class BattleScene {
       vz: 0,
       vx: 0,
       vy: 0,
+      kbVx: 0,
+      kbVy: 0,
       facingX,
       facingY,
       animTime: 0,
@@ -1743,6 +1749,8 @@ export class BattleScene {
       invulnTimer: 0,
       dashTimer: 0,
       dashCooldown: 0,
+      dashCharges: member.stats.maxDashCharges,
+      dashRegenTimer: 0,
       dashDirX: facingX,
       dashDirY: facingY,
       isCharging: false,
@@ -2377,16 +2385,20 @@ export class BattleScene {
       f.isFlying = false;
     }
 
-    // DASH (purple button / F / V — costs Stamina, dashes in any held or facing direction with cooldown!)
+    // DASH (purple button / F / V — costs Stamina, 1–5 consecutive charges scaled by Speed, 1s recharge per charge!)
     if (this.input.wasPressed('dash') && !f.castingMove && f.dashTimer <= 0) {
-      if (f.dashCooldown > 0) {
-        this.spawnText(f.x, f.y - 26, `DASH ${f.dashCooldown.toFixed(1)}s`, '#c084fc', 0.82);
+      if (f.dashCharges <= 0) {
+        this.spawnText(f.x, f.y - 26, 'DASH RECHARGING', '#c084fc', 0.8);
       } else if (f.member.stamina < DASH_STAMINA_COST) {
         this.spawnText(f.x, f.y - 26, 'LOW STAMINA!', '#fb923c', 0.85);
       } else {
         f.member.stamina -= DASH_STAMINA_COST;
         f.isCharging = false;
-        f.dashCooldown = DASH_COOLDOWN;
+        f.dashCharges = Math.max(0, f.dashCharges - 1);
+        if (f.dashRegenTimer <= 0) {
+          f.dashRegenTimer = DASH_COOLDOWN;
+        }
+        f.dashCooldown = f.dashCharges <= 0 ? f.dashRegenTimer : 0;
         f.dashTimer = DASH_DURATION;
         const rawDx = move.x !== 0 || move.y !== 0 ? move.x : f.facingX;
         const rawDy = move.x !== 0 || move.y !== 0 ? move.y : f.facingY;
@@ -2395,7 +2407,7 @@ export class BattleScene {
         f.dashDirY = rawDy / mag;
         f.facingX = f.dashDirX;
         f.facingY = f.dashDirY;
-        this.audio.play('dash_tackle', 0.24);
+        this.audio.playContextualAttack('lunge', 0.25);
         this.spawnBurst(f.x, f.y, '#c084fc', 12);
         this.spawnText(f.x, f.y - 26, 'DASH!', '#e9d5ff', 0.9);
       }
@@ -2505,12 +2517,49 @@ export class BattleScene {
     return true;
   }
 
+  private playMoveCastSfx(move: MoveDef, isDashLunge = false): void {
+    if (isDashLunge || move.archetype === 'dash') {
+      this.audio.playContextualAttack('lunge', 0.28);
+      return;
+    }
+    if (move.category === 'physical' && move.archetype === 'melee') {
+      this.audio.playContextualAttack('slash', 0.27);
+      return;
+    }
+    if (move.vfxStyle === 'fire' || move.vfxStyle === 'fire_blast' || move.type === 'fire') {
+      this.audio.playContextualAttack('fire', 0.3);
+    } else if (move.vfxStyle === 'electric' || move.vfxStyle === 'thunder_sky' || move.type === 'electric') {
+      this.audio.playContextualAttack('shock', 0.28);
+    } else if (move.vfxStyle === 'hyper' || move.vfxStyle === 'explosion' || move.sizeTier === 'huge') {
+      this.audio.playContextualAttack('blast', 0.32);
+    } else if (move.type === 'water') {
+      this.audio.playContextualAttack('water', 0.28);
+    } else if (move.type === 'ice') {
+      this.audio.playContextualAttack('ice', 0.27);
+    } else if (move.type === 'rock' || move.type === 'ground') {
+      this.audio.playContextualAttack('rock', 0.3);
+    } else if (move.type === 'flying') {
+      this.audio.playContextualAttack('wind', 0.28);
+    } else if (move.type === 'psychic' || move.type === 'ghost' || move.type === 'fairy') {
+      this.audio.playContextualAttack('psychic', 0.28);
+    } else if (move.type === 'poison') {
+      this.audio.playContextualAttack('poison', 0.28);
+    } else if (move.archetype === 'projectile' || move.archetype === 'beam' || move.archetype === 'aoe') {
+      this.audio.playContextualAttack('blast', 0.28);
+    } else {
+      this.audio.playContextualAttack('slash', 0.26);
+    }
+  }
+
   private fireCastMove(fighter: Fighter): void {
     const move = fighter.castingMove;
     if (!move) return;
     fighter.castingMove = null;
 
-    this.audio.play(move.sfxId, 0.24);
+    // Physical moves with longer reach perform a crisp dash-to-hit lunge instead of hitting from afar!
+    const isPhysicalDashLunge =
+      move.category === 'physical' && move.archetype === 'melee' && move.range > 48;
+    this.playMoveCastSfx(move, isPhysicalDashLunge);
 
     // Boss Teleport Special (Mewtwo & Mew): vanish, warp near opponent, and strike on arrival!
     if (move.archetype === 'teleport') {
@@ -2545,12 +2594,126 @@ export class BattleScene {
     }
 
     if (move.archetype === 'dash') {
-      fighter.dashTimer = move.duration;
+      fighter.dashTimer = Math.min(0.24, Math.max(0.14, move.duration));
       fighter.dashDirX = fighter.castDirX;
       fighter.dashDirY = fighter.castDirY;
+    } else if (isPhysicalDashLunge) {
+      fighter.dashTimer = Math.min(0.18, Math.max(0.12, move.duration * 0.85));
+      fighter.dashDirX = fighter.castDirX;
+      fighter.dashDirY = fighter.castDirY;
+      this.spawnBurst(fighter.x, fighter.y, move.coreColor, 6);
     }
 
     const pattern = getMoveSpecialPattern(move);
+    if (pattern === 'single_blast') {
+      // High-speed focused one-directional blast flying straight forward!
+      const spd = Math.max(330, Math.min(430, move.speed || 370));
+      const rng = Math.max(360, move.range || 420);
+      const blastRadius = move.sizeTier === 'huge' ? 16 : move.sizeTier === 'large' ? 13 : 10;
+      const blastMove: MoveDef = {
+        ...move,
+        archetype: 'projectile',
+        speed: spd,
+        range: rng,
+        radius: blastRadius,
+      };
+      this.attacks.push({
+        id: this.nextAttackId++,
+        move: blastMove,
+        ownerIsEnemy: fighter.isEnemy,
+        x: fighter.x + fighter.castDirX * (fighter.member.species.radius + 10),
+        y: fighter.y + fighter.castDirY * (fighter.member.species.radius + 10),
+        vx: fighter.castDirX * spd,
+        vy: fighter.castDirY * spd,
+        dirX: fighter.castDirX,
+        dirY: fighter.castDirY,
+        elapsed: 0,
+        duration: 1.5,
+        distanceTraveled: 0,
+        hasHit: false,
+        pattern: 'single_blast',
+      });
+      return;
+    }
+
+    if (pattern === 'twin_helix') {
+      // Dual counter-spiraling projectiles weaving forward along the aim line!
+      const spd = Math.max(255, Math.min(320, move.speed || 280));
+      const rng = Math.max(360, move.range || 400);
+      const helixMove: MoveDef = {
+        ...move,
+        archetype: 'projectile',
+        sizeTier: 'small',
+        speed: spd,
+        range: rng,
+        radius: 9,
+      };
+      const ox = fighter.x + fighter.castDirX * (fighter.member.species.radius + 8);
+      const oy = fighter.y + fighter.castDirY * (fighter.member.species.radius + 8);
+      for (const sign of [-1, 1]) {
+        this.attacks.push({
+          id: this.nextAttackId++,
+          move: helixMove,
+          ownerIsEnemy: fighter.isEnemy,
+          x: ox,
+          y: oy,
+          originX: ox,
+          originY: oy,
+          vx: fighter.castDirX * spd,
+          vy: fighter.castDirY * spd,
+          dirX: fighter.castDirX,
+          dirY: fighter.castDirY,
+          initDirX: fighter.castDirX,
+          initDirY: fighter.castDirY,
+          elapsed: 0,
+          duration: 1.65,
+          distanceTraveled: 0,
+          hasHit: false,
+          pattern: 'twin_helix',
+          helixPhase: 0,
+          helixSign: sign,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'nova_ring') {
+      // 6-way expanding radial burst of elemental blasts!
+      const spd = Math.max(230, Math.min(290, move.speed || 255));
+      const rng = Math.max(210, Math.min(280, move.range || 240));
+      const ringMove: MoveDef = {
+        ...move,
+        archetype: 'projectile',
+        sizeTier: 'small',
+        speed: spd,
+        range: rng,
+        radius: 10,
+      };
+      const baseAngle = Math.atan2(fighter.castDirY, fighter.castDirX);
+      for (let k = 0; k < 6; k++) {
+        const ang = baseAngle + (k * Math.PI) / 3;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        this.attacks.push({
+          id: this.nextAttackId++,
+          move: ringMove,
+          ownerIsEnemy: fighter.isEnemy,
+          x: fighter.x + dx * (fighter.member.species.radius + 6),
+          y: fighter.y + dy * (fighter.member.species.radius + 6),
+          vx: dx * spd,
+          vy: dy * spd,
+          dirX: dx,
+          dirY: dy,
+          elapsed: 0,
+          duration: 1.15,
+          distanceTraveled: 0,
+          hasHit: false,
+          pattern: 'nova_ring',
+        });
+      }
+      return;
+    }
+
     if (pattern === 'cross4') {
       // Fires 4 compact Ember-sized elemental orbs simultaneously in N, S, W, E cardinal directions!
       const dirs: Array<[number, number]> = [
@@ -2708,27 +2871,40 @@ export class BattleScene {
       return;
     }
 
-    const startX =
+    // Physical melee strikes have tighter close-quarters reach (or lunge into range via dash-to-hit)
+    const effectiveMove: MoveDef =
       move.archetype === 'melee'
-        ? fighter.x + fighter.castDirX * (move.range * 0.65)
+        ? {
+            ...move,
+            archetype: isPhysicalDashLunge ? 'dash' : 'melee',
+            range: Math.min(38, move.range),
+            radius: Math.min(22, move.radius),
+            duration: isPhysicalDashLunge ? Math.min(0.2, move.duration) : move.duration,
+          }
+        : move;
+
+    const meleeReach = Math.min(fighter.member.species.radius + 14, Math.max(18, effectiveMove.range * 0.58));
+    const startX =
+      effectiveMove.archetype === 'melee'
+        ? fighter.x + fighter.castDirX * meleeReach
         : fighter.x + fighter.castDirX * (fighter.member.species.radius + 8);
     const startY =
-      move.archetype === 'melee'
-        ? fighter.y + fighter.castDirY * (move.range * 0.65)
+      effectiveMove.archetype === 'melee'
+        ? fighter.y + fighter.castDirY * meleeReach
         : fighter.y + fighter.castDirY * (fighter.member.species.radius + 8);
 
     this.attacks.push({
       id: this.nextAttackId++,
-      move,
+      move: effectiveMove,
       ownerIsEnemy: fighter.isEnemy,
-      x: move.archetype === 'aoe' || move.archetype === 'dash' ? fighter.x : startX,
-      y: move.archetype === 'aoe' || move.archetype === 'dash' ? fighter.y : startY,
-      vx: move.archetype === 'projectile' ? fighter.castDirX * move.speed : 0,
-      vy: move.archetype === 'projectile' ? fighter.castDirY * move.speed : 0,
+      x: effectiveMove.archetype === 'aoe' || effectiveMove.archetype === 'dash' ? fighter.x : startX,
+      y: effectiveMove.archetype === 'aoe' || effectiveMove.archetype === 'dash' ? fighter.y : startY,
+      vx: effectiveMove.archetype === 'projectile' ? fighter.castDirX * effectiveMove.speed : 0,
+      vy: effectiveMove.archetype === 'projectile' ? fighter.castDirY * effectiveMove.speed : 0,
       dirX: fighter.castDirX,
       dirY: fighter.castDirY,
       elapsed: 0,
-      duration: move.duration,
+      duration: effectiveMove.duration,
       distanceTraveled: 0,
       hasHit: false,
     });
@@ -3025,9 +3201,23 @@ export class BattleScene {
     f.animTime += dt;
     if (f.hitFlashTimer > 0) f.hitFlashTimer = Math.max(0, f.hitFlashTimer - dt);
     if (f.invulnTimer > 0) f.invulnTimer = Math.max(0, f.invulnTimer - dt);
-    if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt);
     if (f.basicCooldown > 0) f.basicCooldown = Math.max(0, f.basicCooldown - dt);
     if (f.digCooldown > 0) f.digCooldown = Math.max(0, f.digCooldown - dt);
+
+    // Multi-charge Dash recharge (1.0s per charge up to maxDashCharges: 1–5 based on Speed)
+    const maxCharges = f.member.stats.maxDashCharges;
+    if (f.dashCharges < maxCharges) {
+      if (f.dashRegenTimer <= 0) f.dashRegenTimer = DASH_COOLDOWN;
+      f.dashRegenTimer -= dt;
+      if (f.dashRegenTimer <= 0) {
+        f.dashCharges = Math.min(maxCharges, f.dashCharges + 1);
+        f.dashRegenTimer = f.dashCharges < maxCharges ? DASH_COOLDOWN : 0;
+      }
+      f.dashCooldown = f.dashCharges <= 0 ? Math.max(0, f.dashRegenTimer) : 0;
+    } else {
+      f.dashRegenTimer = 0;
+      f.dashCooldown = 0;
+    }
 
     // Slow passive Energy & Stamina recovery; hold CHG to speed up both!
     f.member.mp = Math.min(f.member.stats.maxMp, f.member.mp + PASSIVE_MP_PER_SEC * dt);
@@ -3147,8 +3337,19 @@ export class BattleScene {
       f.vy = f.dashDirY * 430;
     }
 
-    f.x += f.vx * dt;
-    f.y += f.vy * dt;
+    // Apply movement + smoothly decaying hit knockback velocity
+    f.x += (f.vx + f.kbVx) * dt;
+    f.y += (f.vy + f.kbVy) * dt;
+
+    if (Math.abs(f.kbVx) > 0.1 || Math.abs(f.kbVy) > 0.1) {
+      const kbDecay = Math.exp(-8.5 * dt);
+      f.kbVx *= kbDecay;
+      f.kbVy *= kbDecay;
+      if (Math.hypot(f.kbVx, f.kbVy) < 6) {
+        f.kbVx = 0;
+        f.kbVy = 0;
+      }
+    }
 
     if (f.castingMove) {
       f.vx *= 0.82;
@@ -3199,7 +3400,24 @@ export class BattleScene {
       if (a.move.archetype === 'projectile') {
         const speed = Math.hypot(a.vx, a.vy) || a.move.speed || 280;
 
-        if (a.pattern === 'cone_horiz' && a.elapsed >= (a.phaseTimer ?? 0.24)) {
+        if (a.pattern === 'twin_helix') {
+          // Counter-spiraling double-helix projectiles weaving forward along the launch axis!
+          const fwdX = a.initDirX ?? a.dirX;
+          const fwdY = a.initDirY ?? a.dirY;
+          const perpX = -fwdY;
+          const perpY = fwdX;
+          const sign = a.helixSign ?? 1;
+          const freq = 14.5;
+          const amp = 22;
+          a.helixPhase = (a.helixPhase ?? 0) + dt * freq;
+          const baseSpeed = a.move.speed || 280;
+          const lateralVel = Math.cos(a.helixPhase) * amp * freq * sign;
+          a.vx = fwdX * baseSpeed + perpX * lateralVel;
+          a.vy = fwdY * baseSpeed + perpY * lateralVel;
+          const vMag = Math.hypot(a.vx, a.vy) || 1;
+          a.dirX = a.vx / vMag;
+          a.dirY = a.vy / vMag;
+        } else if (a.pattern === 'cone_horiz' && a.elapsed >= (a.phaseTimer ?? 0.24)) {
           // After fanning out in a cone, straighten and travel horizontally!
           const targetVx = (a.horizDirX ?? (a.dirX >= 0 ? 1 : -1)) * speed;
           const blend = Math.min(1, dt * 14);
@@ -3256,21 +3474,22 @@ export class BattleScene {
             blockedByObs.kind === 'tower' ? '#cbd5e1' : '#22c55e',
             10,
           );
-          this.audio.play('hit_normal', 0.16);
+          this.audio.playContextualHit(false, false, 0.75, 0.18);
           this.attacks.splice(i, 1);
           continue;
         }
 
-        if (Math.random() < 0.65) {
+        const trailChance = a.pattern === 'single_blast' ? 0.92 : 0.65;
+        if (Math.random() < trailChance) {
           this.particles.push({
             x: a.x + (Math.random() - 0.5) * 6,
             y: a.y + (Math.random() - 0.5) * 6,
-            vx: -a.vx * 0.12 + (Math.random() - 0.5) * 30,
-            vy: -a.vy * 0.12 + (Math.random() - 0.5) * 30,
-            radius: 3,
-            color: a.move.color,
-            life: 0.2,
-            maxLife: 0.2,
+            vx: -a.vx * 0.14 + (Math.random() - 0.5) * 26,
+            vy: -a.vy * 0.14 + (Math.random() - 0.5) * 26,
+            radius: a.pattern === 'single_blast' ? 4 : 3,
+            color: a.pattern === 'single_blast' && Math.random() < 0.4 ? a.move.coreColor : a.move.color,
+            life: 0.22,
+            maxLife: 0.22,
           });
         }
       } else if (a.pattern === 'sky_drop') {
@@ -3426,17 +3645,33 @@ export class BattleScene {
     target.invulnTimer = 0.18;
     target.isCharging = false;
 
-    // Physical hits deal heavier knockback, resisted by Defender's Defense
-    const kbResist = isPhysical
-      ? Math.max(0.5, Math.min(1.4, attacker.member.stats.attack / Math.max(10, target.member.stats.defense)))
-      : 1.0;
-    target.x += a.dirX * a.move.knockback * 0.14 * kbResist;
-    target.y += a.dirY * a.move.knockback * 0.14 * kbResist;
+    // Physics-based knockback scaled by Attacker's Attack vs Defender's Defense
+    const offStat = isPhysical ? attacker.member.stats.attack : attacker.member.stats.spAttack;
+    const defStat = isPhysical ? target.member.stats.defense : target.member.stats.spDefense;
+    const pushRatio = Math.max(0.45, Math.min(2.4, Math.pow(offStat / Math.max(1, defStat), 0.95)));
+    const basePush = 145 + a.move.knockback * 0.95;
+    const pushSpeed = Math.min(680, Math.max(115, basePush * pushRatio * (isPhysical ? 1.15 : 0.95)));
+    let pushDirX = a.dirX;
+    let pushDirY = a.dirY;
+    if (a.move.archetype === 'aoe' || (Math.abs(pushDirX) < 0.01 && Math.abs(pushDirY) < 0.01)) {
+      const pdx = target.x - a.x;
+      const pdy = target.y - a.y;
+      const pd = Math.hypot(pdx, pdy) || 1;
+      pushDirX = pdx / pd;
+      pushDirY = pdy / pd;
+    }
+    target.kbVx += pushDirX * pushSpeed;
+    target.kbVy += pushDirY * pushSpeed;
 
     const burstCount =
       a.move.sizeTier === 'huge' ? 28 : a.move.sizeTier === 'large' ? 18 : a.move.sizeTier === 'medium' ? 12 : 8;
     this.spawnBurst(target.x, target.y, a.move.color, typeMult >= 2 || isCrit ? burstCount + 6 : burstCount);
-    this.audio.play(typeMult >= 2 || isCrit || a.move.sizeTier === 'huge' ? 'hit_super' : 'hit_normal', 0.26);
+    this.audio.playContextualHit(
+      typeMult >= 2 || isCrit || a.move.sizeTier === 'huge',
+      isPhysical,
+      pushRatio,
+      0.3,
+    );
 
     if (typeMult === 0) {
       this.spawnText(target.x, target.y - 24, 'NO EFFECT', '#94a3b8', 0.95);

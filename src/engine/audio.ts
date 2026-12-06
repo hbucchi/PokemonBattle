@@ -1,7 +1,10 @@
+import { isBattleRockTrack, synthesizeBattleRockTrack } from './battleMusicSynth';
+
 /**
  * Hybrid AudioManager:
  * 1. Automatically uses generated ElevenLabs MP3 files in `public/audio/<sfxId>.mp3` if present.
- * 2. Falls back to synthesized GBA-style Web Audio chiptune SFX so audio works immediately.
+ * 2. Synthesizes 3 exciting 60-second seamlessly looping battle rock tracks with subtle guitar.
+ * 3. Plays rich contextualized Web Audio SFX for fire, blasts, shocks, water, ice, rock, and hits.
  */
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -154,7 +157,11 @@ export class AudioManager {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    await this.tryLoadAudioFile(trackId);
+    if (isBattleRockTrack(trackId) && !this.fileBuffers.has(trackId)) {
+      this.fileBuffers.set(trackId, synthesizeBattleRockTrack(ctx, trackId));
+    } else {
+      await this.tryLoadAudioFile(trackId);
+    }
     // Abort if a newer playMusic/stopMusic call superseded this one while loading!
     if (seq !== this.musicSessionSeq || this.desiredMusicId !== trackId) return;
 
@@ -286,6 +293,147 @@ export class AudioManager {
         // ignore if blocked by browser autoplay policy
       }
     }
+  }
+
+  /**
+   * Plays rich contextualized layered SFX for attacks:
+   * fire roar, energy blast boom, electric shock crackle, water splash, ice shatter, rock crunch, or physical lunge/slash.
+   */
+  public playContextualAttack(
+    kind: 'fire' | 'blast' | 'shock' | 'water' | 'ice' | 'rock' | 'wind' | 'psychic' | 'poison' | 'slash' | 'lunge',
+    volume = 0.28,
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const v = Math.max(0.01, Math.min(0.8, volume));
+
+    const makeNoise = (dur: number, filterType: BiquadFilterType, startHz: number, endHz: number, q: number, gainAmt: number) => {
+      const len = Math.max(1, Math.floor(dur * ctx.sampleRate));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const flt = ctx.createBiquadFilter();
+      flt.type = filterType;
+      flt.Q.value = q;
+      flt.frequency.setValueAtTime(startHz, now);
+      flt.frequency.exponentialRampToValueAtTime(Math.max(40, endHz), now + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(gainAmt, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      src.start(now);
+      src.stop(now + dur);
+    };
+
+    const makeTone = (type: OscillatorType, f0: number, f1: number, dur: number, gainAmt: number, delay = 0) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, now + delay);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, f1), now + delay + dur);
+      g.gain.setValueAtTime(gainAmt, now + delay);
+      g.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur);
+    };
+
+    if (kind === 'fire') {
+      // Roaring flame whoosh + warm crackle
+      makeNoise(0.32, 'bandpass', 620, 180, 1.4, v * 1.15);
+      makeTone('sawtooth', 190, 72, 0.26, v * 0.45);
+    } else if (kind === 'blast') {
+      // Heavy energy cannon blast boom
+      makeTone('sine', 170, 38, 0.34, v * 1.25);
+      makeTone('sawtooth', 420, 88, 0.24, v * 0.65);
+      makeNoise(0.28, 'lowpass', 1400, 140, 1.2, v * 0.9);
+    } else if (kind === 'shock') {
+      // High-voltage electric crackle & zap
+      makeTone('square', 1180, 320, 0.08, v * 0.65, 0);
+      makeTone('square', 920, 1420, 0.07, v * 0.55, 0.055);
+      makeTone('sawtooth', 1480, 260, 0.14, v * 0.5, 0.11);
+      makeNoise(0.18, 'highpass', 2400, 900, 1.8, v * 0.7);
+    } else if (kind === 'water') {
+      // Pressurized hydro splash
+      makeNoise(0.26, 'bandpass', 1400, 420, 2.2, v * 0.95);
+      makeTone('sine', 540, 220, 0.18, v * 0.55);
+    } else if (kind === 'ice') {
+      // Crystalline freezing chime + frost burst
+      makeTone('triangle', 1680, 2400, 0.11, v * 0.5, 0);
+      makeTone('sine', 2100, 1100, 0.14, v * 0.45, 0.05);
+      makeNoise(0.18, 'highpass', 3200, 1600, 1.5, v * 0.65);
+    } else if (kind === 'rock') {
+      // Heavy seismic rumble + stone crunch
+      makeTone('triangle', 130, 42, 0.28, v * 1.1);
+      makeNoise(0.24, 'lowpass', 720, 120, 1.1, v * 1.0);
+    } else if (kind === 'wind') {
+      // Slicing air gust
+      makeNoise(0.24, 'bandpass', 480, 1850, 2.5, v * 0.95);
+    } else if (kind === 'psychic') {
+      // Shimmering telekinetic warble
+      makeTone('sine', 660, 1120, 0.14, v * 0.55, 0);
+      makeTone('sine', 880, 440, 0.18, v * 0.5, 0.07);
+    } else if (kind === 'poison') {
+      // Bubbling toxic acid hiss
+      makeNoise(0.24, 'bandpass', 1100, 340, 2.8, v * 0.85);
+      makeTone('sine', 280, 480, 0.12, v * 0.45, 0.04);
+    } else if (kind === 'lunge') {
+      // Fast physical dash-to-hit swoosh
+      makeNoise(0.14, 'bandpass', 850, 2400, 1.6, v * 0.85);
+      makeTone('triangle', 220, 490, 0.12, v * 0.7);
+    } else {
+      // Crisp close-range physical slash / punch
+      makeNoise(0.1, 'highpass', 1800, 620, 1.4, v * 0.85);
+      makeTone('sawtooth', 380, 120, 0.09, v * 0.6);
+    }
+  }
+
+  /**
+   * Contextualized impact sound when a hit lands, scaled by physical/elemental type and force.
+   */
+  public playContextualHit(isSuper: boolean, isPhysical: boolean, intensity = 1, volume = 0.28): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const v = Math.max(0.02, Math.min(0.85, volume * Math.max(0.75, Math.min(1.4, intensity))));
+
+    // Sub-bass punch thud
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = isPhysical ? 'triangle' : 'square';
+    osc.frequency.setValueAtTime(isSuper ? 260 : isPhysical ? 165 : 220, now);
+    osc.frequency.exponentialRampToValueAtTime(44, now + (isSuper ? 0.19 : 0.12));
+    g.gain.setValueAtTime(v * (isSuper ? 1.25 : 0.95), now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + (isSuper ? 0.2 : 0.13));
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + (isSuper ? 0.2 : 0.13));
+
+    // Crisp impact snap noise
+    const len = Math.floor((isSuper ? 0.13 : 0.08) * ctx.sampleRate);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const nSrc = ctx.createBufferSource();
+    nSrc.buffer = buf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.value = isSuper ? 1600 : isPhysical ? 900 : 1300;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(v * 0.9, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + (isSuper ? 0.13 : 0.08));
+    nSrc.connect(flt);
+    flt.connect(ng);
+    ng.connect(ctx.destination);
+    nSrc.start(now);
+    nSrc.stop(now + (isSuper ? 0.13 : 0.08));
   }
 
   private playSynthFallback(ctx: AudioContext, sfxId: string, volume: number): void {

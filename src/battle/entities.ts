@@ -44,6 +44,8 @@ export interface Fighter {
   vz: number; // vertical velocity
   vx: number;
   vy: number;
+  kbVx: number;
+  kbVy: number;
   facingX: number;
   facingY: number;
   animTime: number;
@@ -51,6 +53,8 @@ export interface Fighter {
   invulnTimer: number;
   dashTimer: number;
   dashCooldown: number;
+  dashCharges: number;
+  dashRegenTimer: number;
   dashDirX: number;
   dashDirY: number;
   isCharging: boolean;
@@ -101,6 +105,10 @@ export interface ActiveAttack {
   horizDirX?: number;
   skyFallDelay?: number;
   skyImpacted?: boolean;
+  helixPhase?: number;
+  helixSign?: number;
+  originX?: number;
+  originY?: number;
 }
 
 export interface PokeballProjectile {

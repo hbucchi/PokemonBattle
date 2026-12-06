@@ -131,6 +131,7 @@ export interface ComputedStats {
   jumpGravity: number;
   critChance: number;
   cooldownRecoveryRate: number;
+  maxDashCharges: number; // 1 to 5 consecutive dashes scaled by Speed
 }
 
 // Snappy tactical speed baseline (tuned up for responsive combat while fast Pokémon still zoom!)
@@ -281,6 +282,8 @@ export function computeBattleStats(
 
   const critChance = Number((0.04 + t * 0.08 + cfg.critBonus).toFixed(3));
   const cooldownRecoveryRate = Number((0.68 + t * 0.44 + cfg.cdBonus).toFixed(2));
+  // 1 to 5 consecutive dashes scaled by Speed (slow tanks: 1, starters: 2, fast: 3-4, Electrode/Jolteon: 5)
+  const maxDashCharges = Math.max(1, Math.min(5, Math.floor(t * 5) + 1));
 
   return {
     stage,
@@ -299,6 +302,7 @@ export function computeBattleStats(
     jumpGravity,
     critChance,
     cooldownRecoveryRate,
+    maxDashCharges,
   };
 }
 

@@ -168,6 +168,7 @@ export function preloadFatalitySprites(): void {
     'fatality_skull',
     'fatality_jaws',
     'fatality_boulder',
+    'fatality_gun',
   ]) {
     getFatalitySprite(id);
   }
@@ -235,6 +236,7 @@ export function renderFatalityCutscene(
   const skullImg = getFatalitySprite('fatality_skull');
   const jawsImg = getFatalitySprite('fatality_jaws');
   const boulderImg = getFatalitySprite('fatality_boulder');
+  const gunImg = getFatalitySprite('fatality_gun');
   const poisonDropImg = getFatalitySprite('vfx_drop_poison');
   const poisonOrbImg = getFatalitySprite('vfx_orb_poison');
   const elecDropImg = getFatalitySprite('vfx_drop_electric');
@@ -838,29 +840,21 @@ export function renderFatalityCutscene(
       ctx.save();
       ctx.translate(gunX - recoil, gunY);
       ctx.rotate(-recoil * 0.025);
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-6, -10, 48, 16);
-      ctx.fillRect(-6, 4, 18, 22);
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(-2, -7, 41, 10);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(0, -6, 38, 4);
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(-2, 5, 12, 18);
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(10, 5, 10, 8);
+      if (gunImg) {
+        ctx.drawImage(gunImg, -14, -22, 82, 47);
+      }
       ctx.restore();
 
       if (flashAlpha > 0) {
         ctx.save();
         ctx.globalAlpha = flashAlpha;
         if (fireOrbImg) {
-          ctx.drawImage(fireOrbImg, gunX + 26, gunY - 26, 48, 48);
+          ctx.drawImage(fireOrbImg, gunX + 54, gunY - 34, 52, 52);
         }
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(gunX + 52, gunY - 2);
+        ctx.moveTo(gunX + 68, gunY - 10);
         ctx.lineTo(vicX + 18, vicY - 46 + (Math.random() - 0.5) * 18);
         ctx.stroke();
         ctx.restore();

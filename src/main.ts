@@ -1106,7 +1106,11 @@ function loop(now: number): void {
       const ui = scene.getUiSnapshot();
       if (basicSub) basicSub.textContent = ui.canAdvance ? 'Next ▶' : ui.basicMoveName;
       if (atkSub) atkSub.textContent = ui.canAdvance ? 'Next ▶' : ui.selectedMoveName;
-      if (dashSub) dashSub.textContent = ui.dashCooldown > 0.05 ? `${ui.dashCooldown.toFixed(1)}s` : 'Dash';
+      if (dashSub) {
+        const filled = '●'.repeat(Math.max(0, ui.dashCharges));
+        const empty = '○'.repeat(Math.max(0, ui.maxDashCharges - ui.dashCharges));
+        dashSub.textContent = ui.maxDashCharges > 1 ? `${filled}${empty}` : 'Dash';
+      }
     }
   } catch (err) {
     loopErrorCount += 1;
