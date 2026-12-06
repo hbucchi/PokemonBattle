@@ -133,8 +133,8 @@ export interface ComputedStats {
   cooldownRecoveryRate: number;
 }
 
-// Deliberately slower baseline (tuned +1.1× for crisp battle feel) so fast Pokémon truly shine!
-const BASELINE_MOVE_SPEED = 62;
+// Snappy tactical speed baseline (tuned up for responsive combat while fast Pokémon still zoom!)
+const BASELINE_MOVE_SPEED = 72;
 const MIN_BASE_SPEED = 15; // #079 Slowpoke
 const MAX_BASE_SPEED = 150; // #101 Electrode
 

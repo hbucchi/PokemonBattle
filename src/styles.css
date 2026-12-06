@@ -84,9 +84,9 @@ body {
 .thumbstick {
   position: absolute;
   left: max(14px, env(safe-area-inset-left));
-  bottom: max(14%, 64px);
-  width: clamp(92px, 24vmin, 138px);
-  height: clamp(92px, 24vmin, 138px);
+  bottom: max(13%, 60px);
+  width: clamp(114px, 30vmin, 172px);
+  height: clamp(114px, 30vmin, 172px);
   border-radius: 50%;
   background: radial-gradient(circle, rgba(15, 23, 42, 0.24) 0%, rgba(15, 23, 42, 0.56) 100%);
   border: 2.5px solid rgba(226, 232, 240, 0.6);
@@ -208,14 +208,14 @@ body {
 
 .gb-diamond {
   position: relative;
-  width: clamp(128px, 32vmin, 182px);
-  height: clamp(120px, 30vmin, 170px);
+  width: clamp(162px, 39vmin, 232px);
+  height: clamp(154px, 37vmin, 218px);
 }
 
 .gb-btn {
   position: absolute;
-  width: 42%;
-  height: 45%;
+  width: 34%;
+  height: 36%;
   border-radius: 50%;
   border: 2.5px solid rgba(15, 23, 42, 0.92);
   color: #ffffff;
@@ -239,7 +239,7 @@ body {
 }
 
 .gb-label {
-  font-size: clamp(11px, 2.7vmin, 15px);
+  font-size: clamp(10.5px, 2.5vmin, 14px);
   font-weight: 900;
   letter-spacing: 0.4px;
   line-height: 1;
@@ -247,7 +247,7 @@ body {
 }
 
 .gb-sub {
-  font-size: clamp(7.5px, 1.7vmin, 10px);
+  font-size: clamp(7px, 1.55vmin, 9.5px);
   font-weight: 700;
   opacity: 0.94;
   max-width: 90%;
@@ -258,39 +258,47 @@ body {
 
 .gb-top {
   top: 0;
-  left: 29%;
+  left: 33%;
   background: linear-gradient(145deg, #0ea5e9, #0369a1);
 }
 
 .gb-left {
-  top: 27.5%;
+  top: 32%;
   left: 0;
   background: linear-gradient(145deg, #f59e0b, #b45309);
 }
 
 .gb-right {
-  top: 27.5%;
+  top: 32%;
   right: 0;
   background: linear-gradient(145deg, #ef4444, #991b1b);
 }
 
 .gb-bottom {
   bottom: 0;
-  left: 29%;
+  left: 33%;
   background: linear-gradient(145deg, #22c55e, #15803d);
+}
+
+.gb-dash {
+  top: 0;
+  right: -2%;
+  width: 30%;
+  height: 32%;
+  background: linear-gradient(145deg, #a855f7, #6b21a8);
 }
 
 /* Landscape mobile: give controls extra thumb-friendly size & clear bottom corners */
 @media (orientation: landscape) and (max-height: 540px) {
   .thumbstick {
-    width: clamp(104px, 29dvh, 146px);
-    height: clamp(104px, 29dvh, 146px);
-    bottom: 15%;
+    width: clamp(120px, 34dvh, 174px);
+    height: clamp(120px, 34dvh, 174px);
+    bottom: 13%;
     left: max(12px, env(safe-area-inset-left));
   }
   .gb-diamond {
-    width: clamp(140px, 38dvh, 190px);
-    height: clamp(132px, 36dvh, 178px);
+    width: clamp(174px, 44dvh, 236px);
+    height: clamp(164px, 42dvh, 222px);
   }
   .gb-actions {
     bottom: 14%;

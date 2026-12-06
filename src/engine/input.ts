@@ -7,6 +7,7 @@ export type ActionName =
   | 'attack'
   | 'charge'
   | 'jump'
+  | 'dash'
   | 'item'
   | 'toggleItem'
   | 'move1'
@@ -36,6 +37,8 @@ const CODE_TO_ACTION: Record<string, ActionName> = {
   ShiftLeft: 'charge',
   ShiftRight: 'charge',
   Space: 'jump',
+  KeyF: 'dash',
+  KeyV: 'dash',
   KeyC: 'item',
   KeyI: 'toggleItem',
   Digit1: 'move1',
@@ -70,6 +73,8 @@ const KEY_TO_ACTION: Record<string, ActionName> = {
   k: 'charge',
   shift: 'charge',
   ' ': 'jump',
+  f: 'dash',
+  v: 'dash',
   c: 'item',
   i: 'toggleItem',
   '1': 'move1',

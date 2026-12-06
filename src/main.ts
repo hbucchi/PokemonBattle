@@ -225,6 +225,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-press]').forEach((btn) => {
 
 const basicSub = document.getElementById('basic-sub') as HTMLSpanElement | null;
 const atkSub = document.getElementById('atk-sub') as HTMLSpanElement | null;
+const dashSub = document.getElementById('dash-sub') as HTMLSpanElement | null;
 
 // Main Mode Select Modal (Story Mode vs Lv.50 Arena Mode)
 const modeSelectModal = document.getElementById('mode-select-modal') as HTMLDivElement | null;
@@ -929,8 +930,25 @@ const wildBtnLeave = document.getElementById('wild-btn-leave') as HTMLButtonElem
 const wildBtnFatality = document.getElementById('wild-btn-fatality') as HTMLButtonElement | null;
 
 scene.setStoryBattleListeners(
-  (enemyName, pokeballs) => {
-    if (wildChoiceTitle) wildChoiceTitle.textContent = `${enemyName.toUpperCase()} FAINTED!`;
+  (enemyName, pokeballs, isTrainerBattle) => {
+    if (wildChoiceTitle) {
+      wildChoiceTitle.textContent = isTrainerBattle
+        ? `TRAINER'S ${enemyName.toUpperCase()} FAINTED!`
+        : `${enemyName.toUpperCase()} FAINTED!`;
+    }
+    if (wildBtnCapture) {
+      wildBtnCapture.classList.toggle('hidden', Boolean(isTrainerBattle));
+    }
+    if (wildBtnLeave) {
+      const lbl = wildBtnLeave.querySelector('span:first-child');
+      const sub = wildBtnLeave.querySelector('.menu-main-sub');
+      if (lbl) lbl.textContent = isTrainerBattle ? '🏃 SPARE & CONTINUE' : '🏃 LEAVE BATTLEFIELD';
+      if (sub) {
+        sub.textContent = isTrainerBattle
+          ? 'Spare the Pokémon and continue the trainer battle'
+          : 'Leave fainted & return to overworld';
+      }
+    }
     if (wildBallsSub) wildBallsSub.textContent = `Poké Balls left: ×${pokeballs}`;
     if (wildChoiceFeedback) {
       wildChoiceFeedback.textContent = '';
@@ -1081,12 +1099,14 @@ function loop(now: number): void {
       storyScene.render(ctx!, canvas.width, canvas.height);
       if (basicSub) basicSub.textContent = storyScene.hasActiveDialog() ? 'Next ▼' : 'Talk/Read';
       if (atkSub) atkSub.textContent = storyScene.hasActiveDialog() ? 'Next ▼' : 'Interact';
+      if (dashSub) dashSub.textContent = 'Dash';
     } else {
       scene.update(dt);
       scene.render(ctx!, canvas.width, canvas.height);
       const ui = scene.getUiSnapshot();
       if (basicSub) basicSub.textContent = ui.canAdvance ? 'Next ▶' : ui.basicMoveName;
       if (atkSub) atkSub.textContent = ui.canAdvance ? 'Next ▶' : ui.selectedMoveName;
+      if (dashSub) dashSub.textContent = ui.dashCooldown > 0.05 ? `${ui.dashCooldown.toFixed(1)}s` : 'Dash';
     }
   } catch (err) {
     loopErrorCount += 1;

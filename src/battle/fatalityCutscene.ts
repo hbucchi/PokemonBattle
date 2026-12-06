@@ -109,6 +109,12 @@ export function pickFatalityVariantForSpecies(winner: PokemonSpecies): FatalityV
   return choices[Math.floor(Math.random() * choices.length)] ?? 'bisect_slash';
 }
 
+export interface FatalityTrainerDespair {
+  trainerName: string;
+  trainerSpriteId: string;
+  cryLine: string;
+}
+
 export interface FatalityCutsceneState {
   winner: PokemonSpecies;
   victim: PokemonSpecies;
@@ -116,6 +122,7 @@ export interface FatalityCutsceneState {
   screamId: string;
   elapsed: number;
   duration: number;
+  trainerDespair?: FatalityTrainerDespair;
 }
 
 export const FATALITY_CUTSCENE_DURATION = 8.2;
@@ -140,16 +147,30 @@ function getFatalitySprite(id: string): HTMLImageElement | null {
 }
 
 export function preloadFatalitySprites(): void {
-  getFatalitySprite('vfx_fire');
-  getFatalitySprite('vfx_water');
-  getFatalitySprite('vfx_grass');
-  getFatalitySprite('vfx_psychic');
-  getFatalitySprite('skeleton_pidgey');
-  getFatalitySprite('skeleton_rattata');
-  getFatalitySprite('skeleton_charmander');
-  getFatalitySprite('skeleton_quadruped');
-  getFatalitySprite('fatality_blood_splatter');
-  getFatalitySprite('fatality_skull');
+  for (const id of [
+    'vfx_fire',
+    'vfx_water',
+    'vfx_grass',
+    'vfx_psychic',
+    'vfx_drop_electric',
+    'vfx_orb_electric',
+    'vfx_drop_poison',
+    'vfx_orb_poison',
+    'vfx_drop_water',
+    'vfx_orb_water',
+    'vfx_drop_fire',
+    'vfx_orb_fire',
+    'skeleton_pidgey',
+    'skeleton_rattata',
+    'skeleton_charmander',
+    'skeleton_quadruped',
+    'fatality_blood_splatter',
+    'fatality_skull',
+    'fatality_jaws',
+    'fatality_boulder',
+  ]) {
+    getFatalitySprite(id);
+  }
 }
 
 function getSkeletonIdForPokemon(species: PokemonSpecies): string {
@@ -212,6 +233,14 @@ export function renderFatalityCutscene(
   const skeletonImg = getFatalitySprite(getSkeletonIdForPokemon(fc.victim));
   const bloodImg = getFatalitySprite('fatality_blood_splatter');
   const skullImg = getFatalitySprite('fatality_skull');
+  const jawsImg = getFatalitySprite('fatality_jaws');
+  const boulderImg = getFatalitySprite('fatality_boulder');
+  const poisonDropImg = getFatalitySprite('vfx_drop_poison');
+  const poisonOrbImg = getFatalitySprite('vfx_orb_poison');
+  const elecDropImg = getFatalitySprite('vfx_drop_electric');
+  const elecOrbImg = getFatalitySprite('vfx_orb_electric');
+  const waterDropImg = getFatalitySprite('vfx_drop_water');
+  const fireOrbImg = getFatalitySprite('vfx_orb_fire');
 
   ctx.save();
 
@@ -618,21 +647,24 @@ export function renderFatalityCutscene(
         }
       }
     } else if (fc.variant === 'acid_melt') {
-      // Reptile-style Acid Melt: neon-green corrosive stream + melting flesh & bubbling acid puddle!
+      // Reptile-style Acid Melt using pixel-art poison orbs & drops!
       const startX = winX + 34;
       const startY = winY - 38;
-      for (let i = 0; i < 14; i++) {
-        const frac = (i / 13) * bp;
+      for (let i = 0; i < 12; i++) {
+        const frac = (i / 11) * bp;
         const ax = startX + (vicX - startX) * frac;
         const ay = startY + (vicY - 42 - startY) * frac + Math.sin(t * 14 + i) * 9;
-        const r = 10 + frac * 14;
-        ctx.fillStyle = i % 2 === 0 ? '#84cc16' : '#a3e635';
-        ctx.beginPath();
-        ctx.arc(ax, ay, r, 0, Math.PI * 2);
-        ctx.fill();
+        const sz = 28 + frac * 34;
+        if (poisonOrbImg) {
+          ctx.drawImage(poisonOrbImg, ax - sz / 2, ay - sz / 2, sz, sz);
+        } else {
+          ctx.fillStyle = i % 2 === 0 ? '#84cc16' : '#a3e635';
+          ctx.beginPath();
+          ctx.arc(ax, ay, sz * 0.35, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       if (bp >= 0.55) {
-        // Dripping melted skin & crimson-acid sludge running down onto a bubbling puddle
         const poolW = 36 + Math.min(1, (t - 2.45) / 2.0) * 110;
         ctx.fillStyle = 'rgba(132, 204, 22, 0.86)';
         ctx.beginPath();
@@ -642,21 +674,15 @@ export function renderFatalityCutscene(
         ctx.beginPath();
         ctx.ellipse(vicX + 6, vicY + 10, poolW * 0.65, 11, 0, 0, Math.PI * 2);
         ctx.fill();
-        for (let d = 0; d < 12; d++) {
-          const dx = vicX + (d - 5.5) * 12;
-          const dripLen = 14 + ((t * 58 + d * 17) % 62);
-          ctx.fillStyle = d % 3 === 0 ? '#dc2626' : '#84cc16';
-          ctx.fillRect(dx - 3, vicY - 68, 6, dripLen);
-          // Rising acid steam bubbles
-          const by = vicY + 4 - ((t * 48 + d * 19) % 52);
-          ctx.fillStyle = '#d9f99d';
-          ctx.beginPath();
-          ctx.arc(dx, by, 3 + (d % 3), 0, Math.PI * 2);
-          ctx.fill();
+        if (poisonDropImg) {
+          for (let d = 0; d < 5; d++) {
+            const dx = vicX + (d - 2) * 28;
+            const dy = vicY - 70 + ((t * 95 + d * 24) % 68);
+            ctx.drawImage(poisonDropImg, dx - 24, dy - 24, 48, 48);
+          }
         }
       }
     } else if (fc.variant === 'bisect_slash') {
-      // Kung Lao / Scorpion-style Bisection: blinding crimson blade slash straight across the torso!
       const slashP = Math.min(1, (t - 2.15) / 0.55);
       const cutY = vicY - 46;
       if (t >= 2.15 && t <= 3.15) {
@@ -679,15 +705,20 @@ export function renderFatalityCutscene(
         ctx.drawImage(bloodImg, vicX - 58, vicY - 88, 116, 132);
       }
     } else if (fc.variant === 'abyss_drown') {
-      // Rain-style Drowning: swirling high-pressure water sphere traps & crushes the victim!
       const sphereR = 24 + Math.min(1, (t - 2.1) / 0.85) * 68;
       const crushP = t > 4.2 ? Math.min(1, (t - 4.2) / 0.65) : 0;
       const rNow = sphereR * (1 - crushP * 0.45);
       const cy = vicY - 46;
+      if (waterDropImg) {
+        ctx.save();
+        ctx.globalAlpha = 0.72 * bFade;
+        ctx.drawImage(waterDropImg, vicX - rNow * 1.15, cy - rNow * 1.15, rNow * 2.3, rNow * 2.3);
+        ctx.restore();
+      }
       const wGrad = ctx.createRadialGradient(vicX - 16, cy - 18, 8, vicX, cy, rNow);
-      wGrad.addColorStop(0, 'rgba(125, 211, 252, 0.55)');
-      wGrad.addColorStop(0.65, crushP > 0.2 ? 'rgba(153, 27, 27, 0.72)' : 'rgba(14, 116, 144, 0.76)');
-      wGrad.addColorStop(1, 'rgba(8, 47, 73, 0.92)');
+      wGrad.addColorStop(0, 'rgba(125, 211, 252, 0.45)');
+      wGrad.addColorStop(0.65, crushP > 0.2 ? 'rgba(153, 27, 27, 0.68)' : 'rgba(14, 116, 144, 0.65)');
+      wGrad.addColorStop(1, 'rgba(8, 47, 73, 0.86)');
       ctx.fillStyle = wGrad;
       ctx.beginPath();
       ctx.arc(vicX, cy, rNow, 0, Math.PI * 2);
@@ -695,7 +726,6 @@ export function renderFatalityCutscene(
       ctx.strokeStyle = '#bae6fd';
       ctx.lineWidth = 3;
       ctx.stroke();
-      // Frantic rising oxygen bubbles inside the water sphere
       for (let b = 0; b < 14; b++) {
         const bx = vicX + Math.sin(t * 5 + b * 1.7) * (rNow * 0.58);
         const by = cy + rNow * 0.6 - ((t * 68 + b * 23) % (rNow * 1.25));
@@ -706,39 +736,32 @@ export function renderFatalityCutscene(
         ctx.stroke();
       }
     } else if (fc.variant === 'high_voltage') {
-      // Raiden-style Electrocution: jagged lightning bolts crashing from the sky through the victim!
-      for (let bolt = 0; bolt < 3; bolt++) {
-        ctx.save();
-        ctx.strokeStyle = bolt === 0 ? '#ffffff' : bolt === 1 ? '#fde047' : '#38bdf8';
-        ctx.lineWidth = bolt === 0 ? 5 : 3;
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 14;
-        ctx.beginPath();
-        let lx = vicX + (bolt - 1) * 32;
-        let ly = 0;
-        ctx.moveTo(lx, ly);
-        const steps = 10;
-        for (let s = 1; s <= steps; s++) {
-          const frac = s / steps;
-          const jitter = s === steps ? 0 : Math.sin(t * 48 + s * 3.1 + bolt * 2) * 26;
-          lx = vicX + (bolt - 1) * 28 * (1 - frac) + jitter;
-          ly = (vicY - 24) * frac;
-          ctx.lineTo(lx, ly);
+      // Raiden-style Electrocution using pixel-art lightning drops & electric orbs!
+      if (elecDropImg) {
+        for (let col = -1; col <= 1; col++) {
+          const jitter = Math.sin(t * 42 + col * 3) * 10;
+          ctx.drawImage(elecDropImg, vicX + col * 28 + jitter - 42, 0, 84, vicY + 12);
         }
-        ctx.stroke();
-        ctx.restore();
       }
-      // Crackling electric sparks around the fried body
-      for (let sp = 0; sp < 14; sp++) {
-        const ang = t * 14 + sp * 0.9;
-        const rad = 24 + ((sp * 17 + t * 80) % 62);
-        ctx.fillStyle = sp % 2 === 0 ? '#fef08a' : '#38bdf8';
-        ctx.fillRect(vicX + Math.cos(ang) * rad - 3, vicY - 46 + Math.sin(ang) * rad - 3, 6, 6);
+      if (elecOrbImg) {
+        for (let sp = 0; sp < 6; sp++) {
+          const ang = t * 10 + (Math.PI * 2 * sp) / 6;
+          const rad = 32 + Math.sin(t * 14 + sp) * 20;
+          ctx.drawImage(elecOrbImg, vicX + Math.cos(ang) * rad - 24, vicY - 46 + Math.sin(ang) * rad - 24, 48, 48);
+        }
       }
     } else if (fc.variant === 'detonate_gibs') {
-      // Sektor/Cyrax-style Overload Explosion: glowing red fracture cracks building to detonation!
       const buildP = Math.min(1, (t - 2.1) / 2.6);
       const glowR = 32 + buildP * 92;
+      if (fireOrbImg) {
+        const sz = 68 + buildP * 120;
+        ctx.save();
+        ctx.globalAlpha = 0.72 * bFade;
+        ctx.translate(vicX, vicY - 44);
+        ctx.rotate(t * 5);
+        ctx.drawImage(fireOrbImg, -sz / 2, -sz / 2, sz, sz);
+        ctx.restore();
+      }
       const g = ctx.createRadialGradient(vicX, vicY - 44, 6, vicX, vicY - 44, glowR);
       g.addColorStop(0, `rgba(255, 255, 255, ${0.4 + buildP * 0.5})`);
       g.addColorStop(0.45, `rgba(239, 68, 68, ${0.35 + buildP * 0.5})`);
@@ -747,137 +770,58 @@ export function renderFatalityCutscene(
       ctx.beginPath();
       ctx.arc(vicX, vicY - 44, glowR, 0, Math.PI * 2);
       ctx.fill();
-      // Glowing crack rays radiating from the swelling victim
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 2 + buildP * 3;
-      for (let r = 0; r < 8; r++) {
-        const ang = (Math.PI * 2 * r) / 8 + Math.sin(t * 16 + r) * 0.08;
-        ctx.beginPath();
-        ctx.moveTo(vicX, vicY - 44);
-        ctx.lineTo(vicX + Math.cos(ang) * (24 + buildP * 76), vicY - 44 + Math.sin(ang) * (24 + buildP * 76));
-        ctx.stroke();
-      }
     } else if (fc.variant === 'devour_chomp') {
-      // Giant snapping pixel jaws chomping down 3 times on the victim with crimson splashes!
+      // Giant Nano Banana pixel-art monster jaws snapping onto the victim!
       const chompCycle = ((t - 2.1) * 1.45) % 1;
-      const jawGap = Math.abs(Math.cos(chompCycle * Math.PI)) * 52;
-      const jx = vicX;
-      const jy = vicY - 46;
-
-      // Upper jaw & jagged white fangs
-      ctx.save();
-      ctx.fillStyle = '#450a0a';
-      ctx.fillRect(jx - 68, jy - jawGap - 22, 136, 22);
-      ctx.fillStyle = '#f8fafc';
-      for (let tooth = 0; tooth < 6; tooth++) {
-        const tx = jx - 56 + tooth * 22;
-        ctx.beginPath();
-        ctx.moveTo(tx, jy - jawGap);
-        ctx.lineTo(tx + 10, jy - jawGap + 24);
-        ctx.lineTo(tx + 20, jy - jawGap);
-        ctx.closePath();
-        ctx.fill();
+      const snap = Math.abs(Math.cos(chompCycle * Math.PI));
+      const jx = vicX - 10;
+      const jy = vicY - 56;
+      if (jawsImg) {
+        ctx.save();
+        ctx.translate(jx, jy);
+        const scaleX = 0.85 + (1 - snap) * 0.25;
+        const scaleY = 0.72 + snap * 0.45;
+        ctx.scale(scaleX, scaleY);
+        const jw = 190;
+        const jh = 200;
+        ctx.drawImage(jawsImg, -jw / 2, -jh / 2, jw, jh);
+        ctx.restore();
       }
-      // Lower jaw & jagged white fangs
-      ctx.fillStyle = '#450a0a';
-      ctx.fillRect(jx - 68, jy + jawGap, 136, 22);
-      ctx.fillStyle = '#f8fafc';
-      for (let tooth = 0; tooth < 6; tooth++) {
-        const tx = jx - 56 + tooth * 22;
-        ctx.beginPath();
-        ctx.moveTo(tx, jy + jawGap);
-        ctx.lineTo(tx + 10, jy + jawGap - 24);
-        ctx.lineTo(tx + 20, jy + jawGap);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Crimson chomp splash whenever jaws snap shut!
-      if (jawGap < 18 || t >= 3.2) {
-        for (let b = 0; b < 14; b++) {
-          const ang = (Math.PI * 2 * b) / 14 + t * 2;
-          const dist = 24 + ((t * 140 + b * 29) % 72);
-          ctx.fillStyle = b % 2 === 0 ? '#dc2626' : '#ef4444';
-          ctx.fillRect(jx + Math.cos(ang) * dist - 4, jy + Math.sin(ang) * dist * 0.7 - 4, 8, 8);
-        }
-      }
-      if (bloodImg && t >= 2.75) {
-        ctx.globalAlpha = 0.85 * bFade;
-        ctx.drawImage(bloodImg, vicX - 58, vicY - 88, 116, 130);
+      if (bloodImg && (snap < 0.35 || t >= 2.75)) {
+        ctx.globalAlpha = 0.88 * bFade;
+        ctx.drawImage(bloodImg, vicX - 58, vicY - 92, 124, 138);
       }
     } else if (fc.variant === 'boulder_crush') {
-      // Giant jagged pixel boulder drops from the sky, bounces, and SLAMS down again!
+      // Giant Nano Banana pixel-art boulder dropping from the sky, bouncing, and crushing the victim!
       let rockY = -120;
       if (t < 2.85) {
         const dropP = Math.min(1, (t - 2.1) / 0.75);
-        rockY = -110 + (vicY - 44 - -110) * (dropP * dropP);
+        rockY = -110 + (vicY - 56 - -110) * (dropP * dropP);
       } else if (t < 3.65) {
         const bounceP = (t - 2.85) / 0.8;
-        rockY = vicY - 44 - Math.sin(bounceP * Math.PI) * 145;
+        rockY = vicY - 56 - Math.sin(bounceP * Math.PI) * 145;
       } else {
-        rockY = vicY - 44;
+        rockY = vicY - 56;
       }
 
-      // Crimson blood pool oozing out from underneath the giant rock!
       if (t >= 2.8) {
         const oozeW = 48 + Math.min(1, (t - 2.8) / 1.4) * 115;
         ctx.fillStyle = '#991b1b';
         ctx.beginPath();
         ctx.ellipse(vicX, vicY + 8, oozeW, 18, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#dc2626';
-        ctx.beginPath();
-        ctx.ellipse(vicX, vicY + 6, oozeW * 0.75, 11, 0, 0, Math.PI * 2);
-        ctx.fill();
+        if (bloodImg) {
+          ctx.drawImage(bloodImg, vicX - 88, vicY - 38, 176, 86);
+        }
       }
 
-      // Massive multi-tone pixel boulder
-      ctx.save();
-      ctx.translate(vicX, rockY);
-      ctx.fillStyle = '#44403c';
-      ctx.beginPath();
-      ctx.moveTo(-88, -14);
-      ctx.lineTo(-64, -74);
-      ctx.lineTo(10, -86);
-      ctx.lineTo(74, -56);
-      ctx.lineTo(92, 6);
-      ctx.lineTo(66, 54);
-      ctx.lineTo(-56, 56);
-      ctx.lineTo(-86, 30);
-      ctx.closePath();
-      ctx.fill();
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = '#1c1917';
-      ctx.stroke();
-
-      // Lighter rock facet highlight & dark cracks
-      ctx.fillStyle = '#78716c';
-      ctx.beginPath();
-      ctx.moveTo(-54, -62);
-      ctx.lineTo(8, -74);
-      ctx.lineTo(48, -44);
-      ctx.lineTo(14, -18);
-      ctx.lineTo(-44, -22);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#292524';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(-36, -10);
-      ctx.lineTo(12, 8);
-      ctx.lineTo(46, -12);
-      ctx.moveTo(12, 8);
-      ctx.lineTo(4, 40);
-      ctx.stroke();
-      // Blood smear on bottom of boulder after first slam
-      if (t >= 2.85) {
-        ctx.fillStyle = '#b91c1c';
-        ctx.fillRect(-54, 42, 114, 12);
+      if (boulderImg) {
+        ctx.save();
+        ctx.translate(vicX, rockY);
+        ctx.drawImage(boulderImg, -96, -96, 192, 192);
+        ctx.restore();
       }
-      ctx.restore();
     } else if (fc.variant === 'gun_execute') {
-      // Winner pulls out a retro pixel heavy pistol and unloads 5 rapid-fire rounds!
       const gunX = winX + 46;
       const gunY = winY - 46;
       const shotTimes = [2.32, 2.74, 3.16, 3.58, 4.18];
@@ -891,36 +835,28 @@ export function renderFatalityCutscene(
         }
       }
 
-      // Draw retro pixel handgun (barrel, slide, grip, trigger guard)
       ctx.save();
       ctx.translate(gunX - recoil, gunY);
       ctx.rotate(-recoil * 0.025);
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-6, -10, 48, 16); // outline barrel
-      ctx.fillRect(-6, 4, 18, 22); // outline grip
+      ctx.fillRect(-6, -10, 48, 16);
+      ctx.fillRect(-6, 4, 18, 22);
       ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(-2, -7, 41, 10); // metallic silver slide
+      ctx.fillRect(-2, -7, 41, 10);
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(0, -6, 38, 4); // top shine
+      ctx.fillRect(0, -6, 38, 4);
       ctx.fillStyle = '#334155';
-      ctx.fillRect(-2, 5, 12, 18); // dark grip
+      ctx.fillRect(-2, 5, 12, 18);
       ctx.fillStyle = '#475569';
-      ctx.fillRect(10, 5, 10, 8); // trigger guard
+      ctx.fillRect(10, 5, 10, 8);
       ctx.restore();
 
-      // Bright muzzle flash & bullet tracer streak across the arena!
       if (flashAlpha > 0) {
         ctx.save();
         ctx.globalAlpha = flashAlpha;
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath();
-        ctx.arc(gunX + 46, gunY - 2, 18 * flashAlpha, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(gunX + 46, gunY - 2, 9 * flashAlpha, 0, Math.PI * 2);
-        ctx.fill();
-        // Bullet tracer line to victim
+        if (fireOrbImg) {
+          ctx.drawImage(fireOrbImg, gunX + 26, gunY - 26, 48, 48);
+        }
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -930,11 +866,9 @@ export function renderFatalityCutscene(
         ctx.restore();
       }
 
-      // Arcing golden brass shell casings ejecting from the slide + crimson blood exit bursts!
       for (let i = 0; i < shotTimes.length; i++) {
         const dtShot = t - shotTimes[i];
         if (dtShot <= 0) continue;
-        // Ejected brass shell casing
         const cx = gunX + 12 - dtShot * 55;
         const cy = gunY - 12 - dtShot * 95 + 0.5 * 360 * dtShot * dtShot;
         if (cy < height * 0.78) {
@@ -945,7 +879,6 @@ export function renderFatalityCutscene(
           ctx.fillRect(-4, -2, 8, 4);
           ctx.restore();
         }
-        // Exit blood spray punching out behind the victim!
         if (dtShot < 0.42) {
           const sp = dtShot / 0.42;
           for (let b = 0; b < 7; b++) {
@@ -962,6 +895,56 @@ export function renderFatalityCutscene(
       }
     }
 
+    ctx.restore();
+  }
+
+  // 5B. Trainer crying in despair ("NOOOOOOOO!! PLEASE DON'T!!") when executing a trainer's Pokémon!
+  if (fc.trainerDespair && t < 5.3) {
+    const td = fc.trainerDespair;
+    const trImg = getFatalitySprite(td.trainerSpriteId);
+    const shakeX = Math.sin(t * 36) * 3.5;
+    const shakeY = Math.cos(t * 28) * 2.2;
+    const boxW = Math.min(350, width - 160);
+    const boxX = width - boxW - 118;
+    const boxY = 18;
+
+    ctx.save();
+    // Dramatic despair comic speech bubble
+    ctx.fillStyle = '#fef2f2';
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 4;
+    ctx.fillRect(boxX + shakeX * 0.5, boxY, boxW, 64);
+    ctx.strokeRect(boxX + shakeX * 0.5, boxY, boxW, 64);
+    ctx.fillStyle = '#991b1b';
+    ctx.font = '900 11px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${td.trainerName.toUpperCase()} (IN DESPAIR):`, boxX + 12 + shakeX * 0.5, boxY + 20);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 15px Impact, "Arial Black", sans-serif';
+    ctx.fillText(td.cryLine, boxX + 12 + shakeX * 0.5, boxY + 46);
+
+    // Shaking horrified trainer portrait on top-right
+    if (trImg) {
+      ctx.imageSmoothingEnabled = false;
+      const isStrip = trImg.naturalWidth === 96 && trImg.naturalHeight === 48;
+      if (isStrip) {
+        ctx.drawImage(trImg, 0, 0, 32, 48, width - 98 + shakeX, 12 + shakeY, 64, 96);
+      } else {
+        const fit = Math.min(92 / Math.max(1, trImg.width), 92 / Math.max(1, trImg.height));
+        const dw = Math.round(trImg.width * fit);
+        const dh = Math.round(trImg.height * fit);
+        ctx.drawImage(trImg, width - 58 - dw / 2 + shakeX, 14 + shakeY, dw, dh);
+      }
+    }
+    // Flying blue pixel tear drops!
+    ctx.fillStyle = '#38bdf8';
+    for (let tear = 0; tear < 6; tear++) {
+      const tp = (t * 2.2 + tear * 0.31) % 1;
+      const side = tear % 2 === 0 ? -1 : 1;
+      const tx = width - 62 + side * (16 + tp * 34);
+      const ty = 38 - Math.sin(tp * Math.PI) * 16 + tp * 32;
+      ctx.fillRect(tx, ty, 5, 5);
+    }
     ctx.restore();
   }
 
