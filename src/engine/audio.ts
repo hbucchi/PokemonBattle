@@ -296,35 +296,21 @@ export class AudioManager {
   }
 
   /**
-   * Plays a trainer's despair cry during a Fatality:
-   * combines the real gender-matched desperate/pleading scream MP3 with a dramatic spoken plea ("Nooooo! Please!").
+   * Plays a trainer's real Gemini TTS despair cry ("NOOOOOOOO! PLEASE DON'T!") during a Fatality,
+   * paired with the gender-matched pleading scream MP3!
    */
   public playTrainerDespairVoice(
     gender: 'male' | 'female',
-    line = "Nooooo! Please, don't!",
-    volume = 0.48,
+    _line = "Nooooo! Please, don't!",
+    volume = 0.95,
   ): void {
     if (this.muted) return;
-    const screamPool =
+    const voicePool =
       gender === 'female'
-        ? ['scream_female_pleading', 'scream_female_desperate', 'scream_female_afraid']
-        : ['scream_male_pleading', 'scream_male_desperate', 'scream_male_afraid'];
-    const screamId = screamPool[Math.floor(Math.random() * screamPool.length)];
-    this.play(screamId, volume);
-
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-        const cleanLine = line.replace(/[^a-zA-Z0-9\s,'!?.-]/g, '').trim() || "Nooooo! Please, don't!";
-        const utt = new SpeechSynthesisUtterance(cleanLine);
-        utt.pitch = gender === 'female' ? 1.42 : 0.88;
-        utt.rate = 0.86;
-        utt.volume = Math.min(1, volume * 2.1);
-        window.speechSynthesis.speak(utt);
-      } catch {
-        // ignore if blocked
-      }
-    }
+        ? ['voice_despair_female_1', 'voice_despair_female_2']
+        : ['voice_despair_male_1', 'voice_despair_male_2'];
+    const voiceId = voicePool[Math.floor(Math.random() * voicePool.length)];
+    this.playVoice(voiceId, Math.max(0.95, volume));
   }
 
   /**
