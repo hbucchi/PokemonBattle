@@ -1,4 +1,6 @@
+import { EVOLUTIONS } from './evolutions';
 import { BaseStats, GEN1_BASE_STATS } from './gen1BaseStats';
+import { ALL_SPECIES_SORTED } from './pokemon';
 
 export type PokemonStage = 'learning' | 'wary' | 'mature';
 
@@ -40,7 +42,7 @@ const STAGE_CONFIGS: Record<PokemonStage, StageConfig> = {
     gravityMult: 1.06,
     critBonus: 0.0,
     cdBonus: 0.0,
-    chargeRate: 14,
+    chargeRate: 16,
   },
   wary: {
     statMult: 1.0,
@@ -52,8 +54,8 @@ const STAGE_CONFIGS: Record<PokemonStage, StageConfig> = {
     jumpMult: 1.0,
     gravityMult: 1.0,
     critBonus: 0.02,
-    cdBonus: 0.16,
-    chargeRate: 19,
+    cdBonus: 0.18,
+    chargeRate: 22,
   },
   mature: {
     statMult: 1.18,
@@ -65,45 +67,58 @@ const STAGE_CONFIGS: Record<PokemonStage, StageConfig> = {
     jumpMult: 1.12,
     gravityMult: 0.92,
     critBonus: 0.04,
-    cdBonus: 0.32,
-    chargeRate: 25,
+    cdBonus: 0.34,
+    chargeRate: 28,
   },
 };
 
-/**
- * Returns how many levels a Pokémon needs per maturity tier (5–8 levels depending on species):
- * - Fast-maturing species (low BST): 5 levels (Wary Lv.6, Mature Lv.11)
- * - Standard species:                6 levels (Wary Lv.7, Mature Lv.13)
- * - Mid-tier species:                7 levels (Wary Lv.8, Mature Lv.15)
- * - Late-blooming / powerful:        8 levels (Wary Lv.9, Mature Lv.17)
- */
-export function getStageLevelStep(dexNumber: number): number {
-  const b = getBaseStats(dexNumber);
-  const bst = b.hp + b.attack + b.defense + b.spAttack + b.spDefense + b.speed;
-  if (bst <= 290) return 5;
-  if (bst <= 360) return 6;
-  if (bst <= 460) return 7;
-  return 8;
+// Precompute evolution level windows [startLv, endLv) per dexNumber so each evolution
+// phase is divided into 3 equal blocks: Learning -> Wary -> Mature.
+const DEX_TIER_WINDOWS = new Map<number, { startLv: number; endLv: number; waryLevel: number; matureLevel: number }>();
+
+function ensureTierWindows(): void {
+  if (DEX_TIER_WINDOWS.size > 0) return;
+  const prevEvoLevel = new Map<string, number>();
+  for (const rule of Object.values(EVOLUTIONS)) {
+    prevEvoLevel.set(rule.evolvesTo, rule.level);
+  }
+  prevEvoLevel.set('vaporeon', 26);
+  prevEvoLevel.set('jolteon', 26);
+  prevEvoLevel.set('flareon', 26);
+
+  for (const sp of ALL_SPECIES_SORTED) {
+    const startLv = prevEvoLevel.get(sp.id) ?? 1;
+    const nextRule = EVOLUTIONS[sp.id];
+    const endLv = nextRule ? nextRule.level : startLv + 15;
+    const span = Math.max(3, endLv - startLv);
+    const waryLevel = startLv + Math.max(1, Math.round(span / 3));
+    const matureLevel = startLv + Math.max(2, Math.round((span * 2) / 3));
+    DEX_TIER_WINDOWS.set(sp.dexNumber, { startLv, endLv, waryLevel, matureLevel });
+  }
 }
 
 export function getStageThresholds(dexNumber: number): { waryLevel: number; matureLevel: number } {
-  const step = getStageLevelStep(dexNumber);
-  return { waryLevel: 1 + step, matureLevel: 1 + step * 2 };
+  ensureTierWindows();
+  const win = DEX_TIER_WINDOWS.get(dexNumber);
+  if (win) return { waryLevel: win.waryLevel, matureLevel: win.matureLevel };
+  return { waryLevel: 6, matureLevel: 11 };
 }
 
 /**
- * Maps a Pokémon's level to one of the 3 maturity stages (every 5–8 levels depending on species):
+ * Maps a Pokémon's hidden internal level to one of the 3 maturity stages within its
+ * current evolution window [startLv, nextEvoLv) divided into 3 equal blocks:
  * - Learning -> Wary -> Mature
- * Stats ONLY depend on this stage (and evolution stage), never on raw level.
+ * Upon evolving, the Pokémon resets to Learning of its new evolution window!
  */
 export function getPokemonStage(
   levelOrStage: number | PokemonStage,
   dexNumber?: number,
 ): PokemonStage {
   if (typeof levelOrStage === 'string') return levelOrStage;
-  const step = dexNumber !== undefined ? getStageLevelStep(dexNumber) : 6;
-  if (levelOrStage >= 1 + step * 2) return 'mature';
-  if (levelOrStage >= 1 + step) return 'wary';
+  const { waryLevel, matureLevel } =
+    dexNumber !== undefined ? getStageThresholds(dexNumber) : { waryLevel: 6, matureLevel: 11 };
+  if (levelOrStage >= matureLevel) return 'mature';
+  if (levelOrStage >= waryLevel) return 'wary';
   return 'learning';
 }
 
@@ -126,7 +141,7 @@ export interface ComputedStats {
   speed: number;
   accuracy: number; // 74 (Learning), 88 (Wary), 98 (Mature)
   maxDeviationDeg: number;
-  moveSpeed: number; // pixels/sec (deliberately slower baseline so fast Pokémon truly shine!)
+  moveSpeed: number; // pixels/sec
   jumpVelocity: number;
   jumpGravity: number;
   critChance: number;
@@ -134,8 +149,8 @@ export interface ComputedStats {
   maxDashCharges: number; // 1 to 5 consecutive dashes scaled by Speed
 }
 
-// Snappy tactical speed baseline (tuned up for responsive combat while fast Pokémon still zoom!)
-const BASELINE_MOVE_SPEED = 72;
+// Fast, responsive action-combat speed baseline!
+const BASELINE_MOVE_SPEED = 96;
 const MIN_BASE_SPEED = 15; // #079 Slowpoke
 const MAX_BASE_SPEED = 150; // #101 Electrode
 

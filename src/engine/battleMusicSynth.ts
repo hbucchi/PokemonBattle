@@ -1,281 +1,531 @@
 /**
- * Synthesizes 3 high-energy, 60-second seamlessly looping battle tracks
- * directly into Web Audio AudioBuffers, each featuring:
- * - Driving retro GBA lead synth across 4 distinct sections (Verse, Pre-Chorus, Chorus, Bridge)
- * - Punchy driving octave bass & crisp arcade drums
- * - Subtle palm-muted / power-chord electric guitar layer in the background (Karplus-Strong + warm overdrive)
- * Exact integer bar counts guarantee 100% seamless zero-click looping!
+ * Final Fantasy VII / IX / X–inspired non-8-bit orchestral & symphonic-rock battle music synthesizer.
+ * Generates 3 lush, stereo, mathematically seamless looping Web Audio tracks with real instrumental
+ * textures: bowed orchestral strings, grand piano, French horn / brass, concert flute, baroque harp,
+ * timpani, acoustic drum kit, electric bass, and subtle overdriven electric guitar.
  */
 
-export type BattleRockTrackId = 'bgm_battle_rock_1' | 'bgm_battle_rock_2' | 'bgm_battle_rock_3';
+export const BATTLE_ROCK_TRACK_IDS = [
+  'bgm_battle_rock_1',
+  'bgm_battle_rock_2',
+  'bgm_battle_rock_3',
+] as const;
 
-interface TrackSpec {
-  bpm: number;
-  bars: number; // Exact integer bars yielding ~60.0s seamlessly looping duration
-  rootMidi: number;
-  scale: number[]; // Minor / Dorian / Phrygian intervals
-  chordsA: number[]; // 4-bar chord roots (scale degrees)
-  chordsB: number[];
-  chordsC: number[];
-  leadA: number[]; // 16 eighth-notes per 2 bars (-1 = rest)
-  leadB: number[];
-  leadC: number[];
-  guitarStyle: 'chug' | 'gallop' | 'arp';
+export type BattleRockTrackId = (typeof BATTLE_ROCK_TRACK_IDS)[number];
+
+export function isBattleRockTrack(id: string): id is BattleRockTrackId {
+  return (BATTLE_ROCK_TRACK_IDS as readonly string[]).includes(id);
 }
-
-const TRACK_SPECS: Record<BattleRockTrackId, TrackSpec> = {
-  // Track 1: 144 BPM, 36 bars = EXACT 60.000s (E minor — fierce FireRed wild battle anthem!)
-  bgm_battle_rock_1: {
-    bpm: 144,
-    bars: 36,
-    rootMidi: 52, // E3
-    scale: [0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17, 19],
-    chordsA: [0, 0, 5, 6],
-    chordsB: [3, 4, 5, 6],
-    chordsC: [0, 6, 5, 4],
-    leadA: [7, -1, 7, 9, 10, -1, 9, 7, 6, -1, 7, 9, 7, -1, 4, -1],
-    leadB: [10, 10, 9, 7, 9, -1, 7, 5, 7, -1, 9, 10, 11, -1, 10, 9],
-    leadC: [11, -1, 10, 9, 10, -1, 7, -1, 9, 10, 9, 7, 6, 7, 9, -1],
-    guitarStyle: 'chug',
-  },
-  // Track 2: 160 BPM, 40 bars = EXACT 60.000s (D minor — fast heroic rival/trainer showdown!)
-  bgm_battle_rock_2: {
-    bpm: 160,
-    bars: 40,
-    rootMidi: 50, // D3
-    scale: [0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17, 19],
-    chordsA: [0, 6, 5, 6],
-    chordsB: [2, 3, 5, 4],
-    chordsC: [0, 3, 6, 4],
-    leadA: [7, 9, 10, 7, 9, -1, 7, 4, 5, 7, 9, 5, 7, -1, -1, 4],
-    leadB: [11, -1, 11, 10, 9, 7, 9, 10, 11, 10, 9, 7, 9, -1, 7, -1],
-    leadC: [7, 10, 11, 10, 9, 7, 6, 7, 9, 10, 9, 7, 4, 6, 7, -1],
-    guitarStyle: 'gallop',
-  },
-  // Track 3: 128 BPM, 32 bars = EXACT 60.000s (A minor — dramatic intense gym/boss duel!)
-  bgm_battle_rock_3: {
-    bpm: 128,
-    bars: 32,
-    rootMidi: 45, // A2
-    scale: [0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17, 19],
-    chordsA: [0, 5, 3, 4],
-    chordsB: [5, 6, 0, 4],
-    chordsC: [0, 2, 5, 4],
-    leadA: [7, -1, 9, 10, 9, 7, 6, -1, 7, -1, 4, 5, 7, -1, -1, -1],
-    leadB: [10, 9, 7, 9, 10, -1, 11, -1, 10, 9, 7, 5, 4, -1, 6, 7],
-    leadC: [11, 10, 9, 7, 9, 10, 11, -1, 9, 7, 6, 4, 5, 7, 9, -1],
-    guitarStyle: 'arp',
-  },
-};
 
 function midiToHz(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-/**
- * Generates a subtle warm palm-muted / overdriven electric guitar pluck using
- * Karplus-Strong physical string modeling + gentle tanh overdrive.
- */
-function renderGuitarPluck(
-  out: Float32Array,
-  startSample: number,
-  freqHz: number,
-  durSec: number,
-  amp: number,
-  sampleRate: number,
-  muted: boolean,
+function addStereo(
+  L: Float32Array,
+  R: Float32Array,
+  idx: number,
+  sample: number,
+  pan: number,
 ): void {
-  const period = Math.max(8, Math.round(sampleRate / Math.max(55, freqHz)));
-  const len = Math.min(Math.floor(durSec * sampleRate), out.length - startSample);
-  if (len <= 0) return;
+  const gL = Math.cos(((pan + 1) * Math.PI) / 4);
+  const gR = Math.sin(((pan + 1) * Math.PI) / 4);
+  L[idx] += sample * gL;
+  R[idx] += sample * gR;
+}
 
-  const ring = new Float32Array(period);
-  let seed = (startSample * 1664525 + 1013904223) >>> 0;
-  for (let i = 0; i < period; i++) {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    ring[i] = ((seed / 0xffffffff) * 2 - 1) * 0.85;
-  }
-
-  const damp = muted ? 0.968 : 0.992;
-  let idx = 0;
+/** Warm bowed orchestral string ensemble (3 detuned voices + resonant warm lowpass + vibrato). */
+function addStrings(
+  L: Float32Array,
+  R: Float32Array,
+  sr: number,
+  startSec: number,
+  durSec: number,
+  midi: number,
+  amp: number,
+  pan = 0,
+): void {
+  const freq = midiToHz(midi);
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor((durSec + 0.14) * sr);
+  const total = L.length;
   let lp = 0;
-  for (let i = 0; i < len; i++) {
-    const next = (idx + 1) % period;
-    const avg = 0.5 * (ring[idx] + ring[next]) * damp;
-    ring[idx] = avg;
-    idx = next;
+  const cutoff = Math.min(0.32, (freq * 3.8 + 900) / sr);
 
-    // Gentle soft-clipping guitar amp overdrive + warm cabinet low-pass
-    const driven = Math.tanh(avg * 2.4) * 0.65;
-    lp = lp * 0.72 + driven * 0.28;
-    const env = i < 48 ? i / 48 : 1 - (i / len) * (muted ? 0.85 : 0.45);
-    out[startSample + i] += lp * amp * Math.max(0, env);
+  for (let i = 0; i < len; i++) {
+    const idx = (startIdx + i) % total;
+    const t = i / sr;
+    const attack = Math.min(1, t / 0.055);
+    const release = t > durSec ? Math.max(0, 1 - (t - durSec) / 0.14) : 1;
+    const env = attack * release;
+    if (env <= 0.0005) continue;
+
+    const vib = 1 + Math.sin(2 * Math.PI * 5.4 * t) * 0.0045 * Math.min(1, t / 0.18);
+    const f1 = freq * vib;
+    const f2 = freq * 1.0038 * vib;
+    const f3 = freq * 0.9964 * vib;
+
+    const saw1 = 2 * ((f1 * t) % 1) - 1;
+    const saw2 = 2 * ((f2 * t + 0.31) % 1) - 1;
+    const saw3 = 2 * ((f3 * t + 0.67) % 1) - 1;
+    const raw = (saw1 + saw2 * 0.85 + saw3 * 0.85) * 0.37;
+    lp += (raw - lp) * cutoff;
+    addStereo(L, R, idx, lp * env * amp, pan);
   }
 }
 
-export function isBattleRockTrack(trackId: string): trackId is BattleRockTrackId {
-  return (
-    trackId === 'bgm_battle_rock_1' ||
-    trackId === 'bgm_battle_rock_2' ||
-    trackId === 'bgm_battle_rock_3'
-  );
+/** Concert grand piano with crisp hammer transient and rich harmonic decay. */
+function addPiano(
+  L: Float32Array,
+  R: Float32Array,
+  sr: number,
+  startSec: number,
+  durSec: number,
+  midi: number,
+  amp: number,
+  pan = 0,
+): void {
+  const freq = midiToHz(midi);
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor((durSec + 0.22) * sr);
+  const total = L.length;
+
+  for (let i = 0; i < len; i++) {
+    const idx = (startIdx + i) % total;
+    const t = i / sr;
+    const attack = Math.min(1, t / 0.005);
+    const decay = Math.exp(-t * 3.2);
+    const rel = t > durSec ? Math.max(0, 1 - (t - durSec) / 0.18) : 1;
+    const env = attack * decay * rel;
+    if (env <= 0.0004) continue;
+
+    const w = 2 * Math.PI * freq * t;
+    const h1 = Math.sin(w);
+    const h2 = 0.42 * Math.sin(w * 2.001) * Math.exp(-t * 2.2);
+    const h3 = 0.2 * Math.sin(w * 3.004) * Math.exp(-t * 4.5);
+    const h4 = 0.1 * Math.sin(w * 4.01) * Math.exp(-t * 7.5);
+    const hammer = t < 0.012 ? (Math.random() * 2 - 1) * (1 - t / 0.012) * 0.16 : 0;
+    addStereo(L, R, idx, (h1 + h2 + h3 + h4 + hammer) * env * amp, pan);
+  }
 }
+
+/** Heroic orchestral French horn / brass section stab. */
+function addBrass(
+  L: Float32Array,
+  R: Float32Array,
+  sr: number,
+  startSec: number,
+  durSec: number,
+  midi: number,
+  amp: number,
+  pan = 0,
+): void {
+  const freq = midiToHz(midi);
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor((durSec + 0.09) * sr);
+  const total = L.length;
+  let lp = 0;
+
+  for (let i = 0; i < len; i++) {
+    const idx = (startIdx + i) % total;
+    const t = i / sr;
+    const attack = Math.min(1, t / 0.032);
+    const release = t > durSec ? Math.max(0, 1 - (t - durSec) / 0.09) : 1;
+    const env = attack * (0.78 + 0.22 * Math.exp(-t * 4.5)) * release;
+    if (env <= 0.0005) continue;
+
+    const saw = 2 * ((freq * t) % 1) - 1;
+    const saw2 = 2 * ((freq * 1.0025 * t + 0.2) % 1) - 1;
+    const fund = Math.sin(2 * Math.PI * freq * t);
+    const raw = (saw * 0.5 + saw2 * 0.4 + fund * 0.45) * 0.65;
+    // Swelling brass brightness envelope
+    const bright = 0.08 + 0.24 * Math.min(1, t / 0.065) * Math.exp(-t * 1.6);
+    lp += (raw - lp) * Math.min(0.45, bright);
+    addStereo(L, R, idx, lp * env * amp, pan);
+  }
+}
+
+/** Baroque plucked harp / harpsichord arpeggio note (classic FF9 sparkle!). */
+function addHarp(
+  L: Float32Array,
+  R: Float32Array,
+  sr: number,
+  startSec: number,
+  durSec: number,
+  midi: number,
+  amp: number,
+  pan = 0,
+): void {
+  const freq = midiToHz(midi);
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor((durSec + 0.25) * sr);
+  const total = L.length;
+
+  for (let i = 0; i < len; i++) {
+    const idx = (startIdx + i) % total;
+    const t = i / sr;
+    const env = Math.min(1, t / 0.003) * Math.exp(-t * 5.2);
+    if (env <= 0.0004) continue;
+    const w = 2 * Math.PI * freq * t;
+    const sig =
+      Math.sin(w) * 0.72 +
+      Math.sin(w * 2) * 0.34 * Math.exp(-t * 4) +
+      Math.sin(w * 3) * 0.16 * Math.exp(-t * 8);
+    addStereo(L, R, idx, sig * env * amp, pan);
+  }
+}
+
+/** Lyrical concert flute melody voice (warm breath + vibrato). */
+function addFlute(
+  L: Float32Array,
+  R: Float32Array,
+  sr: number,
+  startSec: number,
+  durSec: number,
+  midi: number,
+  amp: number,
+  pan = 0,
+): void {
+  const freq = midiToHz(midi);
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor((durSec + 0.08) * sr);
+  const total = L.length;
+
+  for (let i = 0; i < len; i++) {
+    const idx = (startIdx + i) % total;
+    const t = i / sr;
+    const attack = Math.min(1, t / 0.042);
+    const release = t > durSec ? Math.max(0, 1 - (t - durSec) / 0.08) : 1;
+    const env = attack * release;
+    if (env <= 0.0005) continue;
+
+    const vib = 1 + Math.sin(2 * Math.PI * 5.8 * t) * 0.006 * Math.min(1, t / 0.15);
+    const w = 2 * Math.PI * freq * vib * t;
+    const breath = (Math.random() * 2 - 1) * 0.035 * Math.exp(-t * 6);
+    const sig = Math.sin(w) * 0.85 + Math.sin(w * 2) * 0.14 + breath;
+    addStereo(L, R, idx, sig * env * amp, pan);
+  }
+}
+
+/** Subtle overdriven electric guitar power-chord backing (Karplus-Strong + warm cabinet). */
+function addGuitarPowerChord(
+  L: Float32Array,
+  R: Float32Array,
+  sr: number,
+  startSec: number,
+  durSec: number,
+  rootMidi: number,
+  amp: number,
+  pan = 0.25,
+): void {
+  const notes = [rootMidi, rootMidi + 7];
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor(durSec * sr);
+  const total = L.length;
+
+  for (const m of notes) {
+    const freq = midiToHz(m);
+    const period = Math.max(2, Math.round(sr / freq));
+    const ring = new Float32Array(period);
+    for (let k = 0; k < period; k++) {
+      ring[k] = (Math.random() * 2 - 1) * 0.65 + Math.sin((2 * Math.PI * k) / period) * 0.35;
+    }
+    let ptr = 0;
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const next = (ptr + 1) % period;
+      const val = (ring[ptr] + ring[next]) * 0.4965;
+      ring[ptr] = val;
+      ptr = next;
+
+      const t = i / sr;
+      const env = Math.min(1, t / 0.008) * Math.exp(-t * 2.8) * Math.min(1, (durSec - t) / 0.03);
+      const driven = Math.tanh(val * 3.0) * 0.48;
+      lp = lp * 0.72 + driven * 0.28;
+      addStereo(L, R, (startIdx + i) % total, lp * env * amp * 0.55, pan);
+    }
+  }
+}
+
+/** Warm picked electric bass. */
+function addBass(
+  L: Float32Array,
+  R: Float32Array,
+  sr: number,
+  startSec: number,
+  durSec: number,
+  midi: number,
+  amp: number,
+): void {
+  const freq = midiToHz(midi);
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor(durSec * sr);
+  const total = L.length;
+
+  for (let i = 0; i < len; i++) {
+    const idx = (startIdx + i) % total;
+    const t = i / sr;
+    const env = Math.min(1, t / 0.006) * Math.exp(-t * 3.6) * Math.min(1, (durSec - t) / 0.02);
+    if (env <= 0.0005) continue;
+    const w = 2 * Math.PI * freq * t;
+    const sig = Math.sin(w) * 0.72 + Math.sin(w * 2) * 0.28 * Math.exp(-t * 5.5) + Math.sin(w * 3) * 0.08 * Math.exp(-t * 9);
+    L[idx] += sig * env * amp;
+    R[idx] += sig * env * amp;
+  }
+}
+
+/** Orchestral timpani boom. */
+function addTimpani(
+  L: Float32Array,
+  R: Float32Array,
+  sr: number,
+  startSec: number,
+  midi: number,
+  amp: number,
+  pan = -0.25,
+): void {
+  const freq = midiToHz(midi);
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor(0.42 * sr);
+  const total = L.length;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const f = freq * (1 + 0.12 * Math.exp(-t * 28));
+    const env = Math.min(1, t / 0.005) * Math.exp(-t * 7.2);
+    const sig = Math.sin(2 * Math.PI * f * t) * 0.8 + Math.sin(2 * Math.PI * f * 1.5 * t) * 0.22 * Math.exp(-t * 14);
+    addStereo(L, R, (startIdx + i) % total, sig * env * amp, pan);
+  }
+}
+
+function addKick(L: Float32Array, R: Float32Array, sr: number, startSec: number, amp: number): void {
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor(0.16 * sr);
+  const total = L.length;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const f = 48 + 105 * Math.exp(-t * 34);
+    const env = Math.exp(-t * 20);
+    const s = Math.sin(2 * Math.PI * f * t) * env * amp;
+    L[(startIdx + i) % total] += s;
+    R[(startIdx + i) % total] += s;
+  }
+}
+
+function addSnare(L: Float32Array, R: Float32Array, sr: number, startSec: number, amp: number): void {
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor(0.14 * sr);
+  const total = L.length;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const env = Math.exp(-t * 26);
+    const noise = (Math.random() * 2 - 1) * 0.72;
+    const body = Math.sin(2 * Math.PI * 195 * t) * Math.exp(-t * 38) * 0.4;
+    const s = (noise + body) * env * amp;
+    L[(startIdx + i) % total] += s;
+    R[(startIdx + i) % total] += s;
+  }
+}
+
+function addHiHat(L: Float32Array, R: Float32Array, sr: number, startSec: number, amp: number, open = false): void {
+  const startIdx = Math.floor(startSec * sr);
+  const dur = open ? 0.16 : 0.045;
+  const len = Math.floor(dur * sr);
+  const total = L.length;
+  let prev = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const white = Math.random() * 2 - 1;
+    const hp = white - prev * 0.85;
+    prev = white;
+    const env = Math.exp(-t * (open ? 18 : 68));
+    addStereo(L, R, (startIdx + i) % total, hp * env * amp * 0.42, 0.22);
+  }
+}
+
+interface OrchestralTrackSpec {
+  bpm: number;
+  bars: number;
+  style: 'ff7' | 'ff9' | 'ffx';
+  chordRoots: number[]; // 8-bar progression roots
+  chordQualities: ('min' | 'maj' | 'sus4')[];
+  melodyA: Array<number | null>; // 16 eighth-notes (2 bars)
+  melodyB: Array<number | null>; // 16 eighth-notes (2 bars)
+  counterA: Array<number | null>; // 16 eighth-notes (2 bars)
+}
+
+const TRACK_SPECS: Record<BattleRockTrackId, OrchestralTrackSpec> = {
+  // FF7 "Let the Battles Begin!" inspired: heroic strings + brass fanfare + driving bass & subtle rock guitar (E minor, 152 BPM)
+  bgm_battle_rock_1: {
+    bpm: 152,
+    bars: 32,
+    style: 'ff7',
+    chordRoots: [40, 40, 43, 45, 48, 47, 45, 47], // Em Em G Am C B Am B
+    chordQualities: ['min', 'min', 'maj', 'min', 'maj', 'maj', 'min', 'maj'],
+    melodyA: [76, null, 79, 81, 83, null, 81, 79, 76, 79, 74, null, 76, null, 71, null],
+    melodyB: [83, null, 86, 84, 83, 81, 79, 81, 83, null, 79, 76, 78, null, 71, null],
+    counterA: [64, 67, 71, 67, 64, 67, 71, 74, 67, 71, 74, 71, 69, 72, 76, 72],
+  },
+  // FF9 "Battle 1" inspired: baroque harp arpeggios + concert flute & soaring strings + timpani (D minor, 160 BPM)
+  bgm_battle_rock_2: {
+    bpm: 160,
+    bars: 32,
+    style: 'ff9',
+    chordRoots: [38, 41, 45, 43, 46, 45, 43, 45], // Dm F Am Gm Bb Am Gm A
+    chordQualities: ['min', 'maj', 'min', 'min', 'maj', 'min', 'min', 'maj'],
+    melodyA: [74, 77, 81, null, 79, 77, 76, 77, 74, null, 69, 74, 76, 77, 79, null],
+    melodyB: [81, null, 84, 82, 81, 79, 77, 79, 81, 77, 76, 74, 73, null, 69, null],
+    counterA: [62, 65, 69, 74, 65, 69, 72, 77, 69, 72, 76, 81, 67, 70, 74, 79],
+  },
+  // FFX "Battle Theme" inspired: rhythmic grand piano + emotional soaring strings + groovy bass & subtle guitar (A minor, 138 BPM)
+  bgm_battle_rock_3: {
+    bpm: 138,
+    bars: 32,
+    style: 'ffx',
+    chordRoots: [45, 43, 41, 43, 45, 48, 43, 40], // Am G F G Am C G Em
+    chordQualities: ['min', 'maj', 'maj', 'maj', 'min', 'maj', 'maj', 'min'],
+    melodyA: [81, null, 79, 76, 79, null, 76, 74, 72, 74, 76, null, 79, null, 76, null],
+    melodyB: [84, null, 83, 81, 79, null, 81, 83, 88, null, 84, 83, 81, null, 76, null],
+    counterA: [69, 72, 76, 72, 67, 71, 74, 71, 65, 69, 72, 69, 67, 71, 74, 71],
+  },
+};
 
 export function synthesizeBattleRockTrack(
   ctx: AudioContext,
   trackId: BattleRockTrackId,
 ): AudioBuffer {
   const spec = TRACK_SPECS[trackId];
-  const sampleRate = Math.min(32000, ctx.sampleRate || 22050); // Crisp & fast to synthesize (~40ms)
-  const beatSec = 60 / spec.bpm;
-  const barSec = beatSec * 4;
-  const totalSec = spec.bars * barSec; // Exact 60.0s!
-  const totalSamples = Math.floor(totalSec * sampleRate);
+  const sr = ctx.sampleRate;
+  const beatDur = 60 / spec.bpm;
+  const barDur = beatDur * 4;
+  const eighthDur = beatDur / 2;
+  const totalSec = spec.bars * barDur;
+  const totalSamples = Math.round(totalSec * sr);
 
-  const buffer = ctx.createBuffer(1, totalSamples, sampleRate);
-  const data = buffer.getChannelData(0);
+  const L = new Float32Array(totalSamples);
+  const R = new Float32Array(totalSamples);
 
-  const eighthSec = beatSec * 0.5;
-  const totalEighths = spec.bars * 8;
-  const totalSixteenths = spec.bars * 16;
-  const sixteenthSec = beatSec * 0.25;
+  for (let bar = 0; bar < spec.bars; bar++) {
+    const barStart = bar * barDur;
+    const progIdx = bar % 8;
+    const root = spec.chordRoots[progIdx];
+    const qual = spec.chordQualities[progIdx];
+    const third = qual === 'maj' ? 4 : qual === 'sus4' ? 5 : 3;
+    const chord = [root + 12, root + 12 + third, root + 12 + 7];
+    const section = Math.floor(bar / 8) % 4; // 0: Theme A, 1: Theme B + Brass, 2: Bridge/Arp, 3: Climax Tutti
 
-  // 1. Subtle Electric Guitar Backing Layer (power chords / muted chugs / arpeggios)
-  for (let e = 0; e < totalEighths; e++) {
-    const bar = Math.floor(e / 8);
-    const barIn4 = bar % 4;
-    const section = Math.floor((bar / spec.bars) * 4); // 0=A, 1=B, 2=C, 3=Bridge/A'
-    const chords = section === 1 ? spec.chordsB : section === 2 ? spec.chordsC : spec.chordsA;
-    const deg = chords[barIn4];
-    const rootMidi = spec.rootMidi + spec.scale[deg % spec.scale.length];
-    const fifthMidi = rootMidi + 7;
-    const startSample = Math.floor(e * eighthSec * sampleRate);
-    const stepInBar = e % 8;
-
-    if (spec.guitarStyle === 'chug') {
-      const isAccent = stepInBar === 0 || stepInBar === 3 || stepInBar === 6;
-      renderGuitarPluck(data, startSample, midiToHz(rootMidi), eighthSec * 0.95, isAccent ? 0.14 : 0.09, sampleRate, !isAccent);
-      if (isAccent) {
-        renderGuitarPluck(data, startSample, midiToHz(fifthMidi), eighthSec * 1.15, 0.08, sampleRate, false);
+    // 1. Acoustic Drums + Orchestral Timpani
+    for (let step = 0; step < 8; step++) {
+      const t = barStart + step * eighthDur;
+      if (step === 0 || step === 3 || (step === 6 && section >= 1)) {
+        addKick(L, R, sr, t, 0.28);
       }
-    } else if (spec.guitarStyle === 'gallop') {
-      const isAccent = stepInBar % 2 === 0;
-      renderGuitarPluck(data, startSample, midiToHz(rootMidi), eighthSec * 0.85, isAccent ? 0.13 : 0.08, sampleRate, true);
-      if (stepInBar === 0 || stepInBar === 4) {
-        renderGuitarPluck(data, startSample, midiToHz(fifthMidi), eighthSec * 1.3, 0.09, sampleRate, false);
+      if (step === 2 || step === 6) {
+        addSnare(L, R, sr, t, 0.19);
+      }
+      addHiHat(L, R, sr, t, step % 2 === 0 ? 0.1 : 0.06, step === 7 && bar % 4 === 3);
+    }
+    if (bar % 2 === 0) {
+      addTimpani(L, R, sr, barStart, root, 0.24, -0.3);
+    }
+    if (bar % 4 === 3) {
+      addTimpani(L, R, sr, barStart + beatDur * 3, root, 0.2, -0.25);
+      addTimpani(L, R, sr, barStart + beatDur * 3.5, root + 7, 0.22, -0.2);
+    }
+
+    // 2. Driving Electric Bass
+    for (let step = 0; step < 8; step++) {
+      const t = barStart + step * eighthDur;
+      const bassNote = step % 2 === 0 ? root : root + (step === 7 ? 7 : 12);
+      addBass(L, R, sr, t, eighthDur * 0.9, bassNote, 0.22);
+    }
+
+    // 3. Subtle Background Electric Guitar Power Chords (supports the orchestra!)
+    if (section === 0 || section === 1 || section === 3) {
+      addGuitarPowerChord(L, R, sr, barStart, beatDur * 1.9, root + 12, 0.085, 0.32);
+      addGuitarPowerChord(L, R, sr, barStart + beatDur * 2, beatDur * 1.9, root + 12, 0.075, -0.28);
+    }
+
+    // 4. Lush Warm String Pad / Ensemble Harmony
+    for (let c = 0; c < chord.length; c++) {
+      const pan = c === 0 ? -0.35 : c === 1 ? 0.35 : 0;
+      addStrings(L, R, sr, barStart, barDur * 0.96, chord[c] + 12, 0.065, pan);
+    }
+
+    // 5. Style-specific signature instrumentation (FF7 Brass+Piano, FF9 Harp+Flute, FFX Piano+Violin)
+    if (spec.style === 'ff7') {
+      // Rhythmic piano stabs + heroic brass stabs on strong beats
+      for (const b of [0, 1.5, 2.5, 3.5]) {
+        for (const n of chord) {
+          addPiano(L, R, sr, barStart + b * beatDur, beatDur * 0.65, n + 12, 0.08, -0.22);
+        }
+      }
+      if (section === 1 || section === 3) {
+        addBrass(L, R, sr, barStart, beatDur * 1.4, chord[2] + 12, 0.14, 0.25);
+        addBrass(L, R, sr, barStart + beatDur * 2.5, beatDur * 1.2, chord[1] + 12, 0.12, -0.2);
+      }
+    } else if (spec.style === 'ff9') {
+      // Shimmering baroque harp 8th-note arpeggios!
+      for (let step = 0; step < 8; step++) {
+        const arpNote = chord[step % 3] + (step >= 3 ? 12 : 0) + (step >= 6 ? 12 : 0);
+        addHarp(L, R, sr, barStart + step * eighthDur, eighthDur * 1.4, arpNote, 0.11, step % 2 === 0 ? -0.4 : 0.4);
+      }
+      if (section >= 1 && bar % 2 === 0) {
+        addBrass(L, R, sr, barStart, beatDur * 1.6, root + 24, 0.11, 0.3);
       }
     } else {
-      // Subtle clean/crunch rock arpeggio (root -> fifth -> octave -> fifth)
-      const arpOffsets = [0, 7, 12, 7, 3, 7, 12, 10];
-      const noteMidi = rootMidi + arpOffsets[stepInBar];
-      renderGuitarPluck(data, startSample, midiToHz(noteMidi), eighthSec * 1.4, 0.11, sampleRate, false);
-    }
-  }
-
-  // 2. Driving Retro GBA Lead Synth + Octave Bass
-  for (let e = 0; e < totalEighths; e++) {
-    const bar = Math.floor(e / 8);
-    const barIn4 = bar % 4;
-    const section = Math.floor((bar / spec.bars) * 4);
-    const chords = section === 1 ? spec.chordsB : section === 2 ? spec.chordsC : spec.chordsA;
-    const leadPattern = section === 1 ? spec.leadB : section === 2 ? spec.leadC : spec.leadA;
-
-    const deg = chords[barIn4];
-    const bassMidi = spec.rootMidi - 12 + spec.scale[deg % spec.scale.length] + (e % 2 === 1 ? 12 : 0);
-    const bassHz = midiToHz(bassMidi);
-
-    const startSample = Math.floor(e * eighthSec * sampleRate);
-    const noteSamples = Math.min(Math.floor(eighthSec * 0.92 * sampleRate), totalSamples - startSample);
-
-    // Punchy saw/triangle bass
-    for (let i = 0; i < noteSamples; i++) {
-      const t = i / sampleRate;
-      const phase = (t * bassHz) % 1;
-      const tri = 1 - 4 * Math.abs(phase - 0.5);
-      const saw = 2 * phase - 1;
-      const env = Math.exp(-t * 9.5) * (i < 32 ? i / 32 : 1);
-      data[startSample + i] += (tri * 0.7 + saw * 0.3) * 0.18 * env;
+      // FFX: energetic syncopated grand piano chord comping!
+      for (const b of [0, 0.75, 1.5, 2, 2.75, 3.5]) {
+        for (const n of chord) {
+          addPiano(L, R, sr, barStart + b * beatDur, beatDur * 0.55, n + 12, 0.095, -0.18);
+        }
+      }
+      if (section === 1 || section === 3) {
+        addBrass(L, R, sr, barStart + beatDur * 2, beatDur * 1.8, chord[0] + 12, 0.1, 0.28);
+      }
     }
 
-    // Exciting GBA Pulse Lead Melody (with slight pitch vibrato & octave boost in Chorus!)
-    const leadIdx = e % 16;
-    const leadDeg = leadPattern[leadIdx];
-    if (leadDeg >= 0) {
-      const octaveBoost = section === 2 ? 12 : section === 3 ? 12 : 0;
-      const leadMidi = spec.rootMidi + 12 + spec.scale[leadDeg % spec.scale.length] + octaveBoost;
-      const leadHz = midiToHz(leadMidi);
-      const leadLen = Math.min(Math.floor(eighthSec * 0.88 * sampleRate), totalSamples - startSample);
-      const duty = section === 2 ? 0.25 : 0.35;
-      for (let i = 0; i < leadLen; i++) {
-        const t = i / sampleRate;
-        const vib = 1 + Math.sin(t * 36) * 0.004;
-        const phase = (t * leadHz * vib) % 1;
-        const pulse = phase < duty ? 1 : -1;
-        const env = (i < 40 ? i / 40 : 1) * Math.exp(-t * 4.2);
-        data[startSample + i] += pulse * 0.125 * env;
+    // 6. Soaring Orchestral Lead Melody (Strings / Concert Flute / Brass)
+    const phrase = section === 1 || section === 3 ? spec.melodyB : section === 2 ? spec.counterA : spec.melodyA;
+    const offset = (bar % 2) * 8;
+    for (let step = 0; step < 8; step++) {
+      const note = phrase[offset + step];
+      if (note == null) continue;
+      let durSteps = 1;
+      while (step + durSteps < 8 && phrase[offset + step + durSteps] === null) {
+        durSteps++;
+      }
+      const t = barStart + step * eighthDur;
+      const d = durSteps * eighthDur * 0.94;
+      if (spec.style === 'ff9') {
+        addFlute(L, R, sr, t, d, note, 0.17, 0.08);
+        if (section === 3) addStrings(L, R, sr, t, d, note - 12, 0.11, -0.18);
+      } else if (spec.style === 'ff7') {
+        addStrings(L, R, sr, t, d, note, 0.15, -0.1);
+        if (section === 1 || section === 3) {
+          addBrass(L, R, sr, t, d, note - 12, 0.12, 0.15);
+        }
+      } else {
+        // FFX: violin lead doubled softly with piano
+        addStrings(L, R, sr, t, d, note, 0.16, 0.1);
+        addPiano(L, R, sr, t, d, note, 0.1, -0.12);
       }
     }
   }
 
-  // 3. Crisp Arcade Battle Drums (Kick, Snare, 16th Hi-Hats)
-  let rng = 1337;
-  const nextRand = () => {
-    rng = (rng * 1664525 + 1013904223) >>> 0;
-    return (rng / 0xffffffff) * 2 - 1;
-  };
-
-  for (let s = 0; s < totalSixteenths; s++) {
-    const step = s % 16;
-    const startSample = Math.floor(s * sixteenthSec * sampleRate);
-
-    // Kick on 0, 6, 8, 14
-    if (step === 0 || step === 6 || step === 8 || step === 14) {
-      const kLen = Math.min(Math.floor(0.11 * sampleRate), totalSamples - startSample);
-      let phase = 0;
-      for (let i = 0; i < kLen; i++) {
-        const t = i / sampleRate;
-        const freq = 135 * Math.exp(-t * 28) + 42;
-        phase += (2 * Math.PI * freq) / sampleRate;
-        const env = Math.exp(-t * 22);
-        data[startSample + i] += Math.sin(phase) * 0.28 * env;
-      }
-    }
-
-    // Snare on 4, 12
-    if (step === 4 || step === 12) {
-      const sLen = Math.min(Math.floor(0.12 * sampleRate), totalSamples - startSample);
-      for (let i = 0; i < sLen; i++) {
-        const t = i / sampleRate;
-        const env = Math.exp(-t * 26);
-        const body = Math.sin(2 * Math.PI * 195 * t) * Math.exp(-t * 34);
-        data[startSample + i] += (nextRand() * 0.16 + body * 0.14) * env;
-      }
-    }
-
-    // Crisp hi-hat on every other 16th (and upbeat 16ths)
-    if (step % 2 === 0 || step === 15) {
-      const hLen = Math.min(Math.floor(0.035 * sampleRate), totalSamples - startSample);
-      let prev = 0;
-      for (let i = 0; i < hLen; i++) {
-        const t = i / sampleRate;
-        const n = nextRand();
-        const hp = n - prev;
-        prev = n;
-        data[startSample + i] += hp * 0.055 * Math.exp(-t * 75);
-      }
-    }
-  }
-
-  // Soft-limit master & micro-crossfade loop edges (3ms) for guaranteed click-free seamless looping!
-  const fadeN = Math.min(128, Math.floor(totalSamples * 0.001));
+  // Gentle master soft-limiter + normalize to clean headroom
+  let peak = 0.001;
   for (let i = 0; i < totalSamples; i++) {
-    data[i] = Math.tanh(data[i] * 1.15) * 0.82;
+    L[i] = Math.tanh(L[i] * 1.12);
+    R[i] = Math.tanh(R[i] * 1.12);
+    peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
   }
-  for (let i = 0; i < fadeN; i++) {
-    const f = i / fadeN;
-    data[i] *= f;
-    data[totalSamples - 1 - i] *= f;
+  const norm = 0.88 / peak;
+  const buffer = ctx.createBuffer(2, totalSamples, sr);
+  const outL = buffer.getChannelData(0);
+  const outR = buffer.getChannelData(1);
+  for (let i = 0; i < totalSamples; i++) {
+    outL[i] = L[i] * norm;
+    outR[i] = R[i] * norm;
   }
-
   return buffer;
 }

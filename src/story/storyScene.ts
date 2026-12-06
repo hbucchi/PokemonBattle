@@ -1,7 +1,7 @@
 import { AudioManager } from '../engine/audio';
 import type { ObstacleKind, VoiceGroup } from '../battle/battleScene';
 import type { PartyMember } from '../battle/entities';
-import { getMaxSpawnLevel, getMinSpawnLevel, MYTHICAL_LV50_IDS, RARE_LV40_IDS } from '../data/evolutions';
+import { getMinSpawnLevel, MYTHICAL_LV50_IDS, RARE_LV40_IDS } from '../data/evolutions';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
 import { getTypeMultiplier } from '../data/types';
 import { InputManager } from '../engine/input';
@@ -18,30 +18,24 @@ import {
  * Picks a Pokémon species for Gary that beats the player's lead Pokémon's type
  * (classic starter triangle for starters; best type-counter species matching playerLevel for any other Pokémon).
  */
-function pickGaryCounterSpecies(playerSpecies: PokemonSpecies, playerLevel: number): PokemonSpecies {
+function pickGaryCounterSpecies(playerSpecies: PokemonSpecies, _playerLevel: number): PokemonSpecies {
   const id = playerSpecies.id;
-  // Classic starter counter triangle (evolves alongside player's level!)
+  // Classic starter counter triangle — always Phase 1 Pokémon!
   if (id === 'bulbasaur' || id === 'ivysaur' || id === 'venusaur') {
-    if (playerLevel >= 36) return POKEMON_SPECIES.charizard;
-    if (playerLevel >= 16) return POKEMON_SPECIES.charmeleon;
     return POKEMON_SPECIES.charmander;
   }
   if (id === 'charmander' || id === 'charmeleon' || id === 'charizard') {
-    if (playerLevel >= 36) return POKEMON_SPECIES.blastoise;
-    if (playerLevel >= 16) return POKEMON_SPECIES.wartortle;
     return POKEMON_SPECIES.squirtle;
   }
   if (id === 'squirtle' || id === 'wartortle' || id === 'blastoise') {
-    if (playerLevel >= 32) return POKEMON_SPECIES.venusaur;
-    if (playerLevel >= 16) return POKEMON_SPECIES.ivysaur;
     return POKEMON_SPECIES.bulbasaur;
   }
 
-  // General type counter for any other Pokémon at the same level
+  // General Phase 1 type counter for any other Pokémon
   const validPool = ALL_SPECIES_SORTED.filter((sp) => {
     if (sp.id === playerSpecies.id) return false;
-    if (playerLevel < 40 && (RARE_LV40_IDS.has(sp.id) || MYTHICAL_LV50_IDS.has(sp.id))) return false;
-    return playerLevel >= getMinSpawnLevel(sp.id) && playerLevel <= getMaxSpawnLevel(sp.id);
+    if (RARE_LV40_IDS.has(sp.id) || MYTHICAL_LV50_IDS.has(sp.id)) return false;
+    return getMinSpawnLevel(sp.id) === 1;
   });
   const pool = validPool.length > 0 ? validPool : ALL_SPECIES_SORTED;
 
@@ -76,7 +70,7 @@ function pickGaryCounterSpecies(playerSpecies: PokemonSpecies, playerLevel: numb
 }
 
 const TILE = 32;
-const TILE_STEP_DURATION = 0.255; // Smooth, relaxed tile-to-tile walking cadence (~3.9 tiles/sec)
+const TILE_STEP_DURATION = 0.165; // Crisp, fast overworld walking cadence (~6 tiles/sec)
 const DEFAULT_STORY_ZOOM = 2.15; // Always zoomed close to the player so not much of the map is revealed!
 const MIN_STORY_ZOOM = 1.65;
 const MAX_STORY_ZOOM = 3.0;
@@ -908,7 +902,7 @@ export class StoryScene {
           roster: [{ speciesId: counterSp.id, level: matchLv }],
         };
         this.openDialog([
-          `GARY: Heh, ready to battle, RED? I brought my Lv.${matchLv} ${counterSp.name.toUpperCase()} — it beats your ${leadSp.name.toUpperCase()}'s type!`,
+          `GARY: Heh, ready to battle, RED? I brought my ${counterSp.name.toUpperCase()} — it beats your ${leadSp.name.toUpperCase()}'s type!`,
           'GARY: Let\'s see what you\'ve got!',
         ]);
         return true;
@@ -1072,17 +1066,17 @@ export class StoryScene {
             voiceGroup: 'charming_young',
             posePrefix: 'charming',
             victoryLines: [
-              'MRS. CHARMING: Ugh, no way!! How did you beat both my PIDGEOTTO and ODDISH?!',
+              'MRS. CHARMING: Ugh, no way!! How did you beat both my PIDGEY and ODDISH?!',
               'MRS. CHARMING: Come find me on ROUTE 1 anytime — next time you are going down!',
             ],
           },
           roster: [
-            { speciesId: 'pidgeotto', level: 18 },
-            { speciesId: 'oddish', level: 12 },
+            { speciesId: 'pidgey', level: 5 },
+            { speciesId: 'oddish', level: 5 },
           ],
         };
         this.openDialog([
-          'MRS. CHARMING: Hey cutie, eyes up here! Ready for an exciting battle against my Lv.18 PIDGEOTTO and Lv.12 ODDISH?!',
+          'MRS. CHARMING: Hey cutie, eyes up here! Ready for an exciting battle against my PIDGEY and ODDISH?!',
         ]);
         return true;
       }
@@ -1122,11 +1116,11 @@ export class StoryScene {
           },
           roster: [
             { speciesId: 'rattata', level: 5 },
-            { speciesId: 'machoke', level: 5 },
+            { speciesId: 'machop', level: 5 },
           ],
         };
         this.openDialog([
-          'DANCER CARMEN: Ooh, yes!! Let us turn PALLET TOWN into our stage! My RATTATA and MACHOKE are fired up!',
+          'DANCER CARMEN: Ooh, yes!! Let us turn PALLET TOWN into our stage! My RATTATA and MACHOP are fired up!',
         ]);
         return true;
       }
@@ -1186,7 +1180,7 @@ export class StoryScene {
                   'MISTY: Come back to CERULEAN GYM anytime for another splashy rematch!',
                 ]
               : [
-                  'MISTY: Whoa!! I cannot believe you actually beat my STARMIE! Take the CASCADE BADGE!',
+                  'MISTY: Whoa!! I cannot believe you actually beat my WATER team! Take the CASCADE BADGE!',
                   'You received the CASCADE BADGE! (2 / 8 INSIGNIAS)',
                   'MISTY: Rematch me anytime — next time my Water POKéMON will wash you away!',
                 ],
@@ -1194,17 +1188,17 @@ export class StoryScene {
           roster: [
             { speciesId: 'staryu', level: 18 },
             { speciesId: 'psyduck', level: 20 },
-            { speciesId: 'starmie', level: 23 },
+            { speciesId: 'horsea', level: 22 },
           ],
         };
         this.openDialog(
           hasCascade
             ? [
-                'MISTY: Back for another round in CERULEAN GYM?! My STARYU, PSYDUCK, and STARMIE are pumped!',
+                'MISTY: Back for another round in CERULEAN GYM?! My STARYU, PSYDUCK, and HORSEA are pumped!',
               ]
             : [
                 "MISTY: Welcome to CERULEAN GYM! My policy is an all-out offensive with WATER-type POKéMON!",
-                'MISTY: Ready to make a huge splash against STARYU, PSYDUCK, and STARMIE?!',
+                'MISTY: Ready to make a huge splash against STARYU, PSYDUCK, and HORSEA?!',
               ],
         );
         return true;

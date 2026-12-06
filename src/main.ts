@@ -282,7 +282,7 @@ function renderSaveSlotsModal(): void {
         ? `<span class="stage-pill stage-${s.leadStage}">${STAGE_SHORT_LABELS[s.leadStage]}</span>`
         : '';
       const leadLine = s.starterChosen && s.leadName
-        ? `Lv.${s.leadLevel ?? 5} ${s.leadName} ${stageBadge}`
+        ? `${s.leadName} ${stageBadge}`
         : `In Prof. Oak's Lab (Choose Starter)`;
       const timeStr = formatSavedTime(s.savedAt);
       const isConfirmingDel = confirmDeleteSlot === s.slot;
@@ -520,7 +520,7 @@ function renderDraftModal(): void {
     card.innerHTML = `
       <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(sp.id)}')"></div>
       <div class="poke-card-name">#${String(sp.dexNumber).padStart(3, '0')} ${sp.name}</div>
-      <div class="poke-card-meta">Lv.5 • ${sp.weightKg}kg • ${sp.types.join('/').toUpperCase()}</div>
+      <div class="poke-card-meta">${sp.weightKg}kg • ${sp.types.join('/').toUpperCase()}</div>
       <div class="poke-card-meta">${isPicked ? '✓ SELECTED' : 'TAP TO PICK'}</div>
     `;
     card.addEventListener('click', () => {
@@ -726,7 +726,7 @@ function renderMenu(): void {
         card.className = `poke-card${idx === activeIdx ? ' active' : ''}${m.hp <= 0 ? ' fainted' : ''}`;
         card.innerHTML = `
           <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(m.species.id)}')"></div>
-          <div class="poke-card-name">Lv.${m.level} ${m.species.name} ${genderIcon}</div>
+          <div class="poke-card-name">${m.species.name} ${genderIcon}</div>
           <div class="poke-card-meta"><span class="stage-pill stage-${m.stage}">${STAGE_SHORT_LABELS[m.stage]}</span> • ${m.species.types.join('/').toUpperCase()}</div>
           <div class="poke-hp-track"><div class="poke-hp-fill" style="width:${pct}%"></div></div>
           <div class="poke-card-meta">${idx === activeIdx ? '★ LEAD • TAP FOR MOVES' : `HP ${m.hp}/${maxHp} • TAP`}</div>
@@ -802,7 +802,6 @@ function renderMenu(): void {
             <div class="move-pick-top">
               <span class="move-type-badge" style="background:${typeColor}">${mv.type.toUpperCase()}</span>
               <span class="move-pick-name">${mv.name}</span>
-              <span class="move-pick-lv">Lv.${entry.unlockLevel}</span>
             </div>
             <div class="move-pick-sub">
               <span>${mv.category === 'physical' ? 'PHY' : 'SPC'} • PWR ${mv.power} • ${mv.mpCost} EN</span>
@@ -822,7 +821,6 @@ function renderMenu(): void {
             <div class="poke-detail-title">
               ${member.species.name} ${genderIcon}
               <span class="stage-pill stage-${member.stage}">${STAGE_SHORT_LABELS[member.stage]}</span>
-              <span class="poke-detail-lv">Lv.${member.level}</span>
             </div>
             <div class="poke-detail-stats">
               HP ${member.hp}/${maxHp} • ATK ${st.attack} • DEF ${st.defense} • SP.A ${st.spAttack} • SP.D ${st.spDefense} • SPD ${st.speed} (${st.moveSpeed}px/s)
@@ -839,7 +837,7 @@ function renderMenu(): void {
         <div class="move-slots-grid">${slotsHtml}</div>
 
         <div class="move-section-title">
-          AVAILABLE MOVES (${unlockedMoves.length} UNLOCKED)${nextLocked ? ` • NEXT AT LV.${nextLocked.unlockLevel}` : ' • ALL LEARNED!'}
+          AVAILABLE MOVES (${unlockedMoves.length} UNLOCKED)${nextLocked ? ' • MORE AS YOU GROW' : ' • ALL LEARNED!'}
         </div>
         <div class="move-pool-grid">${availHtml}</div>
       </div>

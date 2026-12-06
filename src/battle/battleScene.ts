@@ -1,5 +1,6 @@
 import {
   checkEvolution,
+  getMinSpawnLevel,
   pickRandomArenaEnemy,
   RandomEncounter,
 } from '../data/evolutions';
@@ -237,6 +238,7 @@ export class BattleScene {
   private switchCutscene: PokeballCutsceneState | null = null;
   private switchCutsceneQueue: PokeballCutsceneState[] = [];
   private fatalityCutscene: FatalityCutsceneState | null = null;
+  private trainerFatalityOccurred = false;
   private evolutionCutscene: EvolutionCutsceneState | null = null;
   private gymVictoryCutscene: GymVictoryCutsceneState | null = null;
   private wildVictoryCutscene: WildVictoryCutsceneState | null = null;
@@ -1065,12 +1067,16 @@ export class BattleScene {
     const livingBasePool = basePoolIds.filter((id) => !killedSet.has(id));
     const sameTypeExtras = ALL_SPECIES_SORTED.filter(
       (sp) =>
+        getMinSpawnLevel(sp.id) === 1 &&
         !livingBasePool.includes(sp.id) &&
         !killedSet.has(sp.id) &&
         sp.types.some((t) => trainerTypes.has(t)),
     ).sort(() => Math.random() - 0.5);
     const anyLivingFallback = ALL_SPECIES_SORTED.filter(
-      (sp) => !livingBasePool.includes(sp.id) && !killedSet.has(sp.id),
+      (sp) =>
+        getMinSpawnLevel(sp.id) === 1 &&
+        !livingBasePool.includes(sp.id) &&
+        !killedSet.has(sp.id),
     ).sort(() => Math.random() - 0.5);
 
     const speciesSequence: string[] = [];
@@ -1097,6 +1103,7 @@ export class BattleScene {
       });
 
     if (finalRoster.length === 0) return;
+    this.trainerFatalityOccurred = false;
     this.activeGymInfo = leaderInfo;
     this.activeGymRoster = finalRoster.slice(1);
     const first = finalRoster[0];
@@ -1204,8 +1211,8 @@ export class BattleScene {
     const titlePrefix = this.activeGymInfo?.isGym ? 'GYM LEADER ' : '';
     this.showBanner(
       isGymBattle
-        ? `${titlePrefix}${leaderName.toUpperCase()} sent out ${wildSpecies.name} (Lv.${level})!`
-        : `Wild ${wildSpecies.name} (Lv.${level}) appeared!${deflatorTag}`,
+        ? `${titlePrefix}${leaderName.toUpperCase()} sent out ${wildSpecies.name}!`
+        : `Wild ${wildSpecies.name} appeared!${deflatorTag}`,
       2.4,
     );
 
@@ -1354,12 +1361,32 @@ export class BattleScene {
         `${this.player.member.species.name.toUpperCase()} WINS!`,
         [
           `Wild ${foeName} was defeated!`,
-          `${this.player.member.species.name} (Lv.${this.player.member.level}) gained +${this.enemyTotalBattleXp} XP!`,
+          `${this.player.member.species.name} gained +${this.enemyTotalBattleXp} XP!`,
         ],
       );
       return;
     }
     this.onStoryBattleExit?.();
+  }
+
+  private getTrainerGender(info: { voiceGroup?: VoiceGroup; leaderSpriteId: string }): 'male' | 'female' {
+    const vg = info.voiceGroup ?? '';
+    const sp = info.leaderSpriteId.toLowerCase();
+    if (
+      vg === 'aria_young_v2' ||
+      vg === 'charming_young' ||
+      vg === 'carmen_young' ||
+      vg === 'misty_young' ||
+      sp.includes('female') ||
+      sp.includes('dancer') ||
+      sp.includes('charming') ||
+      sp.includes('misty') ||
+      sp.includes('lass') ||
+      sp.includes('beauty')
+    ) {
+      return 'female';
+    }
+    return 'male';
   }
 
   public executeFatality(variant?: FatalityVariant): void {
@@ -1376,9 +1403,10 @@ export class BattleScene {
     }
 
     let trainerDespair:
-      | { trainerName: string; trainerSpriteId: string; cryLine: string }
+      | { trainerName: string; trainerSpriteId: string; cryLine: string; trainerGender: 'male' | 'female' }
       | undefined;
     if (this.activeGymInfo && !this.activeGymInfo.isGym) {
+      this.trainerFatalityOccurred = true;
       const info = this.activeGymInfo;
       const killedId = this.enemy.member.species.id;
       const prevList = this.killedTrainerSpecies.get(info.leaderName) ?? [];
@@ -1388,15 +1416,16 @@ export class BattleScene {
       const enemyUpper = this.enemy.member.species.name.toUpperCase();
       const cries = [
         `NOOOOOOOO!! PLEASE DON'T!!`,
-        `STOP!! NOT MY ${enemyUpper}!! NOOOOO!!`,
+        `NOOOOO!! PLEASE STOP!! NOT MY ${enemyUpper}!!`,
         `PLEASE DON'T DO THIS!! NOOOOOOOO!!`,
       ];
       trainerDespair = {
         trainerName: info.leaderName,
         trainerSpriteId: this.getOpponentPoseSprite(info, 'defeat') ?? info.leaderSpriteId,
         cryLine: cries[Math.floor(Math.random() * cries.length)],
+        trainerGender: this.getTrainerGender(info),
       };
-      this.playOpponentVoice(info.voiceGroup, 'lose');
+      // Regular defeat voice is suppressed — trainer cries in despair DURING the fatality!
     }
 
     if (this.party === this.storyParty) this.saveStoryState();
@@ -1449,8 +1478,8 @@ export class BattleScene {
       const leaderUpper = this.activeGymInfo.leaderName.toUpperCase();
       this.showBanner(
         koQuote
-          ? `${leaderUpper}: "${koQuote}" → Sent out ${nextSpecies.name} (Lv.${nextEntry.level})!`
-          : `${titlePrefix}${leaderUpper} sent out ${nextSpecies.name} (Lv.${nextEntry.level})!`,
+          ? `${leaderUpper}: "${koQuote}" → Sent out ${nextSpecies.name}!`
+          : `${titlePrefix}${leaderUpper} sent out ${nextSpecies.name}!`,
         3.4,
       );
       const throwSprite = this.getOpponentPoseSprite(this.activeGymInfo, 'throw') ?? undefined;
@@ -1463,7 +1492,11 @@ export class BattleScene {
     this.winStreak += 1;
     const info = this.activeGymInfo;
     this.activeGymInfo = null;
-    this.playOpponentVoice(info.voiceGroup, 'lose');
+    if (this.trainerFatalityOccurred) {
+      this.audio.playTrainerDespairVoice(this.getTrainerGender(info), "Nooooo... please...", 0.44);
+    } else {
+      this.playOpponentVoice(info.voiceGroup, 'lose');
+    }
     const defeatSpriteId = this.getOpponentPoseSprite(info, 'defeat') ?? info.leaderSpriteId;
     if (info.isGym && info.badgeName) {
       if (!this.badges.includes(info.badgeName)) {
@@ -1719,7 +1752,7 @@ export class BattleScene {
       this.audio.playMusic(this.activeBattleTrackId, this.activeBattleTrackVol);
       const prefix = enc.isRare ? '★ RARE ENCOUNTER! ' : 'Wild ';
       const deflatorTag = xpMult < 0.995 ? ` (XP ${Math.round(xpMult * 100)}%)` : '';
-      this.showBanner(`${prefix}${enc.species.name} (Lv.${enc.level}) appeared!${deflatorTag}`, 2.4);
+      this.showBanner(`${prefix}${enc.species.name} appeared!${deflatorTag}`, 2.4);
     }
   }
 
@@ -2043,7 +2076,7 @@ export class BattleScene {
             'GOTCHA! VICTORY!',
             `${cc.species.name.toUpperCase()} WAS CAUGHT!`,
             [
-              `All right! ${cc.species.name} (Lv.${cc.level}) was caught!`,
+              `All right! ${cc.species.name} was caught!`,
               `${this.player.member.species.name} and RED celebrate the victory!`,
             ],
           );
@@ -2061,24 +2094,39 @@ export class BattleScene {
       const fc = this.fatalityCutscene;
       const prev = fc.elapsed;
       fc.elapsed += dt;
+      // Trainer cries in despair ("NOOOOOOOO!! PLEASE DON'T!!") right during the fatality!
+      if (fc.trainerDespair && prev < 0.7 && fc.elapsed >= 0.7) {
+        this.audio.playTrainerDespairVoice(
+          fc.trainerDespair.trainerGender,
+          fc.trainerDespair.cryLine,
+          0.54,
+        );
+      }
       if (prev < 2.1 && fc.elapsed >= 2.1) {
         if (fc.variant === 'fire_inferno') {
-          this.audio.play('fire_cast', 0.3);
-          this.audio.play('fire_beam', 0.36);
-        } else if (fc.variant === 'psychic_crush') {
-          this.audio.play('electric_beam', 0.32);
-        } else if (fc.variant === 'dash_shred') {
-          this.audio.play('dash_tackle', 0.34);
-          this.audio.play('melee_slash', 0.34);
-        } else if (fc.variant === 'razor_storm') {
-          this.audio.play('grass_cast', 0.36);
+          this.audio.playContextualAttack('fire', 0.36);
+        } else if (fc.variant === 'psychic_crush' || fc.variant === 'high_voltage') {
+          this.audio.playContextualAttack('shock', 0.36);
+        } else if (fc.variant === 'dash_shred' || fc.variant === 'bisect_slash') {
+          this.audio.playContextualAttack('slash', 0.36);
+        } else if (fc.variant === 'gun_execute' || fc.variant === 'detonate_gibs') {
+          this.audio.playContextualAttack('blast', 0.38);
+        } else if (fc.variant === 'boulder_crush') {
+          this.audio.playContextualAttack('rock', 0.38);
         } else {
-          this.audio.play('water_cast', 0.36);
+          this.audio.playContextualAttack('water', 0.36);
         }
       }
-      // Play realistic gender-matched scream while victim is being burned/crushed/shredded!
+      // Play realistic gender-matched scream while victim is being executed!
       if (prev < 2.4 && fc.elapsed >= 2.4) {
         this.audio.play(fc.screamId, 0.42);
+      }
+      if (fc.trainerDespair && prev < 3.1 && fc.elapsed >= 3.1) {
+        this.audio.playTrainerDespairVoice(
+          fc.trainerDespair.trainerGender,
+          'Nooooo! Please stop!',
+          0.52,
+        );
       }
       if (prev < 3.55 && fc.elapsed >= 3.55) {
         this.audio.play(fc.variant === 'dash_shred' ? 'melee_slash' : 'fire_beam', 0.28);
@@ -2509,7 +2557,7 @@ export class BattleScene {
     fighter.facingX = dir.x;
     fighter.facingY = dir.y;
     fighter.castingMove = move;
-    fighter.castTimer = move.castTime;
+    fighter.castTimer = move.castTime * 0.72;
     fighter.castDirX = dir.x;
     fighter.castDirY = dir.y;
     fighter.vx *= 0.2;
@@ -3333,8 +3381,8 @@ export class BattleScene {
 
     if (f.dashTimer > 0) {
       f.dashTimer = Math.max(0, f.dashTimer - dt);
-      f.vx = f.dashDirX * 430;
-      f.vy = f.dashDirY * 430;
+      f.vx = f.dashDirX * 540;
+      f.vy = f.dashDirY * 540;
     }
 
     // Apply movement + smoothly decaying hit knockback velocity
@@ -3727,15 +3775,14 @@ export class BattleScene {
             1.25,
           );
           this.audio.play('catch_success', 0.26);
-        } else if (res.leveledUp) {
+        } else if (res.leveledUp && res.learnedMoves.length > 0) {
           this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 18);
-          const mvTag = res.learnedMoves.length > 0 ? ` • +${res.learnedMoves[0]}!` : '';
           this.spawnText(
             this.player.x,
             this.player.y - 54,
-            `LV.${this.player.member.level}${mvTag}`,
+            `NEW MOVE: ${res.learnedMoves[0]}!`,
             '#38bdf8',
-            1.15,
+            1.1,
           );
           this.audio.play('catch_success', 0.22);
         }
@@ -3743,9 +3790,9 @@ export class BattleScene {
     }
 
     if (target.member.hp <= 0 && this.pendingKoSide === null) {
-      // Stop music immediately & enter 3 full seconds of silent slow-motion to give weight to the KO!
+      // Stop music immediately & enter punchy slow-motion KO!
       this.audio.stopMusic();
-      this.koSlowMoTimer = 3.0;
+      this.koSlowMoTimer = 1.7;
       this.pendingKoSide = target.isEnemy ? 'enemy' : 'player';
       this.hitstopTimer = 0;
       this.attacks = [];
@@ -3857,12 +3904,10 @@ export class BattleScene {
           '#fde047',
           1.25,
         );
-      } else if (res.leveledUp && idx === this.activePartyIndex) {
-        const mvNote =
-          res.learnedMoves.length > 0 ? ` Learned ${res.learnedMoves.join(', ')}!` : '';
-        notes.push(`${m.species.name} grew to Lv.${m.level}!${mvNote}`);
+      } else if (res.leveledUp && res.learnedMoves.length > 0 && idx === this.activePartyIndex) {
+        notes.push(`${m.species.name} learned ${res.learnedMoves.join(', ')}!`);
         this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 18);
-        this.spawnText(this.player.x, this.player.y - 54, `LV UP! ${m.level}`, '#38bdf8', 1.2);
+        this.spawnText(this.player.x, this.player.y - 54, `NEW MOVE!`, '#38bdf8', 1.15);
       }
     });
 
@@ -3968,6 +4013,8 @@ export class BattleScene {
         const preEvoMaxHp = member.stats.maxHp;
         const preEvoMaxMp = member.stats.maxMp;
         member.species = nextSpecies;
+        // Upon evolving, tier restarts at Learning of the new evolution window!
+        member.stage = getPokemonStage(member.level, nextSpecies.dexNumber);
         member.stats = computeBattleStats(nextSpecies.dexNumber, member.stage, nextSpecies.weightKg);
         member.hp = Math.min(member.stats.maxHp, member.hp + Math.max(0, member.stats.maxHp - preEvoMaxHp));
         member.mp = Math.min(member.stats.maxMp, member.mp + Math.max(0, member.stats.maxMp - preEvoMaxMp));
@@ -4721,7 +4768,7 @@ export class BattleScene {
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 13px sans-serif';
       ctx.fillText(
-        `#${String(pSp.dexNumber).padStart(3, '0')} ${pSp.name} [${STAGE_SHORT_LABELS[this.player.member.stage]}] Lv.${this.player.member.level}  vs  #${String(eSp.dexNumber).padStart(3, '0')} ${eSp.name} [${STAGE_SHORT_LABELS[this.enemy.member.stage]}] Lv.${this.enemy.member.level}`,
+        `#${String(pSp.dexNumber).padStart(3, '0')} ${pSp.name} [${STAGE_SHORT_LABELS[this.player.member.stage]}]  vs  #${String(eSp.dexNumber).padStart(3, '0')} ${eSp.name} [${STAGE_SHORT_LABELS[this.enemy.member.stage]}]`,
         width / 2,
         205,
       );
@@ -4755,7 +4802,7 @@ export class BattleScene {
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 11px sans-serif';
     ctx.fillText(
-      `Lv.${member.level} ${member.species.name} • ${STAGE_SHORT_LABELS[member.stage]}`,
+      `${member.species.name} • ${STAGE_SHORT_LABELS[member.stage]}`,
       x,
       y + 11,
     );

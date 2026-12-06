@@ -113,6 +113,7 @@ export interface FatalityTrainerDespair {
   trainerName: string;
   trainerSpriteId: string;
   cryLine: string;
+  trainerGender: 'male' | 'female';
 }
 
 export interface FatalityCutsceneState {
@@ -773,53 +774,88 @@ export function renderFatalityCutscene(
       ctx.arc(vicX, vicY - 44, glowR, 0, Math.PI * 2);
       ctx.fill();
     } else if (fc.variant === 'devour_chomp') {
-      // Giant Nano Banana pixel-art monster jaws snapping onto the victim!
-      const chompCycle = ((t - 2.1) * 1.45) % 1;
+      // Animated giant pixel-art monster jaws lunging, snapping shut with crunch shake, and spraying gore!
+      const chompCycle = ((t - 2.1) * 1.65) % 1;
       const snap = Math.abs(Math.cos(chompCycle * Math.PI));
-      const jx = vicX - 10;
-      const jy = vicY - 56;
+      const crunchShake = snap < 0.28 ? Math.sin(t * 75) * 6 : 0;
+      const jx = vicX - 10 + crunchShake;
+      const jy = vicY - 56 + (snap < 0.28 ? Math.cos(t * 68) * 4 : 0);
       if (jawsImg) {
         ctx.save();
         ctx.translate(jx, jy);
-        const scaleX = 0.85 + (1 - snap) * 0.25;
-        const scaleY = 0.72 + snap * 0.45;
+        ctx.rotate((1 - snap) * -0.14);
+        const scaleX = 0.86 + (1 - snap) * 0.3;
+        const scaleY = 0.64 + snap * 0.56;
         ctx.scale(scaleX, scaleY);
-        const jw = 190;
-        const jh = 200;
+        const jw = 196;
+        const jh = 206;
         ctx.drawImage(jawsImg, -jw / 2, -jh / 2, jw, jh);
         ctx.restore();
       }
-      if (bloodImg && (snap < 0.35 || t >= 2.75)) {
-        ctx.globalAlpha = 0.88 * bFade;
-        ctx.drawImage(bloodImg, vicX - 58, vicY - 92, 124, 138);
+      if (bloodImg && (snap < 0.42 || t >= 2.65)) {
+        ctx.save();
+        ctx.globalAlpha = 0.9 * bFade;
+        const bScale = 0.9 + (1 - snap) * 0.25;
+        ctx.translate(vicX, vicY - 32);
+        ctx.scale(bScale, bScale);
+        ctx.drawImage(bloodImg, -64, -68, 128, 142);
+        ctx.restore();
       }
     } else if (fc.variant === 'boulder_crush') {
-      // Giant Nano Banana pixel-art boulder dropping from the sky, bouncing, and crushing the victim!
+      // Animated tumbling giant boulder dropping from the sky, squashing on impact with shockwave rings!
       let rockY = -120;
-      if (t < 2.85) {
-        const dropP = Math.min(1, (t - 2.1) / 0.75);
+      let rockRot = (t - 2.1) * 4.5;
+      let squashX = 1;
+      let squashY = 1;
+      let impactWave = 0;
+      if (t < 2.82) {
+        const dropP = Math.min(1, (t - 2.1) / 0.72);
         rockY = -110 + (vicY - 56 - -110) * (dropP * dropP);
-      } else if (t < 3.65) {
-        const bounceP = (t - 2.85) / 0.8;
-        rockY = vicY - 56 - Math.sin(bounceP * Math.PI) * 145;
+        squashX = 0.92;
+        squashY = 1.12;
+      } else if (t < 3.6) {
+        const bounceP = (t - 2.82) / 0.78;
+        rockY = vicY - 56 - Math.sin(bounceP * Math.PI) * 155;
+        if (bounceP < 0.16) {
+          squashX = 1.24;
+          squashY = 0.78;
+          impactWave = bounceP / 0.16;
+        }
       } else {
+        const settle = Math.min(1, (t - 3.6) / 0.22);
         rockY = vicY - 56;
+        rockRot = 3.2;
+        squashX = 1 + (1 - settle) * 0.22;
+        squashY = 1 - (1 - settle) * 0.18;
+        impactWave = settle < 1 ? settle : 0;
+      }
+
+      if (impactWave > 0) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(248, 250, 252, ${1 - impactWave})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(vicX, vicY + 6, 40 + impactWave * 140, 12 + impactWave * 36, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       if (t >= 2.8) {
-        const oozeW = 48 + Math.min(1, (t - 2.8) / 1.4) * 115;
+        const oozeW = 48 + Math.min(1, (t - 2.8) / 1.4) * 124;
         ctx.fillStyle = '#991b1b';
         ctx.beginPath();
-        ctx.ellipse(vicX, vicY + 8, oozeW, 18, 0, 0, Math.PI * 2);
+        ctx.ellipse(vicX, vicY + 8, oozeW, 19, 0, 0, Math.PI * 2);
         ctx.fill();
         if (bloodImg) {
-          ctx.drawImage(bloodImg, vicX - 88, vicY - 38, 176, 86);
+          ctx.drawImage(bloodImg, vicX - 92, vicY - 40, 184, 90);
         }
       }
 
       if (boulderImg) {
         ctx.save();
         ctx.translate(vicX, rockY);
+        ctx.scale(squashX, squashY);
+        ctx.rotate(rockRot);
         ctx.drawImage(boulderImg, -96, -96, 192, 192);
         ctx.restore();
       }
@@ -831,17 +867,18 @@ export function renderFatalityCutscene(
       let flashAlpha = 0;
       for (const st of shotTimes) {
         const dtShot = t - st;
-        if (dtShot >= 0 && dtShot < 0.16) {
-          recoil = Math.max(recoil, (1 - dtShot / 0.16) * 10);
-          flashAlpha = Math.max(flashAlpha, 1 - dtShot / 0.16);
+        if (dtShot >= 0 && dtShot < 0.18) {
+          const kick = 1 - dtShot / 0.18;
+          recoil = Math.max(recoil, kick * 13);
+          flashAlpha = Math.max(flashAlpha, kick);
         }
       }
 
       ctx.save();
-      ctx.translate(gunX - recoil, gunY);
-      ctx.rotate(-recoil * 0.025);
+      ctx.translate(gunX - recoil, gunY - recoil * 0.22);
+      ctx.rotate(-recoil * 0.032);
       if (gunImg) {
-        ctx.drawImage(gunImg, -14, -22, 82, 47);
+        ctx.drawImage(gunImg, -14, -22, 86, 49);
       }
       ctx.restore();
 
@@ -849,12 +886,13 @@ export function renderFatalityCutscene(
         ctx.save();
         ctx.globalAlpha = flashAlpha;
         if (fireOrbImg) {
-          ctx.drawImage(fireOrbImg, gunX + 54, gunY - 34, 52, 52);
+          const fSz = 46 + flashAlpha * 28;
+          ctx.drawImage(fireOrbImg, gunX + 58 - fSz * 0.3, gunY - 12 - fSz * 0.5, fSz, fSz);
         }
         ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 4.5;
         ctx.beginPath();
-        ctx.moveTo(gunX + 68, gunY - 10);
+        ctx.moveTo(gunX + 70, gunY - 10);
         ctx.lineTo(vicX + 18, vicY - 46 + (Math.random() - 0.5) * 18);
         ctx.stroke();
         ctx.restore();
@@ -863,12 +901,21 @@ export function renderFatalityCutscene(
       for (let i = 0; i < shotTimes.length; i++) {
         const dtShot = t - shotTimes[i];
         if (dtShot <= 0) continue;
-        const cx = gunX + 12 - dtShot * 55;
-        const cy = gunY - 12 - dtShot * 95 + 0.5 * 360 * dtShot * dtShot;
+        // Rising gunsmoke puff per shot
+        if (dtShot < 0.55) {
+          const smP = dtShot / 0.55;
+          ctx.fillStyle = `rgba(226, 232, 240, ${(1 - smP) * 0.45})`;
+          ctx.beginPath();
+          ctx.arc(gunX + 66 + smP * 24, gunY - 14 - smP * 34, 6 + smP * 14, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Spinning brass shell casing
+        const cx = gunX + 12 - dtShot * 58;
+        const cy = gunY - 12 - dtShot * 102 + 0.5 * 360 * dtShot * dtShot;
         if (cy < height * 0.78) {
           ctx.save();
           ctx.translate(cx, cy);
-          ctx.rotate(dtShot * 14);
+          ctx.rotate(dtShot * 16);
           ctx.fillStyle = '#facc15';
           ctx.fillRect(-4, -2, 8, 4);
           ctx.restore();
@@ -876,7 +923,7 @@ export function renderFatalityCutscene(
         if (dtShot < 0.42) {
           const sp = dtShot / 0.42;
           for (let b = 0; b < 7; b++) {
-            const bx = vicX + 18 + sp * (46 + (b % 3) * 28);
+            const bx = vicX + 18 + sp * (48 + (b % 3) * 28);
             const by = vicY - 52 + (b - 3) * 9 + sp * sp * 28;
             ctx.fillStyle = b % 2 === 0 ? '#dc2626' : '#991b1b';
             ctx.fillRect(bx - 3, by - 3, 6, 6);
@@ -884,8 +931,8 @@ export function renderFatalityCutscene(
         }
       }
       if (bloodImg && t >= 2.75) {
-        ctx.globalAlpha = 0.85 * bFade;
-        ctx.drawImage(bloodImg, vicX - 42, vicY - 88, 120, 134);
+        ctx.globalAlpha = 0.88 * bFade;
+        ctx.drawImage(bloodImg, vicX - 42, vicY - 88, 124, 138);
       }
     }
 
