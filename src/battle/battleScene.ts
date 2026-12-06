@@ -1848,6 +1848,8 @@ export class BattleScene {
       castTimer: 0,
       castDirX: facingX,
       castDirY: facingY,
+      specialChargeTime: 0,
+      pendingChargeMult: 1.0,
       basicCooldown: 0,
       aiThinkTimer: 0.6,
       aiStrafeDir: 1,
@@ -2508,10 +2510,11 @@ export class BattleScene {
       }
     }
 
-    // Directional movement (60% slowest to 220% fastest based on Speed × Weight!)
+    // Directional movement (slightly slowed while charging a Special Attack!)
     if (f.dashTimer <= 0 && !f.castingMove && !f.isCharging) {
       const airBoost = f.z > 1 ? 1.15 : 1.0;
-      const speed = f.member.stats.moveSpeed * airBoost;
+      const chargeSlow = f.specialChargeTime > 0.14 ? 0.72 : 1.0;
+      const speed = f.member.stats.moveSpeed * airBoost * chargeSlow;
       f.vx = move.x * speed;
       f.vy = move.y * speed;
       if (move.x !== 0 || move.y !== 0) {
@@ -2523,20 +2526,71 @@ export class BattleScene {
     // BASIC ATTACK (left button) — fires Slot 0 basic physical attack (free)
     if (this.input.wasPressed('basicAttack') && !f.castingMove) {
       f.isCharging = false;
+      f.specialChargeTime = 0;
+      f.pendingChargeMult = 1.0;
       const basicId = f.member.equippedMoves[0];
       const basicDef = MOVES[basicId] ?? MOVES.scratch;
       this.tryUseMove(f, basicDef, this.enemy, 0);
     }
 
-    // SPECIAL ATTACK (right button) — fires the armed Special Move (Slots 1-3) if unlocked!
-    if (this.input.wasPressed('attack') && !f.castingMove) {
-      f.isCharging = false;
+    // SPECIAL ATTACK (right button) — tap for quick weaker attack, or hold & release to charge stronger!
+    const MAX_SPECIAL_CHARGE = 1.0;
+    const holdingSpecial = this.input.isHeld('attack');
+    if (holdingSpecial && !f.castingMove && f.dashTimer <= 0) {
       const specIdx = this.getResolvedSpecialSlot(f.member);
       if (specIdx !== null) {
         this.selectedMoveIndex = specIdx;
-        const moveId = f.member.equippedMoves[specIdx];
-        const moveDef = MOVES[moveId];
-        if (moveDef) this.tryUseMove(f, moveDef, this.enemy, specIdx);
+        f.isCharging = false;
+        const prevT = f.specialChargeTime;
+        f.specialChargeTime = Math.min(MAX_SPECIAL_CHARGE, f.specialChargeTime + dt);
+        const moveDef = MOVES[f.member.equippedMoves[specIdx]];
+        if (f.specialChargeTime > 0.14 && Math.random() < 0.48) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 28 + Math.random() * 14;
+          this.particles.push({
+            x: f.x + Math.cos(ang) * dist,
+            y: f.y - f.z + Math.sin(ang) * dist * 0.7,
+            vx: -Math.cos(ang) * 70,
+            vy: -Math.sin(ang) * 55,
+            radius: f.specialChargeTime >= MAX_SPECIAL_CHARGE ? 3.5 : 2.5,
+            color: f.specialChargeTime >= MAX_SPECIAL_CHARGE ? '#fde047' : (moveDef?.color ?? '#38bdf8'),
+            life: 0.25,
+            maxLife: 0.25,
+          });
+        }
+        if (prevT < MAX_SPECIAL_CHARGE && f.specialChargeTime >= MAX_SPECIAL_CHARGE) {
+          this.spawnBurst(f.x, f.y - f.z, '#fde047', 12);
+          this.spawnText(f.x, f.y - f.z - 30, 'MAX CHARGE!', '#fde047', 0.92);
+          this.audio.play('switch_pokemon', 0.2);
+        }
+      }
+    } else if (!holdingSpecial && f.specialChargeTime > 0) {
+      const held = f.specialChargeTime;
+      f.specialChargeTime = 0;
+      if (!f.castingMove) {
+        const specIdx = this.getResolvedSpecialSlot(f.member);
+        if (specIdx !== null) {
+          this.selectedMoveIndex = specIdx;
+          const moveId = f.member.equippedMoves[specIdx];
+          const moveDef = MOVES[moveId];
+          if (moveDef) {
+            const chargeFrac = Math.max(0, Math.min(1, (held - 0.16) / (MAX_SPECIAL_CHARGE - 0.16)));
+            // Quick tap = 0.82x lighter blast; full hold = 1.55x supercharged blast!
+            f.pendingChargeMult = chargeFrac <= 0 ? 0.82 : 0.85 + chargeFrac * 0.7;
+            const fired = this.tryUseMove(f, moveDef, this.enemy, specIdx);
+            if (fired && chargeFrac >= 0.45) {
+              this.spawnText(
+                f.x,
+                f.y - f.z - 32,
+                chargeFrac >= 0.95 ? 'FULL CHARGE!' : 'CHARGED!',
+                '#fde047',
+                chargeFrac >= 0.95 ? 1.05 : 0.9,
+              );
+            } else if (!fired) {
+              f.pendingChargeMult = 1.0;
+            }
+          }
+        }
       }
     }
   }
@@ -2647,9 +2701,28 @@ export class BattleScene {
   }
 
   private fireCastMove(fighter: Fighter): void {
-    const move = fighter.castingMove;
-    if (!move) return;
+    const rawMove = fighter.castingMove;
+    if (!rawMove) return;
     fighter.castingMove = null;
+
+    const chargeMult = !fighter.isEnemy ? (fighter.pendingChargeMult || 1.0) : 1.0;
+    fighter.pendingChargeMult = 1.0;
+    const attackStartIdx = this.attacks.length;
+    const move: MoveDef =
+      chargeMult !== 1.0
+        ? {
+            ...rawMove,
+            knockback: Math.round(rawMove.knockback * (0.9 + Math.max(0, chargeMult - 0.85) * 0.55)),
+          }
+        : rawMove;
+
+    this.fireCastMoveInner(fighter, move);
+    for (let k = attackStartIdx; k < this.attacks.length; k++) {
+      this.attacks[k].chargeMult = chargeMult;
+    }
+  }
+
+  private fireCastMoveInner(fighter: Fighter, move: MoveDef): void {
 
     // Physical moves with longer reach perform a crisp dash-to-hit lunge instead of hitting from afar!
     const isPhysicalDashLunge =
@@ -3730,7 +3803,7 @@ export class BattleScene {
       stab,
       typeMultiplier: typeMult,
       isCrit,
-      extraMultiplier,
+      extraMultiplier: extraMultiplier * (a.chargeMult ?? 1.0),
     });
 
     const prevHp = target.member.hp;
@@ -4385,13 +4458,37 @@ export class BattleScene {
             facingY: f.facingY,
             animTime: f.animTime,
             isMoving: Math.hypot(f.vx, f.vy) > 10,
-            isCharging: f.isCharging,
+            isCharging: f.isCharging || f.specialChargeTime > 0.14,
             isCasting: f.castingMove !== null,
             castColor: f.castingMove?.color,
             hitFlashTimer: f.hitFlashTimer,
             invulnTimer: f.invulnTimer,
             isEnemy: f.isEnemy,
           });
+
+          if (!f.isEnemy && f.specialChargeTime > 0.14) {
+            const cFrac = Math.min(1, (f.specialChargeTime - 0.14) / 0.86);
+            const isMax = cFrac >= 0.99;
+            ctx.save();
+            // Pulsing elemental focus ring
+            ctx.strokeStyle = isMax ? '#fde047' : '#38bdf8';
+            ctx.lineWidth = isMax ? 3 : 2;
+            ctx.globalAlpha = 0.55 + Math.sin(f.animTime * 22) * 0.25;
+            ctx.beginPath();
+            ctx.ellipse(f.x, f.y + 8, 22 + cFrac * 10, 10 + cFrac * 5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            // Compact charge gauge right beneath the Pokémon
+            const bw = 38;
+            const bh = 5;
+            const bx = f.x - bw / 2;
+            const by = f.y + 18;
+            ctx.globalAlpha = 0.92;
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+            ctx.fillStyle = isMax ? '#fde047' : '#38bdf8';
+            ctx.fillRect(bx, by, Math.round(bw * cFrac), bh);
+            ctx.restore();
+          }
         },
       });
     }

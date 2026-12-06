@@ -166,8 +166,10 @@ function drawElementalOrbEffect(
 ): void {
   const elem = resolveElementVfxKey(a.move.type, a.move.vfxStyle);
   const img = getVfxSheet(`vfx_orb_${elem}`);
-  // Compact Ember-sized orb (~22–26px visual diameter) so multi-orb patterns are cleanly avoidable!
-  const sz = Math.max(20, Math.min(26, a.move.radius * 2.5));
+  const cMult = a.chargeMult ?? 1.0;
+  const chargeVisualScale = cMult > 1.02 ? 1 + (cMult - 1) * 0.72 : cMult < 0.92 ? 0.88 : 1;
+  // Compact Ember-sized orb (~22–26px), growing noticeably when charged!
+  const sz = Math.max(18, Math.min(38, a.move.radius * 2.5 * chargeVisualScale));
 
   ctx.save();
   ctx.globalAlpha = Math.min(1, alpha + 0.18);

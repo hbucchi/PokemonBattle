@@ -154,8 +154,10 @@ export function renderPokeballCutscene(
   const throwStart = 0.24;
   const slideDone = 0.50;
   if (trainerImg && trainerImg.naturalWidth > 0 && trainerImg.naturalHeight > 0 && t < slideDone) {
-    const drawH = 250;
-    const drawW = Math.round((trainerImg.width / Math.max(1, trainerImg.height)) * drawH);
+    // Match Red & Dancer Carmen's exact visual scale (240px tall, capped at 225px wide)
+    const scaleFit = Math.min(240 / Math.max(1, trainerImg.height), 225 / Math.max(1, trainerImg.width));
+    const drawH = Math.round(trainerImg.height * scaleFit);
+    const drawW = Math.round(trainerImg.width * scaleFit);
     const enterP = Math.min(1, t / 0.12);
     const slideOutP = t > throwStart ? Math.min(1, (t - throwStart) / (slideDone - throwStart)) : 0;
     const easeIn = 1 - Math.pow(1 - enterP, 2);

@@ -75,6 +75,9 @@ export interface Fighter {
   castTimer: number;
   castDirX: number;
   castDirY: number;
+  // Hold-to-charge Special Attack state (tap = weaker quick blast, hold & release = stronger charged blast!)
+  specialChargeTime: number;
+  pendingChargeMult: number;
   // Basic melee cooldown
   basicCooldown: number;
   // Enemy AI decision timer
@@ -98,6 +101,7 @@ export interface ActiveAttack {
   hasHit: boolean;
   immuneShown?: boolean;
   isBasicMelee?: boolean;
+  chargeMult?: number;
   pattern?: MovePattern;
   initDirX?: number;
   initDirY?: number;
