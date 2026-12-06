@@ -5,6 +5,7 @@ import { drawPokemonSprite } from '../sprites/spriteRenderer';
 
 export type FatalityVariant =
   | 'fire_inferno'
+  | 'bonfire_roast'
   | 'psychic_crush'
   | 'dash_shred'
   | 'razor_storm'
@@ -27,17 +28,18 @@ export interface FatalityCatalogItem {
 
 export const FATALITY_CATALOG: FatalityCatalogItem[] = [
   { id: 'gun_execute', icon: '🔫', name: 'GUN EXECUTION', desc: 'Pull a pistol and unload rapid-fire rounds' },
-  { id: 'devour_chomp', icon: '🦷', name: 'DEVOUR ALIVE', desc: 'Giant jaws chomp and swallow the foe whole' },
+  { id: 'devour_chomp', icon: '🦷', name: 'DEVOUR ALIVE', desc: 'Winner lunges in and eats the foe little by little' },
+  { id: 'bonfire_roast', icon: '🏕️', name: 'BONFIRE ROAST', desc: 'Roast the foe over a crackling bonfire to charred bones' },
   { id: 'boulder_crush', icon: '🪨', name: 'BOULDER CRUSH', desc: 'Smash the foe flat under a giant rock' },
-  { id: 'bisect_slash', icon: '⚔️', name: 'CUT IN HALF', desc: 'Slice the enemy cleanly across the torso' },
+  { id: 'bisect_slash', icon: '⚔️', name: 'CUT IN HALF', desc: 'Slice the enemy cleanly into two halves' },
   { id: 'acid_melt', icon: '🧪', name: 'ACID MELT', desc: 'Melt skin into a bubbling pool of acid' },
   { id: 'detonate_gibs', icon: '💥', name: 'EXPLODE', desc: 'Overload and blast ribs & gibs everywhere' },
   { id: 'fire_inferno', icon: '🔥', name: 'BURN ALIVE', desc: 'Incinerate down to a charred skeleton' },
-  { id: 'high_voltage', icon: '⚡', name: 'ELECTROCUTE', desc: 'Sky lightning bolts with X-ray skeleton flashes' },
-  { id: 'abyss_drown', icon: '🌊', name: 'DROWN', desc: 'Trap inside a crushing high-pressure water orb' },
+  { id: 'high_voltage', icon: '⚡', name: 'ELECTROCUTE', desc: 'Sky lightning bolts leaving a charred skeleton' },
+  { id: 'abyss_drown', icon: '🌊', name: 'DROWN', desc: 'Trap inside a crushing water orb until they vanish' },
   { id: 'dash_shred', icon: '💨', name: 'BLITZ SHRED', desc: 'Triple high-speed tearing slash passes' },
   { id: 'razor_storm', icon: '🍃', name: 'RAZOR STORM', desc: 'Vortex of spinning razor blades' },
-  { id: 'psychic_crush', icon: '🔮', name: 'PSYCHIC CRUSH', desc: 'Levitate and telekinetically crush the foe' },
+  { id: 'psychic_crush', icon: '🔮', name: 'PSYCHIC CRUSH', desc: 'Telekinetically crush the foe out of existence' },
   { id: 'hydro_obliterate', icon: '💧', name: 'HYDRO BLAST', desc: 'High-pressure hydro cannon obliteration' },
 ];
 
@@ -76,10 +78,11 @@ export function pickRandomScreamForGender(gender: 'male' | 'female'): string {
 }
 
 export function pickFatalityVariantForSpecies(winner: PokemonSpecies): FatalityVariant {
-  const pool = new Set<FatalityVariant>(['gun_execute', 'devour_chomp', 'boulder_crush']);
+  const pool = new Set<FatalityVariant>(['gun_execute', 'devour_chomp', 'boulder_crush', 'bonfire_roast']);
   for (const t of winner.types) {
     if (t === 'fire') {
       pool.add('fire_inferno');
+      pool.add('bonfire_roast');
       pool.add('detonate_gibs');
       pool.add('bisect_slash');
     } else if (t === 'water' || t === 'ice') {
@@ -240,11 +243,8 @@ export function renderFatalityCutscene(
   const skeletonImg = getFatalitySprite(getSkeletonIdForPokemon(fc.victim));
   const bloodImg = getFatalitySprite('fatality_blood_splatter');
   const skullImg = getFatalitySprite('fatality_skull');
-  const jawsImg = getFatalitySprite('fatality_jaws');
   const boulderImg = getFatalitySprite('fatality_boulder');
   const gunImg = getFatalitySprite('fatality_gun');
-  const jawsAnim = getFatalitySprite('fatality_jaws_anim');
-  const gunAnim = getFatalitySprite('fatality_gun_anim');
   const acidAnim = getFatalitySprite('fatality_acid_anim');
   const lightningAnim = getFatalitySprite('fatality_lightning_anim');
   const explosionAnim = getFatalitySprite('fatality_explosion_anim');
@@ -306,12 +306,17 @@ export function renderFatalityCutscene(
     }
   }
 
-  // Devour Chomp: winner lunges right across the arena to chomp & swallow the victim!
-  if (fc.variant === 'devour_chomp' && t >= 2.1 && t <= 5.2) {
-    const lungeP = Math.min(1, (t - 2.1) / 0.55);
-    const backP = t > 4.6 ? Math.min(1, (t - 4.6) / 0.5) : 0;
-    winX = width * 0.23 + (vicX - 52 - width * 0.23) * lungeP * (1 - backP * 0.35);
-    winY = height * 0.66 - Math.sin(lungeP * Math.PI) * 24;
+  // Devour Chomp: the winning Pokémon itself lunges right up and eats the victim little by little in 5 chomps!
+  let devourSwell = 1;
+  if (fc.variant === 'devour_chomp' && t >= 2.1) {
+    const approachP = Math.min(1, (t - 2.1) / 0.45);
+    const biteTime = Math.max(0, t - 2.55);
+    const biteSub = (biteTime % 0.45) / 0.45;
+    const chompLunge = t >= 2.55 && t < 4.8 ? Math.sin(biteSub * Math.PI) * 26 : 0;
+    const backP = t > 4.9 ? Math.min(1, (t - 4.9) / 0.55) : 0;
+    winX = width * 0.23 + (vicX - 58 - width * 0.23) * approachP * (1 - backP * 0.45) + chompLunge;
+    winY = height * 0.66 - Math.sin(approachP * Math.PI) * 18 - (chompLunge > 10 ? 8 : 0);
+    devourSwell = 1 + Math.min(5, biteTime / 0.45) * 0.048;
   }
 
   // Psychic Crush slowly levitates the victim high into the air before slamming them down!
@@ -351,7 +356,7 @@ export function renderFatalityCutscene(
 
   ctx.save();
   ctx.translate(winX, winY);
-  ctx.scale(winZoom, winZoom);
+  ctx.scale(winZoom * devourSwell, winZoom * devourSwell);
   drawPokemonSprite(ctx, {
     species: fc.winner,
     x: 0,
@@ -360,7 +365,9 @@ export function renderFatalityCutscene(
     facingX: t >= 5.35 ? 0 : dashFacing,
     facingY: t >= 5.35 ? 1 : 0,
     animTime: t * 0.95,
-    isMoving: fc.variant === 'dash_shred' && t >= 2.1 && t <= 4.9,
+    isMoving:
+      (fc.variant === 'dash_shred' && t >= 2.1 && t <= 4.9) ||
+      (fc.variant === 'devour_chomp' && t >= 2.1 && t <= 4.85),
     isCharging: false,
     isCasting: false,
     castColor: primaryColor,
@@ -370,50 +377,86 @@ export function renderFatalityCutscene(
   });
   ctx.restore();
 
-  // 3. Victim Pokémon -> Variant-specific MK execution (Bisection, Acid Melt, Inflation, X-Ray Skeleton!)
-  if (t < 4.92) {
-    const isHitPhase = t >= 2.38;
-    const dazeSway = !isHitPhase ? Math.sin(t * 7) * 5 : (Math.random() - 0.5) * 9;
-    const dissolveAlpha = t > 4.45 ? Math.max(0, 1 - (t - 4.45) / 0.47) : 1;
+  const isExplosiveFatality =
+    fc.variant === 'detonate_gibs' ||
+    fc.variant === 'dash_shred' ||
+    fc.variant === 'razor_storm' ||
+    fc.variant === 'hydro_obliterate';
+  const isDisappearFatality =
+    fc.variant === 'devour_chomp' ||
+    fc.variant === 'abyss_drown' ||
+    fc.variant === 'psychic_crush';
+  const isSkeletonAftermath =
+    fc.variant === 'fire_inferno' ||
+    fc.variant === 'bonfire_roast' ||
+    fc.variant === 'high_voltage' ||
+    fc.variant === 'acid_melt';
+
+  // 3. Victim Pokémon -> Variant-specific MK execution & authentic aftermath!
+  const keepVictimInPhase3 =
+    isSkeletonAftermath ||
+    fc.variant === 'bisect_slash' ||
+    fc.variant === 'boulder_crush' ||
+    fc.variant === 'gun_execute';
+
+  if (t < 4.92 || keepVictimInPhase3) {
+    const isHitPhase = t >= 2.38 && t < 4.92;
+    const dazeSway =
+      t >= 4.92 ? 0 : !isHitPhase ? Math.sin(t * 7) * 5 : (Math.random() - 0.5) * 9;
+    const dissolveAlpha =
+      keepVictimInPhase3
+        ? 1
+        : t > 4.45
+          ? Math.max(0, 1 - (t - 4.45) / 0.47)
+          : 1;
 
     const usesSkeleton =
-      fc.variant === 'fire_inferno' ||
+      isSkeletonAftermath ||
       fc.variant === 'psychic_crush' ||
       fc.variant === 'hydro_obliterate' ||
-      fc.variant === 'acid_melt' ||
-      fc.variant === 'high_voltage' ||
       fc.variant === 'abyss_drown';
 
     const showSkeleton =
-      isHitPhase &&
-      usesSkeleton &&
-      skeletonImg !== null &&
-      (fc.variant === 'high_voltage'
-        ? Math.floor((t - 2.38) / 0.08) % 2 === 0 || t >= 4.15
-        : fc.variant === 'acid_melt'
-          ? t >= 3.35
-          : t >= 4.05 || Math.floor((t - 2.38) / 0.16) % 2 === 0);
+      (t >= 4.92 && isSkeletonAftermath && skeletonImg !== null) ||
+      (isHitPhase &&
+        usesSkeleton &&
+        skeletonImg !== null &&
+        (fc.variant === 'high_voltage'
+          ? Math.floor((t - 2.38) / 0.08) % 2 === 0 || t >= 4.15
+          : fc.variant === 'acid_melt' || fc.variant === 'bonfire_roast'
+            ? t >= 3.45
+            : t >= 4.05 || Math.floor((t - 2.38) / 0.16) % 2 === 0));
 
     const vicZoom = Math.min(2.0, Math.max(1.1, 90 / Math.max(32, fc.victim.radius * 3.0)));
     const vicMetrics = computePokemonScale(fc.victim.heightM, fc.victim.widthRatio);
 
     // Special Case A: BISECT SLASH — literally slice the victim sprite in half and slide the top half off!
-    if (fc.variant === 'bisect_slash' && t >= 2.75) {
-      const slideP = Math.max(0, Math.min(1, (t - 3.15) / 1.45));
-      const cutY = -Math.round(vicMetrics.drawHeight * vicZoom * 0.42);
+    if (fc.variant === 'bisect_slash' && t >= 2.6) {
+      const slideP = Math.max(0, Math.min(1, (t - 2.85) / 1.35));
+      const cutY = -Math.round(vicMetrics.drawHeight * vicZoom * 0.45);
 
-      // Pressurized crimson pixel blood fountain from the sliced waist!
-      if (t >= 2.85) {
+      // Pressurized crimson pixel blood fountain from the sliced torso!
+      if (t >= 2.7) {
         ctx.save();
         for (let b = 0; b < 18; b++) {
-          const bPhase = ((t - 2.85) * 2.8 + b * 0.19) % 1;
+          const bPhase = ((t - 2.7) * 2.5 + b * 0.19) % 1;
+          const fadeFountain = t > 5.4 ? Math.max(0.15, 1 - (t - 5.4) / 2.2) : 1;
+          ctx.globalAlpha = fadeFountain;
           const bx = vicX + Math.sin(b * 2.3) * (12 + bPhase * 52);
-          const by = vicY + cutY - Math.sin(bPhase * Math.PI) * (54 + (b % 4) * 18) + bPhase * 42;
+          const by = vicY + cutY - Math.sin(bPhase * Math.PI) * (54 + (b % 4) * 18) + bPhase * 46;
           ctx.fillStyle = b % 3 === 0 ? '#7f1d1d' : b % 2 === 0 ? '#dc2626' : '#ef4444';
           ctx.fillRect(bx - 3, by - 3, 6, 6);
         }
         ctx.restore();
       }
+
+      // Pool of crimson blood under the split body
+      ctx.save();
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath();
+      ctx.ellipse(vicX + 24, vicY + 8, 52 + slideP * 58, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
 
       // Bottom half (stays rooted on the floor)
       ctx.save();
@@ -426,16 +469,16 @@ export function renderFatalityCutscene(
       drawPokemonSprite(ctx, {
         species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
         animTime: 0, isMoving: false, isCharging: false, isCasting: false,
-        hitFlashTimer: t < 3.05 ? 0.14 : 0, invulnTimer: 0, isEnemy: true,
+        hitFlashTimer: t < 2.95 ? 0.14 : 0, invulnTimer: 0, isEnemy: true,
       });
       ctx.restore();
 
-      // Top half (slides off diagonally and topples to the ground!)
+      // Top half (slides off diagonally and topples onto the ground beside it!)
       ctx.save();
       ctx.globalAlpha = dissolveAlpha;
-      const topOffX = slideP * 54;
-      const topOffY = slideP * slideP * 52;
-      const topRot = slideP * 0.95;
+      const topOffX = slideP * 68;
+      const topOffY = slideP * slideP * 56;
+      const topRot = slideP * 1.15;
       ctx.translate(vicX + topOffX, vicY + topOffY);
       ctx.rotate(topRot);
       ctx.beginPath();
@@ -445,15 +488,46 @@ export function renderFatalityCutscene(
       drawPokemonSprite(ctx, {
         species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
         animTime: 0, isMoving: false, isCharging: false, isCasting: false,
-        hitFlashTimer: t < 3.05 ? 0.14 : 0, invulnTimer: 0, isEnemy: true,
+        hitFlashTimer: t < 2.95 ? 0.14 : 0, invulnTimer: 0, isEnemy: true,
       });
       ctx.restore();
+    } else if (fc.variant === 'devour_chomp' && t >= 2.55) {
+      // Special Case B: DEVOUR CHOMP — victim is literally eaten piece-by-piece by the winning Pokémon!
+      const biteTime = t - 2.55;
+      const stepBites = Math.floor(biteTime / 0.45); // 0, 1, 2, 3, 4, 5
+      const eatenFrac = Math.min(1, stepBites * 0.22);
+      if (eatenFrac < 0.99) {
+        const spriteW = Math.max(76, vicMetrics.drawWidth * vicZoom);
+        const leftEdge = -spriteW * 0.55 + eatenFrac * spriteW * 1.1;
+        ctx.save();
+        ctx.translate(vicX + (Math.random() - 0.5) * 6, vicY);
+        ctx.beginPath();
+        ctx.rect(leftEdge, -220, 260, 280);
+        ctx.clip();
+        ctx.scale(vicZoom, vicZoom);
+        drawPokemonSprite(ctx, {
+          species: fc.victim,
+          x: 0,
+          y: 0,
+          z: 0,
+          facingX: -1,
+          facingY: 0,
+          animTime: 0,
+          isMoving: false,
+          isCharging: false,
+          isCasting: false,
+          hitFlashTimer: (biteTime % 0.45) < 0.14 ? 0.14 : 0,
+          invulnTimer: 0,
+          isEnemy: true,
+        });
+        ctx.restore();
+      }
     } else {
       ctx.save();
       ctx.globalAlpha = dissolveAlpha;
       ctx.translate(vicX + dazeSway, vicY);
 
-      // Acid melt squashes, Detonate swells, Boulder Crush pancakes flat, Devour Chomp swallows!
+      // Acid melt squashes, Detonate swells, Boulder Crush pancakes flat, Gun Execute collapses on side!
       let sx = 1;
       let sy = 1;
       if (fc.variant === 'acid_melt' && t >= 2.45) {
@@ -466,15 +540,13 @@ export function renderFatalityCutscene(
         sx = (1 + swellP * 0.62) * pulse;
         sy = (1 + swellP * 0.52) * pulse;
       } else if (fc.variant === 'boulder_crush' && t >= 2.75) {
-        // Pancaked completely flat under the giant rock!
         const flatP = Math.min(1, (t - 2.75) / 0.16);
         sx = 1 + flatP * 1.15;
         sy = Math.max(0.08, 1 - flatP * 0.92);
-      } else if (fc.variant === 'devour_chomp' && t >= 2.65) {
-        // Chomp-swallowed into the winner's jaws!
-        const eatP = Math.min(1, (t - 2.65) / 1.45);
-        sx = Math.max(0.02, 1 - eatP);
-        sy = Math.max(0.02, 1 - eatP);
+      } else if (fc.variant === 'gun_execute' && t >= 4.25) {
+        const fallP = Math.min(1, (t - 4.25) / 0.45);
+        ctx.rotate(fallP * 1.48);
+        ctx.translate(fallP * 22, fallP * 14);
       }
       ctx.scale(sx, sy);
 
@@ -484,19 +556,16 @@ export function renderFatalityCutscene(
         const glowR = Math.max(36, Math.round(skH * 0.78));
         const glowGrad = ctx.createRadialGradient(0, -skH * 0.45, 6, 0, -skH * 0.45, glowR);
         if (fc.variant === 'high_voltage') {
-          glowGrad.addColorStop(0, 'rgba(254, 240, 138, 0.92)');
-          glowGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.55)');
+          glowGrad.addColorStop(0, 'rgba(254, 240, 138, 0.72)');
+          glowGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.38)');
           glowGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
         } else if (fc.variant === 'acid_melt') {
-          glowGrad.addColorStop(0, 'rgba(163, 230, 53, 0.85)');
-          glowGrad.addColorStop(0.55, 'rgba(22, 163, 74, 0.45)');
+          glowGrad.addColorStop(0, 'rgba(163, 230, 53, 0.68)');
+          glowGrad.addColorStop(0.55, 'rgba(22, 163, 74, 0.35)');
           glowGrad.addColorStop(1, 'rgba(22, 163, 74, 0)');
         } else {
-          glowGrad.addColorStop(0, 'rgba(186, 230, 253, 0.76)');
-          glowGrad.addColorStop(
-            0.55,
-            fc.variant === 'psychic_crush' ? 'rgba(192, 132, 252, 0.42)' : 'rgba(251, 146, 60, 0.38)',
-          );
+          glowGrad.addColorStop(0, 'rgba(251, 146, 60, 0.62)');
+          glowGrad.addColorStop(0.55, 'rgba(239, 68, 68, 0.3)');
           glowGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
         }
         ctx.fillStyle = glowGrad;
@@ -506,6 +575,17 @@ export function renderFatalityCutscene(
 
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(skeletonImg, -skW / 2, -skH + 6, skW, skH);
+
+        // Rising smoke wisps off the burnt/charred skeleton in Phase 3!
+        if (t >= 4.2) {
+          for (let sm = 0; sm < 4; sm++) {
+            const sp = ((t * 0.9 + sm * 0.27) % 1);
+            ctx.fillStyle = `rgba(148, 163, 184, ${(1 - sp) * 0.42})`;
+            ctx.beginPath();
+            ctx.arc((sm - 1.5) * 14 + Math.sin(t * 3 + sm) * 6, -skH * 0.5 - sp * 65, 5 + sp * 11, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       } else {
         ctx.scale(vicZoom, vicZoom);
         drawPokemonSprite(ctx, {
@@ -515,7 +595,7 @@ export function renderFatalityCutscene(
           z: 0,
           facingX: -1,
           facingY: 0,
-          animTime: t * 0.85,
+          animTime: t >= 4.92 ? 0 : t * 0.85,
           isMoving: false,
           isCharging: fc.variant === 'detonate_gibs' && isHitPhase,
           isCasting: false,
@@ -784,34 +864,81 @@ export function renderFatalityCutscene(
         ctx.drawImage(fireOrbImg, -sz / 2, -sz / 2, sz, sz);
         ctx.restore();
       }
-    } else if (fc.variant === 'devour_chomp') {
-      // Animated 4-frame Gemini pixel-art Monster Jaws chomping down!
-      const chompCycle = ((t - 2.1) * 1.65) % 1;
-      const frame = Math.min(3, Math.floor(chompCycle * 4));
-      const snap = Math.abs(Math.cos(chompCycle * Math.PI));
-      const crunchShake = frame >= 2 ? Math.sin(t * 75) * 6 : 0;
-      const jx = vicX - 10 + crunchShake;
-      const jy = vicY - 56 + (frame >= 2 ? Math.cos(t * 68) * 4 : 0);
-      if (jawsAnim) {
-        const fw = Math.floor(jawsAnim.naturalWidth / 4);
-        const fh = jawsAnim.naturalHeight;
-        ctx.save();
-        ctx.translate(jx, jy);
-        ctx.drawImage(jawsAnim, frame * fw, 0, fw, fh, -106, -106, 212, 212);
-        ctx.restore();
-      } else if (jawsImg) {
-        ctx.save();
-        ctx.translate(jx, jy);
-        ctx.rotate((1 - snap) * -0.14);
-        ctx.scale(0.86 + (1 - snap) * 0.3, 0.64 + snap * 0.56);
-        ctx.drawImage(jawsImg, -98, -103, 196, 206);
-        ctx.restore();
+    } else if (fc.variant === 'bonfire_roast') {
+      // Wooden pyre logs + glowing coals + roaring crackling bonfire roasting the foe!
+      const fireBuild = Math.min(1, (t - 2.1) / 0.65);
+      // Glowing ember bed
+      ctx.fillStyle = `rgba(234, 88, 12, ${0.75 * fireBuild})`;
+      ctx.beginPath();
+      ctx.ellipse(vicX, vicY + 12, 76 * fireBuild, 16 * fireBuild, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Crossed stacked campfire logs
+      ctx.save();
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 11;
+      ctx.lineCap = 'round';
+      for (const [x1, y1, x2, y2] of [
+        [-58, 16, 56, 2],
+        [-52, 2, 60, 16],
+        [-40, 18, 42, 18],
+      ]) {
+        ctx.beginPath();
+        ctx.moveTo(vicX + x1 * fireBuild, vicY + y1);
+        ctx.lineTo(vicX + x2 * fireBuild, vicY + y2);
+        ctx.stroke();
       }
-      if (bloodImg && (frame >= 2 || t >= 2.65)) {
+      ctx.restore();
+      // Roaring pixel-art flames engulfing the victim
+      if (fireSheet) {
+        const flames = [
+          { dx: -40, dy: -26, sz: 96, phase: 0 },
+          { dx: 40, dy: -24, sz: 96, phase: 1 },
+          { dx: 0, dy: -56, sz: 144, phase: 2 },
+          { dx: -18, dy: -74, sz: 102, phase: 1 },
+          { dx: 18, dy: -72, sz: 102, phase: 0 },
+        ];
+        for (const fl of flames) {
+          const frame = Math.floor(t * 11 + fl.phase) % 3;
+          const sz = fl.sz * fireBuild;
+          ctx.drawImage(
+            fireSheet,
+            frame * VFX_FRAME,
+            0,
+            VFX_FRAME,
+            VFX_FRAME,
+            vicX + fl.dx - sz / 2,
+            vicY + fl.dy - sz / 2,
+            sz,
+            sz,
+          );
+        }
+      }
+      // Rising glowing sparks & embers
+      for (let sp = 0; sp < 14; sp++) {
+        const ep = ((t * 1.4 + sp * 0.17) % 1);
+        const ex = vicX + Math.sin(t * 5 + sp * 2.1) * (24 + ep * 40);
+        const ey = vicY - 12 - ep * 165;
+        ctx.fillStyle = sp % 2 === 0 ? '#fde047' : '#fb923c';
+        ctx.fillRect(ex - 2.5, ey - 2.5, 5, 5);
+      }
+    } else if (fc.variant === 'devour_chomp') {
+      // No external monsters — just crimson bite droplets bursting at the winning Pokémon's mouth each chomp!
+      const biteTime = Math.max(0, t - 2.55);
+      const biteSub = (biteTime % 0.45) / 0.45;
+      if (t >= 2.55 && t < 4.8 && biteSub < 0.65) {
+        for (let b = 0; b < 9; b++) {
+          const ang = -Math.PI * 0.65 + (b / 8) * Math.PI * 1.1;
+          const dist = 16 + biteSub * (52 + (b % 3) * 18);
+          const bx = winX + 26 + Math.cos(ang) * dist;
+          const by = winY - 28 + Math.sin(ang) * dist + biteSub * biteSub * 32;
+          ctx.fillStyle = b % 2 === 0 ? '#dc2626' : '#991b1b';
+          ctx.fillRect(bx - 3, by - 3, 6, 6);
+        }
+      }
+      if (bloodImg && t >= 2.8) {
         ctx.save();
-        ctx.globalAlpha = 0.9 * bFade;
-        ctx.translate(vicX, vicY - 32);
-        ctx.drawImage(bloodImg, -64, -68, 128, 142);
+        ctx.globalAlpha = 0.72 * bFade;
+        ctx.drawImage(bloodImg, vicX - 52, vicY - 46, 108, 66);
         ctx.restore();
       }
     } else if (fc.variant === 'boulder_crush') {
@@ -873,51 +1000,41 @@ export function renderFatalityCutscene(
         ctx.restore();
       }
     } else if (fc.variant === 'gun_execute') {
-      // Animated 4-frame Gemini pixel-art Gun Execution!
-      const gunX = winX + 46;
-      const gunY = winY - 46;
+      // Crisp handgun held by the winning Pokémon firing rapid recoil rounds!
+      const gunX = winX + 42;
+      const gunY = winY - 40;
       const shotTimes = [2.32, 2.74, 3.16, 3.58, 4.18];
       let recoil = 0;
       let flashAlpha = 0;
-      let gunFrame = 0;
       for (const st of shotTimes) {
         const dtShot = t - st;
-        if (dtShot >= 0 && dtShot < 0.34) {
-          if (dtShot < 0.08) {
-            gunFrame = 1; // Muzzle flash frame!
-            recoil = 10;
-            flashAlpha = 1;
-          } else if (dtShot < 0.18) {
-            gunFrame = 2; // Recoil + shell eject frame!
-            recoil = 13 * (1 - (dtShot - 0.08) / 0.1);
-            flashAlpha = 0.4;
-          } else {
-            gunFrame = 3; // Smoking barrel frame!
-            recoil = 2;
-          }
+        if (dtShot >= 0 && dtShot < 0.18) {
+          const kick = 1 - dtShot / 0.18;
+          recoil = Math.max(recoil, kick * 12);
+          flashAlpha = Math.max(flashAlpha, kick);
         }
       }
 
       ctx.save();
       ctx.translate(gunX - recoil, gunY - recoil * 0.22);
-      ctx.rotate(-recoil * 0.025);
-      if (gunAnim) {
-        const fw = Math.floor(gunAnim.naturalWidth / 4);
-        const fh = gunAnim.naturalHeight;
-        ctx.drawImage(gunAnim, gunFrame * fw, 0, fw, fh, -24, -46, 112, 92);
-      } else if (gunImg) {
-        ctx.drawImage(gunImg, -14, -22, 86, 49);
+      ctx.rotate(-recoil * 0.03);
+      if (gunImg) {
+        ctx.drawImage(gunImg, -12, -22, 84, 48);
       }
       ctx.restore();
 
       if (flashAlpha > 0) {
         ctx.save();
         ctx.globalAlpha = flashAlpha;
+        if (fireOrbImg) {
+          const fSz = 42 + flashAlpha * 24;
+          ctx.drawImage(fireOrbImg, gunX + 60 - fSz * 0.35, gunY - 12 - fSz * 0.5, fSz, fSz);
+        }
         ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 4.5;
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(gunX + 70, gunY - 10);
-        ctx.lineTo(vicX + 18, vicY - 46 + (Math.random() - 0.5) * 18);
+        ctx.moveTo(gunX + 68, gunY - 10);
+        ctx.lineTo(vicX + 12, vicY - 44 + (Math.random() - 0.5) * 16);
         ctx.stroke();
         ctx.restore();
       }
@@ -925,6 +1042,17 @@ export function renderFatalityCutscene(
       for (let i = 0; i < shotTimes.length; i++) {
         const dtShot = t - shotTimes[i];
         if (dtShot <= 0) continue;
+        // Spinning brass shell casing
+        const cx = gunX + 10 - dtShot * 55;
+        const cy = gunY - 12 - dtShot * 96 + 0.5 * 360 * dtShot * dtShot;
+        if (cy < height * 0.78) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(dtShot * 15);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(-4, -2, 8, 4);
+          ctx.restore();
+        }
         if (dtShot < 0.42) {
           const sp = dtShot / 0.42;
           for (let b = 0; b < 7; b++) {
@@ -994,21 +1122,46 @@ export function renderFatalityCutscene(
     ctx.restore();
   }
 
-  // Heavy white-crimson impact flash (4.82s - 5.34s)
-  if (t >= 4.82 && t <= 5.34) {
+  // Heavy white-crimson impact flash (4.82s - 5.34s) — ONLY for explosive fatalities!
+  if (isExplosiveFatality && t >= 4.82 && t <= 5.34) {
     const fAlpha = 1 - Math.abs(t - 5.05) / 0.28;
     if (fAlpha > 0) {
-      ctx.fillStyle =
-        fc.variant === 'acid_melt'
-          ? `rgba(190, 242, 100, ${Math.min(0.88, fAlpha)})`
-          : fc.variant === 'high_voltage'
-            ? `rgba(186, 230, 253, ${Math.min(0.92, fAlpha)})`
-            : `rgba(255, 210, 210, ${Math.min(0.88, fAlpha)})`;
+      ctx.fillStyle = `rgba(255, 210, 210, ${Math.min(0.88, fAlpha)})`;
       ctx.fillRect(-20, -20, width + 40, height + 40);
     }
   }
 
-  // 6. Phase 3 (4.92s - 8.20s): Flying Pixel Bones/Gibs + Lingering Blood Splatter & Slow-Oozing Blood Curtains!
+  // Persistent smoldering bonfire coals & boulder resting on victim in Phase 3
+  if (t >= 4.92 && fc.variant === 'bonfire_roast') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(234, 88, 12, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(vicX, vicY + 12, 68, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    for (const [x1, y1, x2, y2] of [[-52, 15, 52, 3], [-48, 3, 54, 15]]) {
+      ctx.beginPath();
+      ctx.moveTo(vicX + x1, vicY + y1);
+      ctx.lineTo(vicX + x2, vicY + y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (t >= 4.92 && fc.variant === 'boulder_crush' && boulderImg) {
+    ctx.save();
+    ctx.fillStyle = '#991b1b';
+    ctx.beginPath();
+    ctx.ellipse(vicX, vicY + 8, 156, 19, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(vicX, vicY - 56);
+    ctx.rotate(3.2);
+    ctx.drawImage(boulderImg, -96, -96, 192, 192);
+    ctx.restore();
+  }
+
+  // 6. Phase 3 (4.92s - 8.20s): Explosive Gibs (only for explosive fatalities) + Blood Curtains!
   if (t >= 4.92) {
     const bt = t - 4.92;
     const splatPop = Math.min(1, bt / 0.22);
@@ -1017,44 +1170,41 @@ export function renderFatalityCutscene(
     ctx.save();
     ctx.imageSmoothingEnabled = false;
 
-    // MK-style exploding pixelated ribs, bones & crimson chunks arcing across the arena!
-    const gibCount = fc.variant === 'detonate_gibs' ? 26 : 14;
-    for (let gIdx = 0; gIdx < gibCount; gIdx++) {
-      const seedAngle = -Math.PI * 0.88 + (gIdx / Math.max(1, gibCount - 1)) * Math.PI * 0.76;
-      const speed = 130 + ((gIdx * 53) % 210);
-      const vx = Math.cos(seedAngle) * speed;
-      const vy = Math.sin(seedAngle) * speed - 90;
-      const gx = vicX + vx * bt;
-      const rawGy = vicY - 40 + vy * bt + 0.5 * 520 * bt * bt;
-      const floorY = height * 0.72 + ((gIdx * 19) % 44);
-      const gy = Math.min(floorY, rawGy);
-      const isBone = gIdx % 3 === 0;
-      ctx.save();
-      ctx.translate(gx, gy);
-      ctx.rotate(rawGy < floorY ? bt * (4 + (gIdx % 5)) : (gIdx % 4) * 0.7);
-      if (isBone) {
-        // Pixel bone / rib fragment
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(-7, -2.5, 14, 5);
-        ctx.fillRect(-8, -4.5, 4, 9);
-        ctx.fillRect(4, -4.5, 4, 9);
-      } else {
-        // Pixel crimson/acid chunk
-        ctx.fillStyle =
-          fc.variant === 'acid_melt' && gIdx % 2 === 0
-            ? '#84cc16'
-            : gIdx % 2 === 0
-              ? '#dc2626'
-              : '#7f1d1d';
-        const sz = 7 + (gIdx % 4) * 2;
-        ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
+    // MK-style exploding pixelated ribs, bones & crimson chunks ONLY for explosive fatalities!
+    if (isExplosiveFatality) {
+      const gibCount = fc.variant === 'detonate_gibs' ? 26 : 14;
+      for (let gIdx = 0; gIdx < gibCount; gIdx++) {
+        const seedAngle = -Math.PI * 0.88 + (gIdx / Math.max(1, gibCount - 1)) * Math.PI * 0.76;
+        const speed = 130 + ((gIdx * 53) % 210);
+        const vx = Math.cos(seedAngle) * speed;
+        const vy = Math.sin(seedAngle) * speed - 90;
+        const gx = vicX + vx * bt;
+        const rawGy = vicY - 40 + vy * bt + 0.5 * 520 * bt * bt;
+        const floorY = height * 0.72 + ((gIdx * 19) % 44);
+        const gy = Math.min(floorY, rawGy);
+        const isBone = gIdx % 3 === 0;
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(rawGy < floorY ? bt * (4 + (gIdx % 5)) : (gIdx % 4) * 0.7);
+        if (isBone) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(-7, -2.5, 14, 5);
+          ctx.fillRect(-8, -4.5, 4, 9);
+          ctx.fillRect(4, -4.5, 4, 9);
+        } else {
+          ctx.fillStyle = gIdx % 2 === 0 ? '#dc2626' : '#7f1d1d';
+          const sz = 7 + (gIdx % 4) * 2;
+          ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
+        }
+        ctx.restore();
       }
-      ctx.restore();
     }
 
-    const curtainBase = Math.min(28, bt * 15);
-    ctx.fillStyle = fc.variant === 'acid_melt' ? 'rgba(77, 124, 15, 0.88)' : 'rgba(153, 27, 27, 0.88)';
-    ctx.fillRect(0, 0, width, curtainBase);
+    if (!isDisappearFatality) {
+      const curtainBase = Math.min(28, bt * 15);
+      ctx.fillStyle = fc.variant === 'acid_melt' ? 'rgba(77, 124, 15, 0.88)' : 'rgba(153, 27, 27, 0.88)';
+      ctx.fillRect(0, 0, width, curtainBase);
+    }
 
     const dripCols = [
       { x: 34, w: 12, speed: 34, maxH: 145 },

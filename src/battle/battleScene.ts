@@ -190,7 +190,11 @@ export type VoiceGroup =
   | 'trainer_female'
   | 'aria_young_v2'
   | 'charming_young'
-  | 'carmen_young';
+  | 'carmen_young'
+  | 'gary'
+  | 'joey'
+  | 'bruno'
+  | 'leo';
 
 export class BattleScene {
   private party: PartyMember[] = [];
@@ -345,6 +349,12 @@ export class BattleScene {
       'voice_grief_male_2',
       'voice_grief_female_1',
       'voice_grief_female_2',
+      ...['gary', 'joey', 'bruno', 'leo'].flatMap((n) => [
+        `voice_${n}_intro`,
+        `voice_${n}_ko`,
+        `voice_${n}_win`,
+        `voice_${n}_lose`,
+      ]),
       'voice_v3_brock_01',
       'voice_v3_brock_02',
       ...[1, 2, 3, 4].map((i) => `voice_v3_brock_ko_${i}`),
@@ -848,6 +858,20 @@ export class BattleScene {
     if (!group) return null;
     let id: string;
     let quote: string | null = null;
+    if (group === 'gary' || group === 'joey' || group === 'bruno' || group === 'leo') {
+      id = `voice_${group}_${phase}`;
+      if (phase === 'ko') {
+        const koMap: Record<'gary' | 'joey' | 'bruno' | 'leo', string> = {
+          gary: 'Lucky shot! Go, next Pokémon!',
+          joey: "Whoa! Okay, you're up next!",
+          bruno: 'Ha! Strong hit! Here comes my next one!',
+          leo: 'Nice move! Sending out my next partner!',
+        };
+        quote = koMap[group];
+      }
+      this.audio.play(id, 0.44);
+      return quote;
+    }
     if (group === 'brock') {
       if (phase === 'intro') {
         id = this.pullFromVoiceBag(this.brockVoiceBag, ['voice_v3_brock_01', 'voice_v3_brock_02']);
@@ -1026,6 +1050,7 @@ export class BattleScene {
       keepExactLevels?: boolean;
       voiceGroup?: VoiceGroup;
       posePrefix?: string;
+      powerTier?: 'weak' | 'normal' | 'strong';
       victoryLines: string[];
     },
     roster: Array<{ speciesId: string; level: number }>,
@@ -1034,24 +1059,25 @@ export class BattleScene {
   ): void {
     if (this.storyParty.length === 0) return;
 
-    // All trainers match the player's exact number of Pokémon, exact levels, and exact tiers!
-    const targetCount = Math.max(1, this.storyParty.length);
+    const powerTier = leaderInfo.powerTier ?? (leaderInfo.isGym ? 'strong' : 'normal');
+    // Weak trainers bring 1 fewer Pokémon when player has 3+, while normal/strong trainers match player party size
+    const baseCount = Math.max(1, this.storyParty.length);
+    const targetCount = powerTier === 'weak' && baseCount >= 3 ? baseCount - 1 : baseCount;
     const basePoolIds: string[] = [];
 
     if (randomTeamCount && randomTeamCount > 0 && roster.length === 0) {
-      const baseBugPlantIds = [
+      // Deterministic base Grass/Bug roster (never changes unless killed in a Fatality!)
+      basePoolIds.push(
         'bulbasaur',
+        'oddish',
+        'bellsprout',
         'caterpie',
         'weedle',
-        'oddish',
         'paras',
         'venonat',
-        'bellsprout',
         'exeggcute',
         'tangela',
-      ];
-      const shuffled = [...baseBugPlantIds].sort(() => Math.random() - 0.5);
-      basePoolIds.push(...shuffled);
+      );
     } else {
       for (const entry of roster) {
         if (POKEMON_SPECIES[entry.speciesId]) {
@@ -1064,7 +1090,7 @@ export class BattleScene {
       basePoolIds.push('pidgey');
     }
 
-    // Exclude any Pokémon previously killed via Fatality for this trainer so they must bring new ones!
+    // Exclude any Pokémon previously killed via Fatality for this trainer so they only replace killed ones!
     const killedSet = new Set(
       !leaderInfo.isGym ? (this.killedTrainerSpecies.get(leaderInfo.leaderName) ?? []) : [],
     );
@@ -1073,19 +1099,20 @@ export class BattleScene {
       basePoolIds.flatMap((id) => POKEMON_SPECIES[id]?.types ?? []),
     );
     const livingBasePool = basePoolIds.filter((id) => !killedSet.has(id));
+    // Deterministic Phase 1 fallback pools (sorted by dexNumber, never randomized!)
     const sameTypeExtras = ALL_SPECIES_SORTED.filter(
       (sp) =>
         getMinSpawnLevel(sp.id) === 1 &&
         !livingBasePool.includes(sp.id) &&
         !killedSet.has(sp.id) &&
         sp.types.some((t) => trainerTypes.has(t)),
-    ).sort(() => Math.random() - 0.5);
+    );
     const anyLivingFallback = ALL_SPECIES_SORTED.filter(
       (sp) =>
         getMinSpawnLevel(sp.id) === 1 &&
         !livingBasePool.includes(sp.id) &&
         !killedSet.has(sp.id),
-    ).sort(() => Math.random() - 0.5);
+    );
 
     const speciesSequence: string[] = [];
     for (let i = 0; i < targetCount; i++) {
@@ -1100,13 +1127,18 @@ export class BattleScene {
       }
     }
 
+    const stageOrder: PokemonStage[] = ['learning', 'wary', 'mature'];
+    const tierDelta = powerTier === 'weak' ? -1 : powerTier === 'strong' ? 1 : 0;
+
     const finalRoster: Array<{ speciesId: string; level: number; forcedStage: PokemonStage }> =
       speciesSequence.map((speciesId, idx) => {
         const pm = this.storyParty[idx] ?? this.storyParty[0];
+        const curIdx = stageOrder.indexOf(pm.stage);
+        const shiftedStage = stageOrder[Math.max(0, Math.min(2, curIdx + tierDelta))];
         return {
           speciesId,
           level: pm.level,
-          forcedStage: pm.stage,
+          forcedStage: shiftedStage,
         };
       });
 
@@ -2118,7 +2150,7 @@ export class BattleScene {
         );
       }
       if (prev < 2.1 && fc.elapsed >= 2.1) {
-        if (fc.variant === 'fire_inferno') {
+        if (fc.variant === 'fire_inferno' || fc.variant === 'bonfire_roast') {
           this.audio.playContextualAttack('fire', 0.36);
         } else if (fc.variant === 'psychic_crush' || fc.variant === 'high_voltage') {
           this.audio.playContextualAttack('shock', 0.36);

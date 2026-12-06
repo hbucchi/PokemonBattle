@@ -210,6 +210,7 @@ export class StoryScene {
       keepExactLevels?: boolean;
       voiceGroup?: VoiceGroup;
       posePrefix?: string;
+      powerTier?: 'weak' | 'normal' | 'strong';
       victoryLines: string[];
     },
     roster: Array<{ speciesId: string; level: number }>,
@@ -297,6 +298,7 @@ export class StoryScene {
         keepExactLevels?: boolean;
         voiceGroup?: VoiceGroup;
         posePrefix?: string;
+      powerTier?: 'weak' | 'normal' | 'strong';
         victoryLines: string[];
       },
       roster: Array<{ speciesId: string; level: number }>,
@@ -454,6 +456,7 @@ export class StoryScene {
       keepExactLevels?: boolean;
       voiceGroup?: VoiceGroup;
       posePrefix?: string;
+      powerTier?: 'weak' | 'normal' | 'strong';
       victoryLines: string[];
     };
     roster: Array<{ speciesId: string; level: number }>;
@@ -893,7 +896,9 @@ export class StoryScene {
             leaderSpriteId: 'npc_blue',
             isGym: false,
             keepExactLevels: true,
+            voiceGroup: 'gary',
             posePrefix: 'gary',
+            powerTier: 'strong',
             victoryLines: [
               `GARY: WHAT?! Unbelievable! I even picked ${counterSp.name.toUpperCase()} to counter your ${leadSp.name.toUpperCase()}!`,
               'GARY: Smell ya later, RED! Talk to me anytime when you want another rival showdown!',
@@ -946,7 +951,9 @@ export class StoryScene {
             leaderName: 'Youngster Joey',
             leaderSpriteId: 'npc_youngster',
             isGym: false,
+            voiceGroup: 'joey',
             posePrefix: 'youngster',
+            powerTier: 'weak',
             victoryLines: [
               'YOUNGSTER JOEY: Whoa!! Your team beat even my top-percentage RATTATA!',
               'YOUNGSTER JOEY: Come battle me in PALLET TOWN anytime!',
@@ -969,7 +976,9 @@ export class StoryScene {
             leaderName: 'Hiker Bruno',
             leaderSpriteId: 'npc_hiker',
             isGym: false,
+            voiceGroup: 'bruno',
             posePrefix: 'hiker',
+            powerTier: 'normal',
             victoryLines: [
               'HIKER BRUNO: Bwahaha! You crushed my rocks! You are definitely ready for BROCK!',
               'HIKER BRUNO: Talk to me in PEWTER CITY whenever you want a tough rematch!',
@@ -992,7 +1001,9 @@ export class StoryScene {
             leaderName: 'Camper Leo',
             leaderSpriteId: 'npc_camper',
             isGym: false,
+            voiceGroup: 'leo',
             posePrefix: 'camper',
+            powerTier: 'weak',
             victoryLines: [
               'CAMPER LEO: Nice moves! That was an awesome PEWTER CITY battle!',
               'CAMPER LEO: Challenge me again anytime you pass through PEWTER CITY!',
@@ -1017,6 +1028,7 @@ export class StoryScene {
             isGym: false,
             voiceGroup: 'misty_young',
             posePrefix: 'swimmer',
+            powerTier: 'normal',
             victoryLines: [
               'SWIMMER MARINA: Splash out! You surfed right past my Water POKéMON!',
               'SWIMMER MARINA: Come find me in CERULEAN CITY anytime for another round!',
@@ -1041,6 +1053,7 @@ export class StoryScene {
             isGym: false,
             voiceGroup: 'aria_young_v2',
             posePrefix: 'psychic',
+            powerTier: 'strong',
             victoryLines: [
               'PSYCHIC LUNA: Incredible... I didn\'t foresee a strategy that sharp!',
               'PSYCHIC LUNA: Return to me in CERULEAN CITY whenever you seek another mental duel!',
@@ -1065,6 +1078,7 @@ export class StoryScene {
             isGym: false,
             voiceGroup: 'charming_young',
             posePrefix: 'charming',
+            powerTier: 'weak',
             victoryLines: [
               'MRS. CHARMING: Ugh, no way!! How did you beat both my PIDGEY and ODDISH?!',
               'MRS. CHARMING: Come find me on ROUTE 1 anytime — next time you are going down!',
@@ -1088,16 +1102,20 @@ export class StoryScene {
             isGym: false,
             voiceGroup: 'aria_young_v2',
             posePrefix: 'aria',
+            powerTier: 'strong',
             victoryLines: [
               'ARIA: Ugh, dammit! You really know how to command your POKéMON!',
               'ARIA: Talk to me anytime on ROUTE 2 if you want another round!',
             ],
           },
-          roster: [],
-          randomTeamCount: 3,
+          roster: [
+            { speciesId: 'bulbasaur', level: 8 },
+            { speciesId: 'oddish', level: 8 },
+            { speciesId: 'bellsprout', level: 8 },
+          ],
         };
         this.openDialog([
-          'ARIA: Yes!! Our eyes met! Ready for an all-out 3-on-3 battle right here on ROUTE 2?!',
+          'ARIA: Yes!! Our eyes met! Ready for an all-out battle right here on ROUTE 2?!',
         ]);
         return true;
       }
@@ -1109,6 +1127,7 @@ export class StoryScene {
             isGym: false,
             voiceGroup: 'carmen_young',
             posePrefix: 'dancer',
+            powerTier: 'normal',
             victoryLines: [
               'CARMEN: Argh, dammit! You totally broke my rhythm and outplayed me!',
               'CARMEN: Come find me in PALLET TOWN whenever you want another fiery battle!',
@@ -1134,6 +1153,7 @@ export class StoryScene {
             isGym: true,
             voiceGroup: 'brock',
             posePrefix: 'brock',
+            powerTier: 'strong',
             victoryLines: hasBoulder
               ? [
                   'BROCK: What an incredible rematch!! Your POKéMON keep getting stronger and stronger!',
@@ -1174,6 +1194,7 @@ export class StoryScene {
             isGym: true,
             voiceGroup: 'misty_young',
             posePrefix: 'misty',
+            powerTier: 'strong',
             victoryLines: hasCascade
               ? [
                   'MISTY: Argh, you beat me AGAIN?! You really know how to handle my Water team!',

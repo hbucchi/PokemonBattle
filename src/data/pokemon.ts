@@ -535,6 +535,51 @@ export const POKEMON_SPECIES: Record<string, PokemonSpecies> = {
   ...GEN1_EXTENDED_SPECIES,
 };
 
+import { MOVES } from './moves';
+
+const FALLBACK_SPECIAL_BY_TYPE: Record<string, string> = {
+  fire: 'ember',
+  water: 'water_gun',
+  grass: 'razor_leaf',
+  electric: 'shock_wave',
+  ice: 'ice_beam',
+  psychic: 'confusion',
+  ghost: 'night_shade',
+  poison: 'acid',
+  dragon: 'dragon_rage',
+  fairy: 'dazzling_gleam',
+  flying: 'gust',
+  bug: 'acid',
+  rock: 'swift',
+  ground: 'swift',
+  fighting: 'sonic_boom',
+  normal: 'swift',
+};
+
+// Guarantee ALL 151 Pokémon have at least one Physical attack (slot 0) AND at least one Special attack (slots 1–3)
+for (const sp of Object.values(POKEMON_SPECIES)) {
+  const m = [...sp.moves] as [string, string, string, string];
+  const hasPhys = m.some((id) => MOVES[id]?.category === 'physical');
+  const hasSpec = m.some((id) => MOVES[id]?.category === 'special');
+
+  if (!hasPhys) {
+    m[0] = 'tackle';
+  } else if (MOVES[m[0]]?.category !== 'physical') {
+    const pIdx = m.findIndex((id) => MOVES[id]?.category === 'physical');
+    if (pIdx > 0) {
+      const tmp = m[0];
+      m[0] = m[pIdx];
+      m[pIdx] = tmp;
+    }
+  }
+
+  if (!hasSpec) {
+    const fallbackSpec = FALLBACK_SPECIAL_BY_TYPE[sp.types[0]] ?? 'swift';
+    m[1] = MOVES[fallbackSpec]?.category === 'special' ? fallbackSpec : 'swift';
+  }
+  sp.moves = m;
+}
+
 export const ALL_SPECIES_SORTED: PokemonSpecies[] = Object.values(POKEMON_SPECIES).sort(
   (a, b) => a.dexNumber - b.dexNumber,
 );
