@@ -41,6 +41,7 @@ import {
   ALL_SCREAM_IDS,
   FATALITY_CUTSCENE_DURATION,
   FatalityCutsceneState,
+  FatalityVariant,
   pickFatalityVariantForSpecies,
   pickRandomScreamForGender,
   preloadFatalitySprites,
@@ -1331,7 +1332,7 @@ export class BattleScene {
     this.onStoryBattleExit?.();
   }
 
-  public executeFatality(): void {
+  public executeFatality(variant?: FatalityVariant): void {
     this.audio.play('voice_finish_him', 0.44);
     // Bonus +25% XP for ruthless Fatality execution (scaled by species deflator)
     const bonusXp = Math.max(
@@ -1346,7 +1347,7 @@ export class BattleScene {
     this.fatalityCutscene = {
       winner: this.player.member.species,
       victim: this.enemy.member.species,
-      variant: pickFatalityVariantForSpecies(this.player.member.species),
+      variant: variant ?? pickFatalityVariantForSpecies(this.player.member.species),
       screamId: pickRandomScreamForGender(this.enemy.member.gender),
       elapsed: 0,
       duration: FATALITY_CUTSCENE_DURATION,

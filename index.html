@@ -168,11 +168,25 @@
                   <span class="menu-main-sub">Leave fainted &amp; return to Pallet Town</span>
                 </button>
                 <button type="button" id="wild-btn-fatality" class="menu-main-btn wild-btn-fatality">
-                  <span>💀 FINISH HIM! (FATALITY)</span>
-                  <span class="menu-main-sub">Execute ultimate finisher!</span>
+                  <span>💀 FINISH HIM! (CHOOSE FATALITY)</span>
+                  <span class="menu-main-sub">Pick your Mortal Kombat–style finisher!</span>
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- Fatality Finisher Picker Modal -->
+        <div id="fatality-select-modal" class="gb-menu hidden" role="dialog" aria-label="Choose Fatality">
+          <div class="gb-menu-window fatality-select-window">
+            <div class="gb-menu-header fatality-select-header">
+              <span>💀 FINISH HIM! — CHOOSE FATALITY</span>
+              <div class="gb-menu-header-actions">
+                <button type="button" id="fatality-random-btn" class="gb-menu-small">🎲 RANDOM</button>
+                <button type="button" id="fatality-back-btn" class="gb-menu-small">◀ BACK</button>
+              </div>
+            </div>
+            <div id="fatality-select-body" class="gb-menu-body"></div>
           </div>
         </div>
       </main>

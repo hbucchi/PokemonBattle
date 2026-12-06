@@ -13,7 +13,33 @@ export type FatalityVariant =
   | 'bisect_slash'
   | 'abyss_drown'
   | 'high_voltage'
-  | 'detonate_gibs';
+  | 'detonate_gibs'
+  | 'devour_chomp'
+  | 'boulder_crush'
+  | 'gun_execute';
+
+export interface FatalityCatalogItem {
+  id: FatalityVariant;
+  icon: string;
+  name: string;
+  desc: string;
+}
+
+export const FATALITY_CATALOG: FatalityCatalogItem[] = [
+  { id: 'gun_execute', icon: '🔫', name: 'GUN EXECUTION', desc: 'Pull a pistol and unload rapid-fire rounds' },
+  { id: 'devour_chomp', icon: '🦷', name: 'DEVOUR ALIVE', desc: 'Giant jaws chomp and swallow the foe whole' },
+  { id: 'boulder_crush', icon: '🪨', name: 'BOULDER CRUSH', desc: 'Smash the foe flat under a giant rock' },
+  { id: 'bisect_slash', icon: '⚔️', name: 'CUT IN HALF', desc: 'Slice the enemy cleanly across the torso' },
+  { id: 'acid_melt', icon: '🧪', name: 'ACID MELT', desc: 'Melt skin into a bubbling pool of acid' },
+  { id: 'detonate_gibs', icon: '💥', name: 'EXPLODE', desc: 'Overload and blast ribs & gibs everywhere' },
+  { id: 'fire_inferno', icon: '🔥', name: 'BURN ALIVE', desc: 'Incinerate down to a charred skeleton' },
+  { id: 'high_voltage', icon: '⚡', name: 'ELECTROCUTE', desc: 'Sky lightning bolts with X-ray skeleton flashes' },
+  { id: 'abyss_drown', icon: '🌊', name: 'DROWN', desc: 'Trap inside a crushing high-pressure water orb' },
+  { id: 'dash_shred', icon: '💨', name: 'BLITZ SHRED', desc: 'Triple high-speed tearing slash passes' },
+  { id: 'razor_storm', icon: '🍃', name: 'RAZOR STORM', desc: 'Vortex of spinning razor blades' },
+  { id: 'psychic_crush', icon: '🔮', name: 'PSYCHIC CRUSH', desc: 'Levitate and telekinetically crush the foe' },
+  { id: 'hydro_obliterate', icon: '💧', name: 'HYDRO BLAST', desc: 'High-pressure hydro cannon obliteration' },
+];
 
 export const SCREAM_EMOTIONS = [
   'pain',
@@ -49,18 +75,8 @@ export function pickRandomScreamForGender(gender: 'male' | 'female'): string {
   return `scream_${gender}_${emotion}`;
 }
 
-/**
- * Selects a Mortal Kombat–inspired Fatality matching the winner Pokémon's elemental type(s):
- *  - Fire: Fire Inferno (burning), Detonate Gibs (exploding), Bisect Slash
- *  - Water / Ice: Abyss Drown (drowning), Hydro Obliterate
- *  - Electric: High Voltage (electrifying), Detonate Gibs
- *  - Poison: Acid Melt (melting skin), Detonate Gibs
- *  - Grass / Bug: Bisect Slash (cutting in half), Razor Storm, Acid Melt
- *  - Psychic / Ghost / Dragon / Fairy: Detonate Gibs, Psychic Crush, High Voltage
- *  - Normal / Fighting / Flying / Rock / Ground: Bisect Slash, Dash Shred, Detonate Gibs
- */
 export function pickFatalityVariantForSpecies(winner: PokemonSpecies): FatalityVariant {
-  const pool = new Set<FatalityVariant>();
+  const pool = new Set<FatalityVariant>(['gun_execute', 'devour_chomp', 'boulder_crush']);
   for (const t of winner.types) {
     if (t === 'fire') {
       pool.add('fire_inferno');
@@ -248,6 +264,14 @@ export function renderFatalityCutscene(
     }
   }
 
+  // Devour Chomp: winner lunges right across the arena to chomp & swallow the victim!
+  if (fc.variant === 'devour_chomp' && t >= 2.1 && t <= 5.2) {
+    const lungeP = Math.min(1, (t - 2.1) / 0.55);
+    const backP = t > 4.6 ? Math.min(1, (t - 4.6) / 0.5) : 0;
+    winX = width * 0.23 + (vicX - 52 - width * 0.23) * lungeP * (1 - backP * 0.35);
+    winY = height * 0.66 - Math.sin(lungeP * Math.PI) * 24;
+  }
+
   // Psychic Crush slowly levitates the victim high into the air before slamming them down!
   if (fc.variant === 'psychic_crush' && t >= 2.1 && t < 4.9) {
     const liftP = Math.min(1, (t - 2.1) / 0.95);
@@ -387,7 +411,7 @@ export function renderFatalityCutscene(
       ctx.globalAlpha = dissolveAlpha;
       ctx.translate(vicX + dazeSway, vicY);
 
-      // Acid melt visibly squashes & drips the victim downward!
+      // Acid melt squashes, Detonate swells, Boulder Crush pancakes flat, Devour Chomp swallows!
       let sx = 1;
       let sy = 1;
       if (fc.variant === 'acid_melt' && t >= 2.45) {
@@ -395,11 +419,20 @@ export function renderFatalityCutscene(
         sx = 1 + meltP * 0.45;
         sy = Math.max(0.28, 1 - meltP * 0.68);
       } else if (fc.variant === 'detonate_gibs' && t >= 2.35) {
-        // Victim swells up pulsing bright red right before exploding!
         const swellP = Math.min(1, (t - 2.35) / 2.3);
         const pulse = 1 + Math.sin(t * 28) * 0.08 * swellP;
         sx = (1 + swellP * 0.62) * pulse;
         sy = (1 + swellP * 0.52) * pulse;
+      } else if (fc.variant === 'boulder_crush' && t >= 2.75) {
+        // Pancaked completely flat under the giant rock!
+        const flatP = Math.min(1, (t - 2.75) / 0.16);
+        sx = 1 + flatP * 1.15;
+        sy = Math.max(0.08, 1 - flatP * 0.92);
+      } else if (fc.variant === 'devour_chomp' && t >= 2.65) {
+        // Chomp-swallowed into the winner's jaws!
+        const eatP = Math.min(1, (t - 2.65) / 1.45);
+        sx = Math.max(0.02, 1 - eatP);
+        sy = Math.max(0.02, 1 - eatP);
       }
       ctx.scale(sx, sy);
 
@@ -723,6 +756,209 @@ export function renderFatalityCutscene(
         ctx.moveTo(vicX, vicY - 44);
         ctx.lineTo(vicX + Math.cos(ang) * (24 + buildP * 76), vicY - 44 + Math.sin(ang) * (24 + buildP * 76));
         ctx.stroke();
+      }
+    } else if (fc.variant === 'devour_chomp') {
+      // Giant snapping pixel jaws chomping down 3 times on the victim with crimson splashes!
+      const chompCycle = ((t - 2.1) * 1.45) % 1;
+      const jawGap = Math.abs(Math.cos(chompCycle * Math.PI)) * 52;
+      const jx = vicX;
+      const jy = vicY - 46;
+
+      // Upper jaw & jagged white fangs
+      ctx.save();
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(jx - 68, jy - jawGap - 22, 136, 22);
+      ctx.fillStyle = '#f8fafc';
+      for (let tooth = 0; tooth < 6; tooth++) {
+        const tx = jx - 56 + tooth * 22;
+        ctx.beginPath();
+        ctx.moveTo(tx, jy - jawGap);
+        ctx.lineTo(tx + 10, jy - jawGap + 24);
+        ctx.lineTo(tx + 20, jy - jawGap);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Lower jaw & jagged white fangs
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(jx - 68, jy + jawGap, 136, 22);
+      ctx.fillStyle = '#f8fafc';
+      for (let tooth = 0; tooth < 6; tooth++) {
+        const tx = jx - 56 + tooth * 22;
+        ctx.beginPath();
+        ctx.moveTo(tx, jy + jawGap);
+        ctx.lineTo(tx + 10, jy + jawGap - 24);
+        ctx.lineTo(tx + 20, jy + jawGap);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Crimson chomp splash whenever jaws snap shut!
+      if (jawGap < 18 || t >= 3.2) {
+        for (let b = 0; b < 14; b++) {
+          const ang = (Math.PI * 2 * b) / 14 + t * 2;
+          const dist = 24 + ((t * 140 + b * 29) % 72);
+          ctx.fillStyle = b % 2 === 0 ? '#dc2626' : '#ef4444';
+          ctx.fillRect(jx + Math.cos(ang) * dist - 4, jy + Math.sin(ang) * dist * 0.7 - 4, 8, 8);
+        }
+      }
+      if (bloodImg && t >= 2.75) {
+        ctx.globalAlpha = 0.85 * bFade;
+        ctx.drawImage(bloodImg, vicX - 58, vicY - 88, 116, 130);
+      }
+    } else if (fc.variant === 'boulder_crush') {
+      // Giant jagged pixel boulder drops from the sky, bounces, and SLAMS down again!
+      let rockY = -120;
+      if (t < 2.85) {
+        const dropP = Math.min(1, (t - 2.1) / 0.75);
+        rockY = -110 + (vicY - 44 - -110) * (dropP * dropP);
+      } else if (t < 3.65) {
+        const bounceP = (t - 2.85) / 0.8;
+        rockY = vicY - 44 - Math.sin(bounceP * Math.PI) * 145;
+      } else {
+        rockY = vicY - 44;
+      }
+
+      // Crimson blood pool oozing out from underneath the giant rock!
+      if (t >= 2.8) {
+        const oozeW = 48 + Math.min(1, (t - 2.8) / 1.4) * 115;
+        ctx.fillStyle = '#991b1b';
+        ctx.beginPath();
+        ctx.ellipse(vicX, vicY + 8, oozeW, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.ellipse(vicX, vicY + 6, oozeW * 0.75, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Massive multi-tone pixel boulder
+      ctx.save();
+      ctx.translate(vicX, rockY);
+      ctx.fillStyle = '#44403c';
+      ctx.beginPath();
+      ctx.moveTo(-88, -14);
+      ctx.lineTo(-64, -74);
+      ctx.lineTo(10, -86);
+      ctx.lineTo(74, -56);
+      ctx.lineTo(92, 6);
+      ctx.lineTo(66, 54);
+      ctx.lineTo(-56, 56);
+      ctx.lineTo(-86, 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#1c1917';
+      ctx.stroke();
+
+      // Lighter rock facet highlight & dark cracks
+      ctx.fillStyle = '#78716c';
+      ctx.beginPath();
+      ctx.moveTo(-54, -62);
+      ctx.lineTo(8, -74);
+      ctx.lineTo(48, -44);
+      ctx.lineTo(14, -18);
+      ctx.lineTo(-44, -22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#292524';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-36, -10);
+      ctx.lineTo(12, 8);
+      ctx.lineTo(46, -12);
+      ctx.moveTo(12, 8);
+      ctx.lineTo(4, 40);
+      ctx.stroke();
+      // Blood smear on bottom of boulder after first slam
+      if (t >= 2.85) {
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(-54, 42, 114, 12);
+      }
+      ctx.restore();
+    } else if (fc.variant === 'gun_execute') {
+      // Winner pulls out a retro pixel heavy pistol and unloads 5 rapid-fire rounds!
+      const gunX = winX + 46;
+      const gunY = winY - 46;
+      const shotTimes = [2.32, 2.74, 3.16, 3.58, 4.18];
+      let recoil = 0;
+      let flashAlpha = 0;
+      for (const st of shotTimes) {
+        const dtShot = t - st;
+        if (dtShot >= 0 && dtShot < 0.16) {
+          recoil = Math.max(recoil, (1 - dtShot / 0.16) * 10);
+          flashAlpha = Math.max(flashAlpha, 1 - dtShot / 0.16);
+        }
+      }
+
+      // Draw retro pixel handgun (barrel, slide, grip, trigger guard)
+      ctx.save();
+      ctx.translate(gunX - recoil, gunY);
+      ctx.rotate(-recoil * 0.025);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-6, -10, 48, 16); // outline barrel
+      ctx.fillRect(-6, 4, 18, 22); // outline grip
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(-2, -7, 41, 10); // metallic silver slide
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, -6, 38, 4); // top shine
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-2, 5, 12, 18); // dark grip
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(10, 5, 10, 8); // trigger guard
+      ctx.restore();
+
+      // Bright muzzle flash & bullet tracer streak across the arena!
+      if (flashAlpha > 0) {
+        ctx.save();
+        ctx.globalAlpha = flashAlpha;
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(gunX + 46, gunY - 2, 18 * flashAlpha, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(gunX + 46, gunY - 2, 9 * flashAlpha, 0, Math.PI * 2);
+        ctx.fill();
+        // Bullet tracer line to victim
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(gunX + 52, gunY - 2);
+        ctx.lineTo(vicX + 18, vicY - 46 + (Math.random() - 0.5) * 18);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Arcing golden brass shell casings ejecting from the slide + crimson blood exit bursts!
+      for (let i = 0; i < shotTimes.length; i++) {
+        const dtShot = t - shotTimes[i];
+        if (dtShot <= 0) continue;
+        // Ejected brass shell casing
+        const cx = gunX + 12 - dtShot * 55;
+        const cy = gunY - 12 - dtShot * 95 + 0.5 * 360 * dtShot * dtShot;
+        if (cy < height * 0.78) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(dtShot * 14);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(-4, -2, 8, 4);
+          ctx.restore();
+        }
+        // Exit blood spray punching out behind the victim!
+        if (dtShot < 0.42) {
+          const sp = dtShot / 0.42;
+          for (let b = 0; b < 7; b++) {
+            const bx = vicX + 18 + sp * (46 + (b % 3) * 28);
+            const by = vicY - 52 + (b - 3) * 9 + sp * sp * 28;
+            ctx.fillStyle = b % 2 === 0 ? '#dc2626' : '#991b1b';
+            ctx.fillRect(bx - 3, by - 3, 6, 6);
+          }
+        }
+      }
+      if (bloodImg && t >= 2.75) {
+        ctx.globalAlpha = 0.85 * bFade;
+        ctx.drawImage(bloodImg, vicX - 42, vicY - 88, 120, 134);
       }
     }
 

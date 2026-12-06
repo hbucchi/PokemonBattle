@@ -1,5 +1,6 @@
 import './styles.css';
 import { BattleScene } from './battle/battleScene';
+import { FATALITY_CATALOG, FatalityVariant } from './battle/fatalityCutscene';
 import { getLearnableMovesForSpecies, getUnlockedMovesForSpecies, MOVES } from './data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from './data/pokemon';
 import { STAGE_SHORT_LABELS } from './data/stats';
@@ -972,10 +973,55 @@ wildBtnLeave?.addEventListener('click', () => {
   scene.leaveWildBattle();
 });
 
-wildBtnFatality?.addEventListener('click', () => {
-  wildChoiceModal?.classList.add('hidden');
+const fatalitySelectModal = document.getElementById('fatality-select-modal') as HTMLDivElement | null;
+const fatalitySelectBody = document.getElementById('fatality-select-body') as HTMLDivElement | null;
+const fatalityRandomBtn = document.getElementById('fatality-random-btn') as HTMLButtonElement | null;
+const fatalityBackBtn = document.getElementById('fatality-back-btn') as HTMLButtonElement | null;
+
+function openFatalitySelectModal(): void {
+  if (!fatalitySelectModal || !fatalitySelectBody) {
+    scene.executeFatality();
+    canvas.focus();
+    return;
+  }
+  fatalitySelectBody.innerHTML = `
+    <div class="fatality-grid">
+      ${FATALITY_CATALOG.map(
+        (item) => `
+          <button type="button" class="fatality-pick-btn" data-fatality="${item.id}">
+            <span class="fatality-pick-icon">${item.icon}</span>
+            <span class="fatality-pick-name">${item.name}</span>
+            <span class="fatality-pick-desc">${item.desc}</span>
+          </button>
+        `,
+      ).join('')}
+    </div>
+  `;
+  fatalitySelectBody.querySelectorAll<HTMLButtonElement>('[data-fatality]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const variant = btn.dataset.fatality as FatalityVariant;
+      fatalitySelectModal.classList.add('hidden');
+      scene.executeFatality(variant);
+      canvas.focus();
+    });
+  });
+  fatalitySelectModal.classList.remove('hidden');
+}
+
+fatalityRandomBtn?.addEventListener('click', () => {
+  fatalitySelectModal?.classList.add('hidden');
   scene.executeFatality();
   canvas.focus();
+});
+
+fatalityBackBtn?.addEventListener('click', () => {
+  fatalitySelectModal?.classList.add('hidden');
+  wildChoiceModal?.classList.remove('hidden');
+});
+
+wildBtnFatality?.addEventListener('click', () => {
+  wildChoiceModal?.classList.add('hidden');
+  openFatalitySelectModal();
 });
 
 scene.setMenuToggleListener(handleMenuToggle);
