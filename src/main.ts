@@ -1346,6 +1346,7 @@ scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
 storyScene.setHealPartyListener(() => scene.healPartyFull());
 storyScene.setBadgeChecker((badgeName) => scene.hasBadge(badgeName));
+storyScene.setKilledTrainerLookup((trainerName) => scene.getKilledTrainerSpecies(trainerName));
 storyScene.setFireRedProgressHooks({
   getBadgeCount: () => scene.getBadges().length,
   hasKeyItem: (id) => scene.hasKeyItem(id),

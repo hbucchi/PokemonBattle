@@ -374,7 +374,8 @@ export class AudioManager {
       | 'water_vortex'
       | 'shock_burst'
       | 'blade_slash'
-      | 'boulder_crush',
+      | 'boulder_crush'
+      | 'devour_chomp',
     volume = 0.55,
   ): void {
     const ctx = this.ensureContext();
@@ -438,45 +439,36 @@ export class AudioManager {
     };
 
     if (kind === 'gun_rack') {
-      // Crisp metallic slide rack (pull + snap)
       noiseBurst(0, 0.06, 'bandpass', 2600, 1800, 3.2, v * 0.55, 0.002);
       tone(0.01, 'triangle', 1400, 900, 0.05, v * 0.28);
       noiseBurst(0.11, 0.07, 'bandpass', 3400, 2100, 3.8, v * 0.72, 0.002);
       tone(0.11, 'square', 1900, 1100, 0.05, v * 0.32);
     } else if (kind === 'gunshot') {
-      // Thunderous muzzle crack + sub-bass punch + echoing tail + shell casing clink
       noiseBurst(0, 0.055, 'highpass', 1800, 600, 0.9, v * 1.15, 0.001);
       noiseBurst(0, 0.38, 'lowpass', 2400, 140, 0.8, v * 0.92, 0.002);
       tone(0, 'sine', 190, 32, 0.16, v * 1.1);
       tone(0, 'sawtooth', 320, 58, 0.09, v * 0.55);
-      // Echo tail
       noiseBurst(0.09, 0.42, 'bandpass', 720, 220, 1.1, v * 0.32, 0.02);
-      // Tiny brass shell casing clink
       tone(0.24, 'sine', 4200, 3850, 0.045, v * 0.12);
     } else if (kind === 'fire_inferno') {
-      // Ignition boom + 1.5s roaring inferno blaze + crackling embers
       tone(0, 'sine', 135, 36, 0.42, v * 0.95);
       noiseBurst(0, 0.45, 'lowpass', 1100, 260, 1.1, v * 0.95, 0.02);
       noiseBurst(0.06, 1.45, 'bandpass', 480, 220, 1.2, v * 0.85, 0.08);
       noiseBurst(0.15, 1.35, 'bandpass', 1350, 620, 1.6, v * 0.42, 0.12);
-      // Sizzling fire crackle pops
       for (let i = 0; i < 10; i++) {
         const off = 0.12 + i * 0.12 + (i % 3) * 0.025;
         noiseBurst(off, 0.04, 'highpass', 2600 + (i % 4) * 500, 1400, 2.2, v * 0.35, 0.002);
       }
     } else if (kind === 'water_vortex') {
-      // Crushing tidal surge + underwater hydro pressure rumble + bubbling vortex
       tone(0, 'sine', 120, 44, 0.55, v * 0.85);
       noiseBurst(0, 1.45, 'bandpass', 920, 280, 1.3, v * 0.88, 0.09);
       noiseBurst(0.12, 1.3, 'lowpass', 620, 180, 1.5, v * 0.65, 0.12);
-      // Bubbling vortex gurgles
       for (let i = 0; i < 9; i++) {
         const off = 0.1 + i * 0.14;
         const base = 260 + (i % 4) * 110;
         tone(off, 'sine', base, base * 1.9, 0.085, v * 0.28);
       }
     } else if (kind === 'shock_burst') {
-      // High-voltage Tesla electrocution: 60Hz/120Hz arc buzz + crackling zaps + thunderclap
       tone(0, 'sine', 160, 34, 0.32, v * 0.9);
       noiseBurst(0, 0.35, 'lowpass', 1800, 200, 0.9, v * 0.72, 0.003);
       for (let i = 0; i < 7; i++) {
@@ -486,15 +478,19 @@ export class AudioManager {
         noiseBurst(off, 0.12, 'bandpass', 3600, 1200, 2.6, v * 0.65, 0.002);
       }
     } else if (kind === 'blade_slash') {
-      // Razor anime katana shing + supersonic air slice + heavy cleave
       tone(0, 'triangle', 2600, 5800, 0.14, v * 0.42);
       noiseBurst(0.08, 0.22, 'highpass', 4200, 950, 1.4, v * 0.95, 0.002);
       tone(0.09, 'sawtooth', 1200, 180, 0.18, v * 0.55);
-      // Heavy cleave impact
       tone(0.14, 'sine', 175, 40, 0.28, v * 0.95);
       noiseBurst(0.14, 0.24, 'bandpass', 950, 220, 1.2, v * 0.75, 0.003);
+    } else if (kind === 'devour_chomp') {
+      // Heavy predator jaw slam + snapping bone crunch + wet chomp
+      tone(0, 'sine', 165, 36, 0.22, v * 1.05);
+      noiseBurst(0, 0.09, 'bandpass', 2400, 620, 2.2, v * 1.0, 0.002);
+      noiseBurst(0.05, 0.16, 'bandpass', 1100, 240, 1.5, v * 0.85, 0.003);
+      tone(0.04, 'sawtooth', 420, 95, 0.11, v * 0.55);
+      noiseBurst(0.14, 0.07, 'highpass', 2900, 1200, 2.5, v * 0.55, 0.002);
     } else {
-      // boulder_crush: seismic slam + sub-bass shockwave + rock debris cascade
       tone(0, 'sine', 150, 28, 0.55, v * 1.15);
       tone(0, 'triangle', 220, 42, 0.38, v * 0.72);
       noiseBurst(0, 0.58, 'lowpass', 1100, 110, 1.0, v * 1.0, 0.003);

@@ -708,24 +708,70 @@ function renderAnimeInfernoFatality(
       ctx.restore();
     }
   } else {
-    // Charred smoking exact per-Pokémon skeleton resting on the glowing coals!
-    if (!drawExactPokemonSkeleton(ctx, fc.victim, vicX, vicY + 4, vicZoom, -1, 'brightness(0.45) contrast(1.35)') && skeletonImg) {
-      ctx.save();
-      ctx.translate(vicX, vicY + 4);
-      ctx.filter = 'brightness(0.42) contrast(1.3)';
-      ctx.drawImage(skeletonImg, -62, -108, 124, 124);
-      ctx.restore();
-    }
-    // Rising dark smoke plumes & lingering embers off the charred remains
-    for (let s = 0; s < 14; s++) {
-      const sp = ((t - 4.55) * 0.7 + s * 0.17) % 1.4;
-      const sx = vicX + Math.sin(t * 2 + s * 1.9) * 32;
-      const sy = vicY - 22 - sp * 115;
-      const sa = Math.max(0, 0.55 * (1 - sp / 1.4));
-      ctx.fillStyle = s % 3 === 0 ? `rgba(251, 146, 60, ${sa})` : `rgba(40, 32, 32, ${sa})`;
+    // Burnt Pokemon body completely incinerated into a smoldering pile of BURNING ASHES!
+    const ashAge = t - 4.55;
+    const pulse = 0.7 + 0.3 * Math.sin(t * 7.5);
+    ctx.save();
+    // Base scorched ash ring
+    ctx.fillStyle = 'rgba(20, 16, 16, 0.88)';
+    ctx.beginPath();
+    ctx.ellipse(vicX, vicY + 12, 86, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Layered burning ash mound
+    const moundGrad = ctx.createRadialGradient(vicX, vicY - 2, 8, vicX, vicY + 8, 74);
+    moundGrad.addColorStop(0, '#57534e');
+    moundGrad.addColorStop(0.55, '#292524');
+    moundGrad.addColorStop(1, '#0c0a09');
+    ctx.fillStyle = moundGrad;
+    ctx.beginPath();
+    ctx.moveTo(vicX - 72, vicY + 14);
+    ctx.quadraticCurveTo(vicX - 38, vicY - 28, vicX - 6, vicY - 32);
+    ctx.quadraticCurveTo(vicX + 32, vicY - 26, vicX + 74, vicY + 14);
+    ctx.closePath();
+    ctx.fill();
+    // Glowing molten ember fissures inside the ash pile
+    const embers: Array<[number, number, number]> = [
+      [-28, 4, 8], [-12, -8, 10], [8, -10, 9], [26, 2, 7], [0, 6, 11], [-42, 8, 5], [40, 8, 6],
+    ];
+    for (let i = 0; i < embers.length; i++) {
+      const [ex, ey, er] = embers[i];
+      const ep = 0.55 + 0.45 * Math.sin(t * 6 + i * 1.4);
+      ctx.fillStyle = `rgba(249, 115, 22, ${(0.78 * ep).toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(sx, sy, 6 + sp * 14, 0, Math.PI * 2);
+      ctx.ellipse(vicX + ex, vicY + ey, er * 1.3, er * 0.55, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = `rgba(254, 240, 138, ${(0.7 * ep * pulse).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(vicX + ex, vicY + ey, er * 0.65, er * 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Small charred bone fragment poking out of the burning ashes
+    ctx.strokeStyle = '#d6d3d1';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(vicX + 14, vicY - 12);
+    ctx.lineTo(vicX + 34, vicY - 26);
+    ctx.stroke();
+    ctx.restore();
+
+    // Rising dark smoke plumes, drifting gray ash flakes & glowing orange sparks
+    for (let s = 0; s < 22; s++) {
+      const sp = (ashAge * 0.65 + s * 0.13) % 1.4;
+      const sx = vicX + Math.sin(t * 2.2 + s * 1.9) * (26 + sp * 28);
+      const sy = vicY - 14 - sp * 135;
+      const sa = Math.max(0, 0.62 * (1 - sp / 1.4));
+      if (s % 3 === 0) {
+        ctx.fillStyle = `rgba(251, 146, 60, ${sa})`;
+        ctx.fillRect(sx - 2, sy - 2, 4, 4);
+      } else if (s % 3 === 1) {
+        ctx.fillStyle = `rgba(168, 162, 158, ${sa})`;
+        ctx.fillRect(sx - 2.5, sy - 1.5, 5, 3);
+      } else {
+        ctx.fillStyle = `rgba(38, 32, 32, ${sa * 0.85})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 7 + sp * 16, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -1351,6 +1397,159 @@ function renderAnimeBoulderCrushFatality(
 }
 
 /**
+ * Anime Cinema Cutscene: DEVOUR CHOMP —
+ * Dark predator spotlight -> colossal razor-fanged jaws open wide around the trembling victim
+ * -> savage bite SLAM at 1.60s + bone-crunching second chew at 2.25s -> swallowed whole!
+ */
+function renderAnimeDevourFatality(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  fc: FatalityCutsceneState,
+): void {
+  const t = fc.elapsed;
+  const stageY = height * 0.68;
+  const winX = width * 0.22;
+  const vicX = width * 0.66;
+
+  ctx.save();
+  const bite1 = t >= 1.6 && t <= 1.95;
+  const bite2 = t >= 2.25 && t <= 2.6;
+  if (bite1 || bite2) {
+    const amp = bite1 ? 18 : 14;
+    ctx.translate((Math.random() - 0.5) * amp * 2, (Math.random() - 0.5) * amp * 2);
+  }
+
+  // 1. Dark Crimson Predator Backdrop
+  const bg = ctx.createRadialGradient(vicX, stageY - 50, 30, width * 0.5, height * 0.5, width * 0.85);
+  bg.addColorStop(0, '#4c0519');
+  bg.addColorStop(0.55, '#13050a');
+  bg.addColorStop(1, '#030102');
+  ctx.fillStyle = bg;
+  ctx.fillRect(-30, -30, width + 60, height + 60);
+
+  // Blood splatter pool left behind after devouring
+  if (t >= 1.6) {
+    const poolP = Math.min(1, (t - 1.6) / 0.65);
+    ctx.fillStyle = 'rgba(153, 27, 27, 0.88)';
+    ctx.beginPath();
+    ctx.ellipse(vicX, stageY + 14, 42 + poolP * 92, 12 + poolP * 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. Attacker lunging forward to devour
+  const lungeX = t >= 1.25 && t < 3.1 ? Math.min(95, (t - 1.25) * 260) : 0;
+  drawAnimeActor(ctx, fc.winner, winX + lungeX, stageY - 12, 2.3, 1, t * 2.4, false, t >= 1.4 && t < 2.8 ? '#ef4444' : undefined);
+
+  // 3. Victim: trembling -> violently bitten & dragged into the jaws -> completely GONE after 2.45s!
+  if (t < 1.6) {
+    drawAnimeActor(ctx, fc.victim, vicX + Math.sin(t * 42) * 4, stageY - 12, 2.3, -1, t * 2, true);
+  } else if (t < 2.45) {
+    const gulpP = (t - 1.6) / 0.85;
+    const sc = Math.max(0.15, 1 - gulpP * 0.85);
+    ctx.save();
+    ctx.translate(vicX, stageY - 52);
+    ctx.scale(sc, sc * (1 - gulpP * 0.4));
+    ctx.filter = 'brightness(0.7) saturate(1.4)';
+    drawAnimeActor(ctx, fc.victim, 0, 40, 2.3, -1, t * 5, true);
+    ctx.restore();
+  } else {
+    // Stray chewed bone resting in the crimson puddle
+    ctx.save();
+    ctx.strokeStyle = '#f5f5f4';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(vicX - 18, stageY + 10);
+    ctx.lineTo(vicX + 20, stageY + 18);
+    ctx.stroke();
+    ctx.fillStyle = '#f5f5f4';
+    ctx.beginPath();
+    ctx.arc(vicX - 20, stageY + 8, 4.5, 0, Math.PI * 2);
+    ctx.arc(vicX - 18, stageY + 13, 4.5, 0, Math.PI * 2);
+    ctx.arc(vicX + 22, stageY + 16, 4.5, 0, Math.PI * 2);
+    ctx.arc(vicX + 20, stageY + 21, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 4. Colossal Razor-Fanged Anime Jaws slamming shut around the victim (1.05s–2.95s)!
+  if (t >= 1.05 && t <= 2.95) {
+    let gap = 92;
+    if (t < 1.52) {
+      gap = 125 - Math.min(1, (t - 1.05) / 0.47) * 28;
+    } else if (t < 1.92) {
+      // SLAM SHUT!
+      gap = Math.max(0, 97 * (1 - (t - 1.52) / 0.1));
+    } else if (t < 2.2) {
+      // Re-open slightly for second savage chew
+      gap = ((t - 1.92) / 0.28) * 58;
+    } else if (t < 2.55) {
+      // SECOND CRUNCH SLAM!
+      gap = Math.max(0, 58 * (1 - (t - 2.2) / 0.08));
+    } else {
+      gap = 0;
+    }
+
+    const fadeOut = t > 2.6 ? Math.max(0, 1 - (t - 2.6) / 0.35) : 1;
+    const drawJawRow = (isTop: boolean) => {
+      ctx.save();
+      ctx.globalAlpha = fadeOut;
+      const baseY = stageY - 62 + (isTop ? -gap - 38 : gap + 38);
+      const dir = isTop ? 1 : -1;
+      // Dark crimson gums
+      ctx.fillStyle = '#7f1d1d';
+      ctx.strokeStyle = '#090204';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(vicX, baseY - dir * 18, 128, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Razor-sharp curved ivory fangs
+      const fangXs = [-92, -62, -32, 0, 32, 62, 92];
+      for (let i = 0; i < fangXs.length; i++) {
+        const fx = vicX + fangXs[i];
+        const fLen = i === 1 || i === 5 ? 56 : i === 0 || i === 6 ? 42 : 46;
+        ctx.fillStyle = '#fefce8';
+        ctx.beginPath();
+        ctx.moveTo(fx - 13, baseY);
+        ctx.lineTo(fx, baseY + dir * fLen);
+        ctx.lineTo(fx + 13, baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    drawJawRow(true);
+    drawJawRow(false);
+  }
+
+  // Crimson crunch spray bursts on both bites (1.60s & 2.25s)
+  for (const bt of [1.6, 2.25]) {
+    const dtB = t - bt;
+    if (dtB < 0 || dtB > 0.65) continue;
+    for (let p = 0; p < 18; p++) {
+      const ang = (p / 18) * Math.PI * 2 + bt;
+      const dist = dtB * (180 + (p % 4) * 75);
+      const px = vicX + Math.cos(ang) * dist;
+      const py = stageY - 58 + Math.sin(ang) * dist + dtB * dtB * 190;
+      ctx.fillStyle = p % 4 === 0 ? `rgba(254, 249, 195, ${1 - dtB / 0.65})` : `rgba(220, 38, 38, ${1 - dtB / 0.65})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 4 + (p % 3) * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if ((t >= 1.6 && t <= 1.7) || (t >= 2.25 && t <= 2.34)) {
+    ctx.fillStyle = 'rgba(255, 225, 225, 0.72)';
+    ctx.fillRect(-30, -30, width + 60, height + 60);
+  }
+
+  ctx.restore();
+  drawCinematicLetterboxAndBanner(ctx, width, height, t, 4.65, fc.winner.name, 'DEVOURED ALIVE');
+}
+
+/**
  * Slow, cinematic, type-matched Mortal Kombat-style Fatalities (8.2s):
  * Every variant routes to a dedicated, clutter-free anime cinema cutscene!
  */
@@ -1379,6 +1578,10 @@ export function renderFatalityCutscene(
   }
   if (animeKind === 'boulder_crush') {
     renderAnimeBoulderCrushFatality(ctx, width, height, fc);
+    return;
+  }
+  if (animeKind === 'devour_chomp') {
+    renderAnimeDevourFatality(ctx, width, height, fc);
     return;
   }
   renderAnimeHydroFatality(ctx, width, height, fc);

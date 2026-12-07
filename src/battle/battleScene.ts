@@ -329,6 +329,15 @@ export class BattleScene {
   private onStoryBattleExit?: () => void;
   private onStoryBattleDefeat?: (revertedEvolution: boolean) => void;
   private killedTrainerSpecies = new Map<string, string[]>();
+  private isRevengeBattle = false;
+
+  public getKilledTrainerSpecies(trainerName: string): string[] {
+    const key = trainerName.trim().toLowerCase();
+    for (const [k, v] of this.killedTrainerSpecies.entries()) {
+      if (k.trim().toLowerCase() === key) return v;
+    }
+    return [];
+  }
 
   constructor(
     private readonly input: InputManager,
@@ -361,6 +370,18 @@ export class BattleScene {
       'voice_grief_male_2',
       'voice_grief_female_1',
       'voice_grief_female_2',
+      'voice_revenge_intro_male_1',
+      'voice_revenge_intro_male_2',
+      'voice_revenge_intro_female_1',
+      'voice_revenge_intro_female_2',
+      'voice_revenge_lose1_male_1',
+      'voice_revenge_lose1_male_2',
+      'voice_revenge_lose1_female_1',
+      'voice_revenge_lose1_female_2',
+      'voice_revenge_lose2_male_1',
+      'voice_revenge_lose2_male_2',
+      'voice_revenge_lose2_female_1',
+      'voice_revenge_lose2_female_2',
       'scream_female_desperate',
       'scream_female_desperate_2',
       'scream_male_desperate',
@@ -1292,9 +1313,9 @@ export class BattleScene {
     }
 
     // Exclude any Pokémon previously killed via Fatality for this trainer so they only replace killed ones!
-    const killedSet = new Set(
-      !leaderInfo.isGym ? (this.killedTrainerSpecies.get(leaderInfo.leaderName) ?? []) : [],
-    );
+    const killedList = !leaderInfo.isGym ? this.getKilledTrainerSpecies(leaderInfo.leaderName) : [];
+    const killedSet = new Set(killedList);
+    this.isRevengeBattle = killedList.length > 0;
 
     const trainerTypes = new Set(
       basePoolIds.flatMap((id) => POKEMON_SPECIES[id]?.types ?? []),
@@ -1329,7 +1350,8 @@ export class BattleScene {
     }
 
     const stageOrder: PokemonStage[] = ['learning', 'wary', 'mature'];
-    const tierDelta = powerTier === 'weak' ? -1 : powerTier === 'strong' ? 1 : 0;
+    const effectiveTier = this.isRevengeBattle ? 'strong' : powerTier;
+    const tierDelta = effectiveTier === 'weak' ? -1 : effectiveTier === 'strong' ? 1 : 0;
 
     const finalRoster: Array<{ speciesId: string; level: number; forcedStage: PokemonStage }> =
       speciesSequence.map((speciesId, idx) => {
@@ -1338,7 +1360,7 @@ export class BattleScene {
         const shiftedStage = stageOrder[Math.max(0, Math.min(2, curIdx + tierDelta))];
         return {
           speciesId,
-          level: pm.level,
+          level: Math.min(100, pm.level + (this.isRevengeBattle ? 3 : 0)),
           forcedStage: shiftedStage,
         };
       });
@@ -1350,8 +1372,22 @@ export class BattleScene {
     const first = finalRoster[0];
     this.startWildStoryBattle(first.speciesId, first.level, true, allowedObstacles, first.forcedStage);
 
-    // Play non-repeating ElevenLabs v3 challenge voice line for Brock or Female NPC!
-    this.playOpponentVoice(leaderInfo.voiceGroup, 'intro');
+    // Play actor-matched Revenge Intro voice if trainer is avenging a murdered Pokémon, else normal intro!
+    if (this.isRevengeBattle) {
+      const gender = this.getTrainerGender(leaderInfo);
+      const slot = this.getTrainerActorSlot(leaderInfo);
+      this.audio.play(`voice_revenge_intro_${gender}_${slot}`, 0.96);
+      const killedNames = killedList
+        .slice(0, 2)
+        .map((id) => POKEMON_SPECIES[id]?.name.toUpperCase() ?? id.toUpperCase())
+        .join(' & ');
+      this.showBanner(
+        `🔥 VENGEANCE BATTLE!! ${leaderInfo.leaderName.toUpperCase()} SWORE TO AVENGE ${killedNames}!!`,
+        4.2,
+      );
+    } else {
+      this.playOpponentVoice(leaderInfo.voiceGroup, 'intro');
+    }
 
     // Chain BOTH send-out animations: Enemy Trainer throws & slides right -> Red (back view) throws & slides left!
     const leadSpecies = POKEMON_SPECIES[first.speciesId] ?? POKEMON_SPECIES.pidgey;
@@ -1749,7 +1785,12 @@ export class BattleScene {
     this.winStreak += 1;
     const info = this.activeGymInfo;
     this.activeGymInfo = null;
-    if (this.trainerFatalityOccurred) {
+    if (this.isRevengeBattle) {
+      const gender = this.getTrainerGender(info);
+      const slot = this.getTrainerActorSlot(info);
+      const pick = Math.random() < 0.5 ? 'lose1' : 'lose2';
+      this.audio.play(`voice_revenge_${pick}_${gender}_${slot}`, 0.98);
+    } else if (this.trainerFatalityOccurred) {
       this.audio.playTrainerGriefVoice(
         this.getTrainerGender(info),
         0.98,
@@ -2429,6 +2470,8 @@ export class BattleScene {
             this.audio.playFatalitySfx('blade_slash', 0.68);
           } else if (fc.variant === 'boulder_crush' || fc.variant === 'detonate_gibs') {
             this.audio.playFatalitySfx('boulder_crush', 0.72);
+          } else if (fc.variant === 'devour_chomp') {
+            this.audio.playFatalitySfx('devour_chomp', 0.74);
           } else {
             this.audio.playFatalitySfx('water_vortex', 0.68);
           }
@@ -2437,6 +2480,8 @@ export class BattleScene {
           this.audio.playFatalitySfx('blade_slash', 0.66);
         } else if (fc.variant === 'detonate_gibs' && prev < 2.15 && fc.elapsed >= 2.15) {
           this.audio.playFatalitySfx('gunshot', 0.72);
+        } else if (fc.variant === 'devour_chomp' && prev < 2.25 && fc.elapsed >= 2.25) {
+          this.audio.playFatalitySfx('devour_chomp', 0.76);
         }
       }
 

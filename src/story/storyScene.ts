@@ -230,6 +230,7 @@ export class StoryScene {
     allowedObstacles?: ObstacleKind[],
   ) => void;
   private hasBadgeCheck?: (badgeName: string) => boolean;
+  private getKilledTrainerSpecies?: (trainerName: string) => string[];
   private onHealParty?: () => void;
   private fireRedHooks?: {
     getBadgeCount: () => number;
@@ -315,6 +316,10 @@ export class StoryScene {
 
   public setBadgeChecker(cb: (badgeName: string) => boolean): void {
     this.hasBadgeCheck = cb;
+  }
+
+  public setKilledTrainerLookup(cb: (trainerName: string) => string[]): void {
+    this.getKilledTrainerSpecies = cb;
   }
 
   public setStarterStateProvider(
@@ -1712,8 +1717,28 @@ export class StoryScene {
   }
 
   private openDialog(lines: string[]): void {
+    let finalLines = lines;
+    if (this.pendingGymChallenge && !this.pendingGymChallenge.leaderInfo.isGym) {
+      const info = this.pendingGymChallenge.leaderInfo;
+      const killed = this.getKilledTrainerSpecies?.(info.leaderName) ?? [];
+      if (killed.length > 0) {
+        const upper = info.leaderName.toUpperCase();
+        const killedNames = killed
+          .slice(0, 3)
+          .map((id) => POKEMON_SPECIES[id]?.name.toUpperCase() ?? id.toUpperCase())
+          .join(' & ');
+        finalLines = [
+          `${upper}: YOU!! You murdered my ${killedNames}!!`,
+          `${upper}: I trained day and night for this — I WILL AVENGE THEM!!`,
+        ];
+        info.victoryLines = [
+          `${upper}: *sniff* No... I can't believe you did it again!!`,
+          `${upper}: Stay away from me... YOU'RE A MONSTER!!`,
+        ];
+      }
+    }
     this.audio.play('ui_dialog_blip', 0.14);
-    this.dialogLines = lines;
+    this.dialogLines = finalLines;
     this.dialogIndex = 0;
   }
 
