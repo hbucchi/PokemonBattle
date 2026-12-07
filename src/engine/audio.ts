@@ -271,6 +271,10 @@ export class AudioManager {
     })().catch(() => undefined);
   }
 
+  public isVoicePlaying(): boolean {
+    return this.activeVoiceNode !== null;
+  }
+
   public play(sfxId: string, volume = 0.25): void {
     try {
       this.playUnsafe(sfxId, Number.isFinite(volume) ? volume : 0.25);

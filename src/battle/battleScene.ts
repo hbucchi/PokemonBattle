@@ -2455,12 +2455,16 @@ export class BattleScene {
         this.audio.play(postScreamId, 0.96);
       }
 
+      const voiceDone = !this.audio.isVoicePlaying();
       const skip =
-        fc.elapsed > 5.4 &&
+        fc.elapsed > 7.6 &&
+        voiceDone &&
         (this.input.wasPressed('confirm') ||
           this.input.wasPressed('basicAttack') ||
           this.input.wasPressed('attack'));
-      if (fc.elapsed >= 6.4 || skip) {
+      const finishedNaturally =
+        (fc.elapsed >= fc.duration && voiceDone) || fc.elapsed >= 11.0;
+      if (finishedNaturally || skip) {
         this.audio.stopActiveVoice();
         this.fatalityCutscene = null;
         this.audio.setMusicDuck(false);
