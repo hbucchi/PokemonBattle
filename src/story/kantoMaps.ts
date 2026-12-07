@@ -1,4 +1,13 @@
-import type { InteractableDef, NpcDef, StoryMapDef, StoryMapId, TileKind, WarpDef } from './palletTownMaps';
+import type {
+  BuildingPlacement,
+  BuildingSpriteId,
+  InteractableDef,
+  NpcDef,
+  StoryMapDef,
+  StoryMapId,
+  TileKind,
+  WarpDef,
+} from './palletTownMaps';
 
 function makeGrid(w: number, h: number, fill: TileKind): TileKind[][] {
   return Array.from({ length: h }, () => Array.from({ length: w }, () => fill));
@@ -237,8 +246,17 @@ function buildRouteMap(opts: {
     );
   }
 
+  const buildings: BuildingPlacement[] = [];
   for (const b of opts.extraBuildings ?? []) {
     drawHouse(g, b.x, b.y, b.w, b.h, b.doorX, b.isLab);
+    const spriteId: BuildingSpriteId = b.toMap.endsWith('_gym')
+      ? 'bldg_gym'
+      : b.toMap.endsWith('_mart')
+        ? 'bldg_pokemart'
+        : b.isLab
+          ? 'bldg_landmark'
+          : 'bldg_house';
+    buildings.push({ spriteId, x: b.x, y: b.y, w: b.w, h: b.h });
     warps.push({
       x: b.x + b.doorX,
       y: b.y + b.h - 1,
@@ -262,12 +280,13 @@ function buildRouteMap(opts: {
     warps,
     interactables: opts.interactables ?? [{ x: 10, y: 9, lines: [opts.title] }],
     npcs: opts.npcs,
+    buildings,
   };
 }
 
 /**
  * Helper to build a FireRed City / Town (24×22) with paved streets, flowers,
- * Poké Center Nurse, Poké Mart Clerk, Gym/Landmark buildings, and cardinal exits.
+ * Poké Center, Poké Mart, Town Houses, Gym/Landmark buildings, and cardinal exits.
  */
 function buildCityMap(opts: {
   id: StoryMapId;
@@ -347,8 +366,29 @@ function buildCityMap(opts: {
     );
   }
 
+  const nurseNpc = opts.npcs.find((n) => n.id.includes('nurse'));
+  const buildings: BuildingPlacement[] = [];
+  const placedRects: Array<{ x: number; y: number; w: number; h: number }> = [];
+
   for (const b of opts.buildings) {
     drawHouse(g, b.x, b.y, b.w, b.h, b.doorX, b.isLab);
+    const isBehindNurse =
+      !b.toMap &&
+      nurseNpc !== undefined &&
+      nurseNpc.y === b.y + b.h &&
+      nurseNpc.x >= b.x &&
+      nurseNpc.x < b.x + b.w;
+    const spriteId: BuildingSpriteId = b.toMap?.endsWith('_gym')
+      ? 'bldg_gym'
+      : b.toMap?.endsWith('_mart')
+        ? 'bldg_pokemart'
+        : isBehindNurse
+          ? 'bldg_pokecenter'
+          : b.isLab
+            ? 'bldg_landmark'
+            : 'bldg_house';
+    buildings.push({ spriteId, x: b.x, y: b.y, w: b.w, h: b.h });
+    placedRects.push({ x: b.x, y: b.y, w: b.w, h: b.h });
     if (b.toMap && b.toX !== undefined && b.toY !== undefined) {
       warps.push({
         x: b.x + b.doorX,
@@ -359,6 +399,92 @@ function buildCityMap(opts: {
         facing: 'up',
       });
     }
+  }
+
+  // Auto-populate essential city buildings (Pokémon Center, Poké Mart, Town Houses)
+  // in every clear city plot so no Kanto city feels empty!
+  const canPlacePlot = (px: number, py: number, pw: number, ph: number): boolean => {
+    if (px < 2 || py < 2 || px + pw > w - 2 || py + ph > h - 2) return false;
+    if (opts.waterSouth && py + ph > h - 3) return false;
+    // Never overlap existing buildings (with 1-tile horizontal breathing room on same row)
+    for (const r of placedRects) {
+      if (px < r.x + r.w && px + pw > r.x && py < r.y + r.h && py + ph > r.y) return false;
+    }
+    // Never overlap any NPC or warp tile
+    for (const n of opts.npcs) {
+      if (n.x >= px && n.x < px + pw && n.y >= py && n.y < py + ph) return false;
+    }
+    for (const wp of warps) {
+      if (wp.x >= px && wp.x < px + pw && wp.y >= py && wp.y < py + ph) return false;
+    }
+    // Never block the main north-south avenue (x=11..12) or east-west avenue (y=10..11) or sign (10,9)
+    if (px < 13 && px + pw > 11) return false;
+    if (py < 12 && py + ph > 10) return false;
+    if (10 >= px && 10 < px + pw && 9 >= py && 9 < py + ph) return false;
+    // Never overwrite water
+    for (let yy = py; yy < py + ph; yy++) {
+      for (let xx = px; xx < px + pw; xx++) {
+        if (g[yy][xx] === 'water') return false;
+      }
+    }
+    return true;
+  };
+
+  const tryPlaceCityBuilding = (
+    px: number,
+    py: number,
+    pw: number,
+    ph: number,
+    spriteId: BuildingSpriteId,
+  ): boolean => {
+    if (!canPlacePlot(px, py, pw, ph)) return false;
+    const doorX = Math.floor(pw / 2);
+    drawHouse(g, px, py, pw, ph, doorX, spriteId === 'bldg_landmark' || spriteId === 'bldg_gym');
+    buildings.push({ spriteId, x: px, y: py, w: pw, h: ph });
+    placedRects.push({ x: px, y: py, w: pw, h: ph });
+    return true;
+  };
+
+  // 1. Ensure a Pokémon Center stands behind Nurse Joy (or in the first free primary quadrant)
+  const hasPokeCenter = buildings.some((b) => b.spriteId === 'bldg_pokecenter');
+  if (!hasPokeCenter) {
+    const pcCandidates: Array<[number, number]> = [];
+    if (nurseNpc) {
+      const alignedX = Math.max(2, Math.min(w - 7, nurseNpc.x - 2));
+      pcCandidates.push([alignedX, nurseNpc.y - 3]);
+    }
+    pcCandidates.push([4, 12], [4, 2], [15, 12], [15, 2]);
+    for (const [cx, cy] of pcCandidates) {
+      if (tryPlaceCityBuilding(cx, cy, 5, 3, 'bldg_pokecenter')) break;
+    }
+  }
+
+  // 2. Ensure a Poké Mart stands in every city
+  const hasPokeMart = buildings.some((b) => b.spriteId === 'bldg_pokemart');
+  if (!hasPokeMart) {
+    const martCandidates: Array<[number, number]> = [
+      [15, 12],
+      [15, 2],
+      [4, 12],
+      [4, 2],
+      [16, 17],
+    ];
+    for (const [mx, my] of martCandidates) {
+      if (tryPlaceCityBuilding(mx, my, 5, 3, 'bldg_pokemart')) break;
+    }
+  }
+
+  // 3. Populate remaining open residential plots with colorful Kanto Town Houses
+  const housePlots: Array<{ x: number; y: number; w: number; h: number; sprite: BuildingSpriteId }> = [
+    { x: 4, y: 2, w: 5, h: 3, sprite: 'bldg_house' },
+    { x: 15, y: 2, w: 5, h: 3, sprite: 'bldg_house_blue' },
+    { x: 4, y: 12, w: 5, h: 3, sprite: 'bldg_house_green' },
+    { x: 15, y: 12, w: 5, h: 3, sprite: 'bldg_house_blue' },
+    { x: 3, y: 17, w: 5, h: 3, sprite: 'bldg_house' },
+    { x: 16, y: 17, w: 5, h: 3, sprite: 'bldg_house_green' },
+  ];
+  for (const hp of housePlots) {
+    tryPlaceCityBuilding(hp.x, hp.y, hp.w, hp.h, hp.sprite);
   }
 
   g[9][10] = 'sign';
@@ -372,6 +498,7 @@ function buildCityMap(opts: {
     warps,
     interactables: opts.interactables ?? [{ x: 10, y: 9, lines: [opts.title] }],
     npcs: opts.npcs,
+    buildings,
   };
 }
 

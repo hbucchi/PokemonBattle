@@ -71,8 +71,8 @@ export const KANTO_TRAINER_BATTLES: Record<string, KantoTrainerBattleDef> = {
     introLines: ['BUG CATCHER SAMMY: Hey, wait up! What\'s the hurry? Let\'s battle!'],
     victoryLines: ['BUG CATCHER SAMMY: I give! You\'re good at this!'],
     roster: [
-      { speciesId: 'weedle', level: 6 },
-      { speciesId: 'caterpie', level: 6 },
+      { speciesId: 'weedle', level: 5 },
+      { speciesId: 'caterpie', level: 5 },
     ],
   },
   trainer_forest_rick: {
@@ -86,10 +86,10 @@ export const KANTO_TRAINER_BATTLES: Record<string, KantoTrainerBattleDef> = {
     powerTier: 'weak',
     prizeMoney: 180,
     introLines: ['BUG CATCHER RICK: Hey! You have POKéMON! Come on, let\'s battle \'em!'],
-    victoryLines: ['BUG CATCHER RICK: No! My WEEDLE and METAPOD couldn\'t hack it!'],
+    victoryLines: ['BUG CATCHER RICK: No! My CATERPIE and WEEDLE couldn\'t hack it!'],
     roster: [
+      { speciesId: 'caterpie', level: 5 },
       { speciesId: 'weedle', level: 6 },
-      { speciesId: 'metapod', level: 7 },
     ],
   },
   trainer_route3_lass: {
@@ -105,8 +105,8 @@ export const KANTO_TRAINER_BATTLES: Record<string, KantoTrainerBattleDef> = {
     introLines: ['LASS JANICE: Excuse me! You looked at me, didn\'t you?'],
     victoryLines: ['LASS JANICE: You\'re mean!'],
     roster: [
-      { speciesId: 'pidgey', level: 9 },
-      { speciesId: 'jigglypuff', level: 9 },
+      { speciesId: 'pidgey', level: 8 },
+      { speciesId: 'nidoran-f', level: 8 },
     ],
   },
   trainer_mtmoon_rocket: {

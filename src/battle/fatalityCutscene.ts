@@ -164,6 +164,50 @@ function getFatalityVfx(id: string): HTMLImageElement | null {
   return null;
 }
 
+function getPokemonSkeletonSheet(speciesId: string): HTMLImageElement | null {
+  const key = `skel_151:${speciesId}`;
+  const cached = spriteCache.get(key);
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
+  if (cached === 'loading' || cached === 'missing') return null;
+
+  spriteCache.set(key, 'loading');
+  const img = new Image();
+  img.onload = () => spriteCache.set(key, img);
+  img.onerror = () => spriteCache.set(key, 'missing');
+  img.src = `./sprites/skeletons/${speciesId}.png`;
+  return null;
+}
+
+/**
+ * Draws the exact per-Pokémon skeleton sprite in the EXACT same format, pose, shape, and size
+ * as drawPokemonSprite (using column 2 side-view frame from public/sprites/skeletons/<id>.png).
+ */
+function drawExactPokemonSkeleton(
+  ctx: CanvasRenderingContext2D,
+  species: PokemonSpecies,
+  x: number,
+  y: number,
+  zoom: number,
+  facingX = -1,
+  filter?: string,
+): boolean {
+  const sheet = getPokemonSkeletonSheet(species.id);
+  if (!sheet) return false;
+  const metrics = computePokemonScale(species.heightM, species.widthRatio);
+  const fw = sheet.naturalWidth >= sheet.naturalHeight * 2 ? Math.floor(sheet.naturalWidth / 3) : sheet.naturalWidth;
+  const sx = sheet.naturalWidth >= sheet.naturalHeight * 2 ? fw * 2 : 0;
+  const drawW = metrics.drawWidth * zoom;
+  const drawH = metrics.drawHeight * zoom;
+  ctx.save();
+  ctx.translate(x, y);
+  if (facingX < 0) ctx.scale(-1, 1);
+  if (filter) ctx.filter = filter;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sheet, sx, 0, fw, sheet.naturalHeight, -drawW * 0.5, -drawH + 6 * zoom, drawW, drawH);
+  ctx.restore();
+  return true;
+}
+
 export function preloadFatalitySprites(): void {
   for (const id of [
     'fatality_slash_arc',
@@ -633,14 +677,16 @@ function renderAnimeInfernoFatality(
     }
   }
 
-  // Victim: intact -> violent convulsion & X-ray skeleton flash inside blaze -> charred smoking skeleton!
+  // Victim: intact -> violent convulsion & exact per-Pokémon X-ray skeleton flash -> charred smoking skeleton!
   if (t < 4.55) {
     const burning = t >= 1.45;
     const convulseX = burning ? Math.sin(t * 48) * 7 : 0;
     const convulseY = burning ? Math.cos(t * 40) * 4 : 0;
-    const showXray = burning && skeletonImg && (t >= 3.55 || Math.floor((t - 1.45) / 0.14) % 2 === 0);
+    const showXray = burning && (t >= 3.55 || Math.floor((t - 1.45) / 0.14) % 2 === 0);
 
-    if (showXray && skeletonImg) {
+    if (showXray && drawExactPokemonSkeleton(ctx, fc.victim, vicX + convulseX, vicY + convulseY, vicZoom, -1, 'brightness(1.35) drop-shadow(0 0 12px #f97316)')) {
+      // Drawn exact per-Pokémon X-ray skeleton aligned 1:1 with victim!
+    } else if (showXray && skeletonImg) {
       ctx.save();
       ctx.translate(vicX + convulseX, vicY + convulseY);
       const skSz = 128;
@@ -663,8 +709,8 @@ function renderAnimeInfernoFatality(
       ctx.restore();
     }
   } else {
-    // Charred smoking skeleton resting on the glowing coals!
-    if (skeletonImg) {
+    // Charred smoking exact per-Pokémon skeleton resting on the glowing coals!
+    if (!drawExactPokemonSkeleton(ctx, fc.victim, vicX, vicY + 4, vicZoom, -1, 'brightness(0.45) contrast(1.35)') && skeletonImg) {
       ctx.save();
       ctx.translate(vicX, vicY + 4);
       ctx.filter = 'brightness(0.42) contrast(1.3)';
@@ -1177,7 +1223,9 @@ export function renderFatalityCutscene(
         ctx.fill();
 
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(skeletonImg, -skW / 2, -skH + 6, skW, skH);
+        if (!drawExactPokemonSkeleton(ctx, fc.victim, 0, 0, vicZoom, -1)) {
+          ctx.drawImage(skeletonImg, -skW / 2, -skH + 6, skW, skH);
+        }
 
         // Rising smoke wisps off the burnt/charred skeleton in Phase 3!
         if (t >= 4.2) {

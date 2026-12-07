@@ -103,10 +103,10 @@ export interface SaveSlotSummary {
 }
 
 const ARENA = {
-  left: 24,
-  top: 78,
-  right: 696,
-  bottom: 408,
+  left: -160,
+  top: -60,
+  right: 880,
+  bottom: 520,
 };
 
 const PASSIVE_MP_PER_SEC = 1.0;
@@ -4601,11 +4601,10 @@ export class BattleScene {
     const availH = Math.max(160, height - topHudReserve - botReserve);
 
     const maxFitZoom = Math.min(availW / reqW, availH / reqH);
-    // Zoom in up to ~1.78x when close, smoothly zoom out down to ~0.95x when across the arena,
-    // and NEVER exceed maxFitZoom so both Pokémon + padding ALWAYS fit inside the screen!
+    // Spacious Poké Arena 2D framing: zoom in up to ~1.48x when close, smoothly zoom out down to 0.62x across the huge arena!
     const desiredZoom = Math.max(
-      0.92,
-      Math.min(maxFitZoom, Math.min(1.78, maxFitZoom * 0.96) * this.battlePinchBias),
+      0.62,
+      Math.min(maxFitZoom, Math.min(1.48, maxFitZoom * 0.92) * this.battlePinchBias),
     );
 
     const centerX = (boxLeft + boxRight) * 0.5;
@@ -4872,7 +4871,7 @@ export class BattleScene {
     ctx.restore();
   }
 
-  private drawArena(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  private drawArena(ctx: CanvasRenderingContext2D, _width: number, _height: number): void {
     const theme = this.currentEncounter.arenaTheme;
     const floorImg = getBattleObstacleSprite(theme === 'gym' ? 'tile_floor_lab' : 'bf_grass_floor');
     const floorPattern = floorImg ? ctx.createPattern(floorImg, 'repeat') : null;
@@ -4880,22 +4879,41 @@ export class BattleScene {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
 
-    // Extended surrounding backdrop so zoomed/shifted views never show blank edges
+    // Extended surrounding backdrop so zoomed/shifted views across the spacious 1040x580 arena never show blank edges
+    const padBg = 640;
+    const arenaW = ARENA.right - ARENA.left;
+    const arenaH = ARENA.bottom - ARENA.top;
     if (floorPattern) {
       ctx.fillStyle = floorPattern;
-      ctx.fillRect(-320, -240, width + 640, height + 480);
+      ctx.fillRect(ARENA.left - padBg, ARENA.top - padBg, arenaW + padBg * 2, arenaH + padBg * 2);
       // Slightly shade outside the playable bounds so the battle boundary stays readable
-      ctx.fillStyle = theme === 'gym' ? 'rgba(15, 23, 42, 0.48)' : 'rgba(10, 36, 18, 0.42)';
-      ctx.fillRect(-320, -240, width + 640, ARENA.top + 240);
-      ctx.fillRect(-320, ARENA.bottom, width + 640, height + 240 - ARENA.bottom);
-      ctx.fillRect(-320, ARENA.top, ARENA.left + 320, ARENA.bottom - ARENA.top);
-      ctx.fillRect(ARENA.right, ARENA.top, width + 320 - ARENA.right, ARENA.bottom - ARENA.top);
+      ctx.fillStyle = theme === 'gym' ? 'rgba(15, 23, 42, 0.52)' : 'rgba(10, 36, 18, 0.45)';
+      ctx.fillRect(ARENA.left - padBg, ARENA.top - padBg, arenaW + padBg * 2, padBg);
+      ctx.fillRect(ARENA.left - padBg, ARENA.bottom, arenaW + padBg * 2, padBg);
+      ctx.fillRect(ARENA.left - padBg, ARENA.top, padBg, arenaH);
+      ctx.fillRect(ARENA.right, ARENA.top, padBg, arenaH);
     } else {
       ctx.fillStyle = theme === 'gym' ? '#27272a' : theme === 'forest' ? '#14291d' : '#1b3824';
-      ctx.fillRect(-320, -240, width + 640, height + 480);
+      ctx.fillRect(ARENA.left - padBg, ARENA.top - padBg, arenaW + padBg * 2, arenaH + padBg * 2);
       ctx.fillStyle = theme === 'gym' ? '#57534e' : theme === 'forest' ? '#244a32' : '#3b7a44';
-      ctx.fillRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
+      ctx.fillRect(ARENA.left, ARENA.top, arenaW, arenaH);
     }
+
+    // Poké Arena 2D Stadium Markings (crisp midfield line + center Poké Ball battle ring!)
+    const midX = (ARENA.left + ARENA.right) * 0.5;
+    const midY = (ARENA.top + ARENA.bottom) * 0.5;
+    ctx.strokeStyle = theme === 'gym' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(midX, ARENA.top + 8);
+    ctx.lineTo(midX, ARENA.bottom - 8);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(midX, midY, 82, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(midX, midY, 22, 0, Math.PI * 2);
+    ctx.stroke();
 
     ctx.restore();
 
@@ -4906,9 +4924,9 @@ export class BattleScene {
       }
     }
 
-    ctx.strokeStyle = theme === 'gym' ? '#a8a29e' : '#14532d';
+    ctx.strokeStyle = theme === 'gym' ? '#cbd5e1' : 'rgba(220, 252, 231, 0.55)';
     ctx.lineWidth = 4;
-    ctx.strokeRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
+    ctx.strokeRect(ARENA.left, ARENA.top, arenaW, arenaH);
   }
 
   private drawBattleObstacleSprite(ctx: CanvasRenderingContext2D, obs: BattleObstacle): void {

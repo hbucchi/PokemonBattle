@@ -145,8 +145,8 @@ function addBrass(
   }
 }
 
-/** Baroque plucked harp / harpsichord arpeggio note (classic FF9 sparkle!). */
-function addHarp(
+/** Baroque plucked harp / harpsichord arpeggio note (classic JRPG sparkle!). */
+export function addHarp(
   L: Float32Array,
   R: Float32Array,
   sr: number,
@@ -342,6 +342,42 @@ function addHiHat(L: Float32Array, R: Float32Array, sr: number, startSec: number
   }
 }
 
+/** Screaming FF7 Boss-Battle Hammond Rock Organ / Overdriven Lead Synth (Nobuo Uematsu "Fight On!" signature!). */
+function addBossOrganLead(
+  L: Float32Array,
+  R: Float32Array,
+  sr: number,
+  startSec: number,
+  durSec: number,
+  midi: number,
+  amp: number,
+  pan = 0,
+): void {
+  const freq = midiToHz(midi);
+  const startIdx = Math.floor(startSec * sr);
+  const len = Math.floor((durSec + 0.06) * sr);
+  const total = L.length;
+  for (let i = 0; i < len; i++) {
+    const idx = (startIdx + i) % total;
+    const t = i / sr;
+    const atk = Math.min(1, t / 0.008);
+    const rel = t > durSec ? Math.max(0, 1 - (t - durSec) / 0.06) : 1;
+    const env = atk * rel;
+    if (env <= 0.0005) continue;
+    const vib = 1 + Math.sin(2 * Math.PI * 6.5 * t) * 0.006 * Math.min(1, t / 0.12);
+    const w = 2 * Math.PI * freq * vib * t;
+    // Drawbar Hammond tonewheel harmonics (8' + 4' + 2-2/3' + 2') pushed through warm rock overdrive!
+    const organ =
+      Math.sin(w) * 0.72 +
+      Math.sin(w * 2) * 0.52 +
+      Math.sin(w * 3) * 0.34 +
+      Math.sin(w * 4) * 0.22 +
+      (2 * ((freq * vib * t) % 1) - 1) * 0.18;
+    const driven = Math.tanh(organ * 2.15) * 0.65;
+    addStereo(L, R, idx, driven * env * amp, pan);
+  }
+}
+
 interface OrchestralTrackSpec {
   bpm: number;
   bars: number;
@@ -354,38 +390,38 @@ interface OrchestralTrackSpec {
 }
 
 const TRACK_SPECS: Record<BattleRockTrackId, OrchestralTrackSpec> = {
-  // FF7 "Let the Battles Begin!" inspired: heroic strings + brass fanfare + driving bass & subtle rock guitar (E minor, 152 BPM)
+  // FF7 "Fight On! / Still More Fighting" Boss Battle: blazing Hammond organ + crunchy guitar chugs + double-kick drums (E minor, 168 BPM)
   bgm_battle_rock_1: {
-    bpm: 152,
+    bpm: 168,
     bars: 32,
     style: 'ff7',
     chordRoots: [40, 40, 43, 45, 48, 47, 45, 47], // Em Em G Am C B Am B
     chordQualities: ['min', 'min', 'maj', 'min', 'maj', 'maj', 'min', 'maj'],
-    melodyA: [76, null, 79, 81, 83, null, 81, 79, 76, 79, 74, null, 76, null, 71, null],
-    melodyB: [83, null, 86, 84, 83, 81, 79, 81, 83, null, 79, 76, 78, null, 71, null],
-    counterA: [64, 67, 71, 67, 64, 67, 71, 74, 67, 71, 74, 71, 69, 72, 76, 72],
+    melodyA: [76, 79, 81, 83, 83, null, 81, 79, 76, 79, 74, 76, 79, null, 71, 74],
+    melodyB: [83, 86, 88, 86, 83, 81, 79, 81, 83, 86, 83, 79, 78, 76, 71, null],
+    counterA: [64, 67, 71, 76, 64, 67, 71, 74, 67, 71, 74, 79, 69, 72, 76, 81],
   },
-  // FF9 "Battle 1" inspired: baroque harp arpeggios + concert flute & soaring strings + timpani (D minor, 160 BPM)
+  // FF7 "J-E-N-O-V-A" / Boss Rush: frantic 174 BPM minor-key shred arpeggios + driving metal bass + soaring lead (D minor, 174 BPM)
   bgm_battle_rock_2: {
-    bpm: 160,
+    bpm: 174,
     bars: 32,
     style: 'ff9',
     chordRoots: [38, 41, 45, 43, 46, 45, 43, 45], // Dm F Am Gm Bb Am Gm A
     chordQualities: ['min', 'maj', 'min', 'min', 'maj', 'min', 'min', 'maj'],
-    melodyA: [74, 77, 81, null, 79, 77, 76, 77, 74, null, 69, 74, 76, 77, 79, null],
-    melodyB: [81, null, 84, 82, 81, 79, 77, 79, 81, 77, 76, 74, 73, null, 69, null],
+    melodyA: [74, 77, 81, 86, 84, 81, 79, 77, 74, 77, 72, 74, 76, 77, 79, 81],
+    melodyB: [81, 84, 86, 84, 81, 79, 77, 79, 81, 86, 81, 77, 76, 74, 73, 69],
     counterA: [62, 65, 69, 74, 65, 69, 72, 77, 69, 72, 76, 81, 67, 70, 74, 79],
   },
-  // FFX "Battle Theme" inspired: rhythmic grand piano + emotional soaring strings + groovy bass & subtle guitar (A minor, 138 BPM)
+  // FF7 "One-Winged / Final Boss" Symphonic Metal: pounding brass + furious piano + blazing guitar & organ (A minor, 162 BPM)
   bgm_battle_rock_3: {
-    bpm: 138,
+    bpm: 162,
     bars: 32,
     style: 'ffx',
     chordRoots: [45, 43, 41, 43, 45, 48, 43, 40], // Am G F G Am C G Em
     chordQualities: ['min', 'maj', 'maj', 'maj', 'min', 'maj', 'maj', 'min'],
-    melodyA: [81, null, 79, 76, 79, null, 76, 74, 72, 74, 76, null, 79, null, 76, null],
-    melodyB: [84, null, 83, 81, 79, null, 81, 83, 88, null, 84, 83, 81, null, 76, null],
-    counterA: [69, 72, 76, 72, 67, 71, 74, 71, 65, 69, 72, 69, 67, 71, 74, 71],
+    melodyA: [81, 83, 84, 81, 79, 81, 76, 74, 72, 74, 76, 79, 81, null, 76, 79],
+    melodyB: [88, 86, 84, 83, 81, 83, 84, 88, 91, 88, 86, 84, 83, 81, 76, null],
+    counterA: [69, 72, 76, 81, 67, 71, 74, 79, 65, 69, 72, 77, 67, 71, 74, 79],
   },
 };
 
@@ -398,6 +434,7 @@ export function synthesizeBattleRockTrack(
   const beatDur = 60 / spec.bpm;
   const barDur = beatDur * 4;
   const eighthDur = beatDur / 2;
+  const sixteenthDur = beatDur / 4;
   const totalSec = spec.bars * barDur;
   const totalSamples = Math.round(totalSec * sr);
 
@@ -411,80 +448,64 @@ export function synthesizeBattleRockTrack(
     const qual = spec.chordQualities[progIdx];
     const third = qual === 'maj' ? 4 : qual === 'sus4' ? 5 : 3;
     const chord = [root + 12, root + 12 + third, root + 12 + 7];
-    const section = Math.floor(bar / 8) % 4; // 0: Theme A, 1: Theme B + Brass, 2: Bridge/Arp, 3: Climax Tutti
+    const section = Math.floor(bar / 8) % 4; // 0: Boss Riff A, 1: Organ Shred B, 2: High-Speed Arp Bridge, 3: Final Boss Climax
 
-    // 1. Acoustic Drums + Orchestral Timpani
-    for (let step = 0; step < 8; step++) {
-      const t = barStart + step * eighthDur;
-      if (step === 0 || step === 3 || (step === 6 && section >= 1)) {
-        addKick(L, R, sr, t, 0.28);
+    // 1. High-Energy FF7 Boss Rock Drums (double-kick + cracking snare + relentless 16th hi-hats + fills!)
+    for (let step = 0; step < 16; step++) {
+      const t = barStart + step * sixteenthDur;
+      if (step === 0 || step === 2 || step === 6 || step === 8 || step === 10 || (step === 14 && section >= 1)) {
+        addKick(L, R, sr, t, step === 0 || step === 8 ? 0.34 : 0.24);
       }
-      if (step === 2 || step === 6) {
-        addSnare(L, R, sr, t, 0.19);
+      if (step === 4 || step === 12) {
+        addSnare(L, R, sr, t, 0.27);
       }
-      addHiHat(L, R, sr, t, step % 2 === 0 ? 0.1 : 0.06, step === 7 && bar % 4 === 3);
+      // Snare fill at the end of every 4th bar!
+      if (bar % 4 === 3 && step >= 12) {
+        addSnare(L, R, sr, t, 0.22 + (step - 12) * 0.03);
+      }
+      addHiHat(L, R, sr, t, step % 4 === 0 ? 0.13 : step % 2 === 0 ? 0.09 : 0.055, step === 14 && bar % 2 === 1);
     }
     if (bar % 2 === 0) {
-      addTimpani(L, R, sr, barStart, root, 0.24, -0.3);
-    }
-    if (bar % 4 === 3) {
-      addTimpani(L, R, sr, barStart + beatDur * 3, root, 0.2, -0.25);
-      addTimpani(L, R, sr, barStart + beatDur * 3.5, root + 7, 0.22, -0.2);
+      addTimpani(L, R, sr, barStart, root, 0.28, -0.32);
     }
 
-    // 2. Driving Electric Bass
-    for (let step = 0; step < 8; step++) {
-      const t = barStart + step * eighthDur;
-      const bassNote = step % 2 === 0 ? root : root + (step === 7 ? 7 : 12);
-      addBass(L, R, sr, t, eighthDur * 0.9, bassNote, 0.22);
+    // 2. Galloping 16th-Note Boss Rock Bassline
+    for (let step = 0; step < 16; step++) {
+      const t = barStart + step * sixteenthDur;
+      const bassNote = step % 4 === 0 ? root : step % 4 === 2 ? root + 12 : step === 15 ? root + 7 : root;
+      addBass(L, R, sr, t, sixteenthDur * 0.92, bassNote, step % 4 === 0 ? 0.28 : 0.19);
     }
 
-    // 3. Subtle Background Electric Guitar Power Chords (supports the orchestra!)
-    if (section === 0 || section === 1 || section === 3) {
-      addGuitarPowerChord(L, R, sr, barStart, beatDur * 1.9, root + 12, 0.085, 0.32);
-      addGuitarPowerChord(L, R, sr, barStart + beatDur * 2, beatDur * 1.9, root + 12, 0.075, -0.28);
+    // 3. Heavy Distorted Electric Guitar Power-Chord Riffs (front & center like FF7 Boss Theme!)
+    for (const [b, dur, pan] of [
+      [0, 0.85, -0.45],
+      [1.0, 0.45, 0.45],
+      [1.5, 0.85, -0.42],
+      [2.5, 0.7, 0.42],
+      [3.25, 0.65, -0.38],
+    ] as Array<[number, number, number]>) {
+      addGuitarPowerChord(L, R, sr, barStart + b * beatDur, beatDur * dur, root + 12, section === 3 ? 0.23 : 0.19, pan);
     }
 
-    // 4. Lush Warm String Pad / Ensemble Harmony
+    // 4. Dramatic Orchestral String & Brass Stabs
     for (let c = 0; c < chord.length; c++) {
-      const pan = c === 0 ? -0.35 : c === 1 ? 0.35 : 0;
-      addStrings(L, R, sr, barStart, barDur * 0.96, chord[c] + 12, 0.065, pan);
+      const pan = c === 0 ? -0.38 : c === 1 ? 0.38 : 0;
+      addStrings(L, R, sr, barStart, barDur * 0.94, chord[c] + 12, 0.075, pan);
+    }
+    if (section === 1 || section === 3) {
+      addBrass(L, R, sr, barStart, beatDur * 0.9, chord[2] + 12, 0.17, 0.28);
+      addBrass(L, R, sr, barStart + beatDur * 2.5, beatDur * 0.9, chord[1] + 12, 0.15, -0.25);
     }
 
-    // 5. Style-specific signature instrumentation (FF7 Brass+Piano, FF9 Harp+Flute, FFX Piano+Violin)
-    if (spec.style === 'ff7') {
-      // Rhythmic piano stabs + heroic brass stabs on strong beats
-      for (const b of [0, 1.5, 2.5, 3.5]) {
-        for (const n of chord) {
-          addPiano(L, R, sr, barStart + b * beatDur, beatDur * 0.65, n + 12, 0.08, -0.22);
-        }
-      }
-      if (section === 1 || section === 3) {
-        addBrass(L, R, sr, barStart, beatDur * 1.4, chord[2] + 12, 0.14, 0.25);
-        addBrass(L, R, sr, barStart + beatDur * 2.5, beatDur * 1.2, chord[1] + 12, 0.12, -0.2);
-      }
-    } else if (spec.style === 'ff9') {
-      // Shimmering baroque harp 8th-note arpeggios!
-      for (let step = 0; step < 8; step++) {
-        const arpNote = chord[step % 3] + (step >= 3 ? 12 : 0) + (step >= 6 ? 12 : 0);
-        addHarp(L, R, sr, barStart + step * eighthDur, eighthDur * 1.4, arpNote, 0.11, step % 2 === 0 ? -0.4 : 0.4);
-      }
-      if (section >= 1 && bar % 2 === 0) {
-        addBrass(L, R, sr, barStart, beatDur * 1.6, root + 24, 0.11, 0.3);
-      }
-    } else {
-      // FFX: energetic syncopated grand piano chord comping!
-      for (const b of [0, 0.75, 1.5, 2, 2.75, 3.5]) {
-        for (const n of chord) {
-          addPiano(L, R, sr, barStart + b * beatDur, beatDur * 0.55, n + 12, 0.095, -0.18);
-        }
-      }
-      if (section === 1 || section === 3) {
-        addBrass(L, R, sr, barStart + beatDur * 2, beatDur * 1.8, chord[0] + 12, 0.1, 0.28);
+    // 5. Furious 16th-Note Synth/Piano Arpeggios in Bridge & Climax
+    if (section >= 2 || spec.style === 'ff9') {
+      for (let step = 0; step < 16; step++) {
+        const arpNote = chord[step % 3] + (step % 6 >= 3 ? 12 : 0);
+        addPiano(L, R, sr, barStart + step * sixteenthDur, sixteenthDur * 1.15, arpNote + 12, 0.085, step % 2 === 0 ? -0.35 : 0.35);
       }
     }
 
-    // 6. Soaring Orchestral Lead Melody (Strings / Concert Flute / Brass)
+    // 6. Blazing FF7 Boss-Battle Hammond Organ & Brass/String Lead Melody!
     const phrase = section === 1 || section === 3 ? spec.melodyB : section === 2 ? spec.counterA : spec.melodyA;
     const offset = (bar % 2) * 8;
     for (let step = 0; step < 8; step++) {
@@ -496,18 +517,14 @@ export function synthesizeBattleRockTrack(
       }
       const t = barStart + step * eighthDur;
       const d = durSteps * eighthDur * 0.94;
-      if (spec.style === 'ff9') {
-        addFlute(L, R, sr, t, d, note, 0.17, 0.08);
-        if (section === 3) addStrings(L, R, sr, t, d, note - 12, 0.11, -0.18);
-      } else if (spec.style === 'ff7') {
-        addStrings(L, R, sr, t, d, note, 0.15, -0.1);
-        if (section === 1 || section === 3) {
-          addBrass(L, R, sr, t, d, note - 12, 0.12, 0.15);
-        }
-      } else {
-        // FFX: violin lead doubled softly with piano
-        addStrings(L, R, sr, t, d, note, 0.16, 0.1);
-        addPiano(L, R, sr, t, d, note, 0.1, -0.12);
+      // Screaming Hammond rock organ lead (FF7 "Fight On!" style!)
+      addBossOrganLead(L, R, sr, t, d, note, section === 3 ? 0.24 : 0.2, 0.06);
+      // Double with biting orchestral strings/brass in intense sections!
+      if (section === 1 || section === 3) {
+        addStrings(L, R, sr, t, d, note, 0.14, -0.18);
+        addBrass(L, R, sr, t, d, note - 12, 0.12, 0.22);
+      } else if (spec.style === 'ff9') {
+        addFlute(L, R, sr, t, d, note, 0.14, -0.12);
       }
     }
   }

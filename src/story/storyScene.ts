@@ -89,7 +89,13 @@ const STORY_SPRITE_IDS = [
   'tile_floor_lab',
   'tile_wall_in',
   'bldg_house',
+  'bldg_house_blue',
+  'bldg_house_green',
   'bldg_lab',
+  'bldg_pokecenter',
+  'bldg_pokemart',
+  'bldg_gym',
+  'bldg_landmark',
   'prop_tall_grass',
   'prop_flower',
   'prop_fence',
@@ -1131,18 +1137,17 @@ export class StoryScene {
             posePrefix: 'youngster',
             powerTier: 'weak',
             victoryLines: [
-              'YOUNGSTER JOEY: Whoa!! Your team beat even my top-percentage RATTATA!',
+              'YOUNGSTER JOEY: Whoa!! Your team beat even my CATERPIE and PIDGEY!',
               'YOUNGSTER JOEY: Come battle me in PALLET TOWN anytime!',
             ],
           },
           roster: [
-            { speciesId: 'rattata', level: 5 },
-            { speciesId: 'pidgey', level: 5 },
-            { speciesId: 'spearow', level: 5 },
+            { speciesId: 'caterpie', level: 4 },
+            { speciesId: 'pidgey', level: 4 },
           ],
         };
         this.openDialog([
-          'YOUNGSTER JOEY: Hey! My RATTATA and PIDGEY are in the top percentage! Let\'s battle!',
+          'YOUNGSTER JOEY: Hey! My CATERPIE and PIDGEY are just starting out too — let\'s have a friendly battle!',
         ]);
         return true;
       }
@@ -1154,20 +1159,19 @@ export class StoryScene {
             isGym: false,
             voiceGroup: 'bruno',
             posePrefix: 'hiker',
-            powerTier: 'normal',
+            powerTier: 'weak',
             victoryLines: [
-              'HIKER BRUNO: Bwahaha! You crushed my rocks! You are definitely ready for BROCK!',
-              'HIKER BRUNO: Talk to me in PEWTER CITY whenever you want a tough rematch!',
+              'HIKER BRUNO: Bwahaha! You beat my GEODUDE and MACHOP! You are ready for BROCK!',
+              'HIKER BRUNO: Talk to me in PEWTER CITY whenever you want a rematch!',
             ],
           },
           roster: [
-            { speciesId: 'geodude', level: 10 },
-            { speciesId: 'sandshrew', level: 10 },
-            { speciesId: 'rhyhorn', level: 10 },
+            { speciesId: 'geodude', level: 8 },
+            { speciesId: 'machop', level: 8 },
           ],
         };
         this.openDialog([
-          'HIKER BRUNO: Bwahaha! Let\'s see if your team can crack my Rock & Ground squad!',
+          'HIKER BRUNO: Bwahaha! Warm up for PEWTER GYM against my GEODUDE and MACHOP!',
         ]);
         return true;
       }
@@ -1186,13 +1190,12 @@ export class StoryScene {
             ],
           },
           roster: [
-            { speciesId: 'nidoran-m', level: 10 },
-            { speciesId: 'bellsprout', level: 10 },
-            { speciesId: 'ekans', level: 10 },
+            { speciesId: 'nidoran-m', level: 8 },
+            { speciesId: 'bellsprout', level: 8 },
           ],
         };
         this.openDialog([
-          'CAMPER LEO: Ready for a PEWTER CITY warm-up?! My NIDORAN♂, BELLSPROUT, and EKANS are ready!',
+          'CAMPER LEO: Ready for a PEWTER CITY warm-up?! My NIDORAN♂ and BELLSPROUT are ready!',
         ]);
         return true;
       }
@@ -1278,20 +1281,19 @@ export class StoryScene {
             isGym: false,
             voiceGroup: 'aria_young_v2',
             posePrefix: 'aria',
-            powerTier: 'strong',
+            powerTier: 'weak',
             victoryLines: [
               'ARIA: Ugh, dammit! You really know how to command your POKéMON!',
               'ARIA: Talk to me anytime on ROUTE 2 if you want another round!',
             ],
           },
           roster: [
-            { speciesId: 'bulbasaur', level: 8 },
-            { speciesId: 'oddish', level: 8 },
-            { speciesId: 'bellsprout', level: 8 },
+            { speciesId: 'bulbasaur', level: 7 },
+            { speciesId: 'bellsprout', level: 7 },
           ],
         };
         this.openDialog([
-          'ARIA: Yes!! Our eyes met! Ready to face my BULBASAUR, ODDISH, and BELLSPROUT on ROUTE 2?!',
+          'ARIA: Yes!! Our eyes met! Ready to face my BULBASAUR and BELLSPROUT on ROUTE 2?!',
         ]);
         return true;
       }
@@ -1303,19 +1305,19 @@ export class StoryScene {
             isGym: false,
             voiceGroup: 'carmen_young',
             posePrefix: 'dancer',
-            powerTier: 'normal',
+            powerTier: 'weak',
             victoryLines: [
               'CARMEN: Argh, dammit! You totally broke my rhythm and outplayed me!',
               'CARMEN: Come find me in PALLET TOWN whenever you want another fiery battle!',
             ],
           },
           roster: [
-            { speciesId: 'rattata', level: 5 },
-            { speciesId: 'machop', level: 5 },
+            { speciesId: 'nidoran-f', level: 4 },
+            { speciesId: 'oddish', level: 5 },
           ],
         };
         this.openDialog([
-          'DANCER CARMEN: Ooh, yes!! Let us turn PALLET TOWN into our stage! My RATTATA and MACHOP are fired up!',
+          'DANCER CARMEN: Ooh, yes!! Let us turn PALLET TOWN into our stage! My NIDORAN♀ and ODDISH are fired up!',
         ]);
         return true;
       }
@@ -1835,40 +1837,56 @@ export class StoryScene {
         });
       }
     } else if (this.mapId === 'pewter_city') {
-      const houseImg = getStorySprite('bldg_house');
-      const labImg = getStorySprite('bldg_lab');
-      if (labImg) {
+      const gymImg = getStorySprite('bldg_gym') ?? getStorySprite('bldg_lab');
+      const landmarkImg = getStorySprite('bldg_landmark') ?? getStorySprite('bldg_house');
+      const pcImg = getStorySprite('bldg_pokecenter') ?? getStorySprite('bldg_house');
+      if (gymImg) {
         // Brock's Pewter City Gym
         depthItems.push({
           sortY: (6 + 5) * TILE - 4,
-          draw: () => ctx.drawImage(labImg, 5 * TILE, 6 * TILE, 8 * TILE, 5 * TILE),
+          draw: () => ctx.drawImage(gymImg, 5 * TILE, 6 * TILE, 8 * TILE, 5 * TILE),
         });
       }
-      if (houseImg) {
-        // Pewter Museum / Town House & Pewter Pokémon Center
+      if (landmarkImg) {
+        // Pewter Museum of Science
         depthItems.push({
           sortY: (4 + 4) * TILE - 4,
-          draw: () => ctx.drawImage(houseImg, 15 * TILE, 4 * TILE, 5 * TILE, 4 * TILE),
+          draw: () => ctx.drawImage(landmarkImg, 15 * TILE, 4 * TILE, 5 * TILE, 4 * TILE),
         });
+      }
+      if (pcImg) {
+        // Pewter Pokémon Center
         depthItems.push({
           sortY: (12 + 4) * TILE - 4,
-          draw: () => ctx.drawImage(houseImg, 16 * TILE, 12 * TILE, 5 * TILE, 4 * TILE),
+          draw: () => ctx.drawImage(pcImg, 16 * TILE, 12 * TILE, 5 * TILE, 4 * TILE),
         });
       }
     } else if (this.mapId === 'cerulean_city') {
-      const houseImg = getStorySprite('bldg_house');
-      const labImg = getStorySprite('bldg_lab');
-      if (labImg) {
+      const gymImg = getStorySprite('bldg_gym') ?? getStorySprite('bldg_lab');
+      const pcImg = getStorySprite('bldg_pokecenter') ?? getStorySprite('bldg_house');
+      if (gymImg) {
         // Misty's Cerulean City Gym
         depthItems.push({
           sortY: (5 + 5) * TILE - 4,
-          draw: () => ctx.drawImage(labImg, 4 * TILE, 5 * TILE, 8 * TILE, 5 * TILE),
+          draw: () => ctx.drawImage(gymImg, 4 * TILE, 5 * TILE, 8 * TILE, 5 * TILE),
         });
       }
-      if (houseImg) {
+      if (pcImg) {
         depthItems.push({
           sortY: (13 + 4) * TILE - 4,
-          draw: () => ctx.drawImage(houseImg, 16 * TILE, 13 * TILE, 5 * TILE, 4 * TILE),
+          draw: () => ctx.drawImage(pcImg, 16 * TILE, 13 * TILE, 5 * TILE, 4 * TILE),
+        });
+      }
+    }
+
+    // Data-driven buildings for all Kanto expansion cities, towns, routes, and Indigo Plateau
+    if (map.buildings && map.buildings.length > 0) {
+      for (const b of map.buildings) {
+        const img = getStorySprite(b.spriteId) ?? getStorySprite('bldg_house');
+        if (!img) continue;
+        depthItems.push({
+          sortY: (b.y + b.h) * TILE - 4,
+          draw: () => ctx.drawImage(img, b.x * TILE, b.y * TILE, b.w * TILE, b.h * TILE),
         });
       }
     }

@@ -115,6 +115,24 @@ export interface NpcDef {
   lines: string[];
 }
 
+export type BuildingSpriteId =
+  | 'bldg_house'
+  | 'bldg_house_blue'
+  | 'bldg_house_green'
+  | 'bldg_lab'
+  | 'bldg_pokecenter'
+  | 'bldg_pokemart'
+  | 'bldg_gym'
+  | 'bldg_landmark';
+
+export interface BuildingPlacement {
+  spriteId: BuildingSpriteId;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface StoryMapDef {
   id: StoryMapId;
   title: string;
@@ -125,6 +143,7 @@ export interface StoryMapDef {
   warps: WarpDef[];
   interactables: InteractableDef[];
   npcs: NpcDef[];
+  buildings?: BuildingPlacement[];
   blockedTriggers?: Array<{ x: number; y: number; lines: string[] }>;
 }
 
@@ -1042,13 +1061,13 @@ function buildPewterCity(): StoryMapDef {
         shirtColor: '#78350f',
         hairColor: '#1e293b',
         lines: [
-          'HIKER BRUNO: Bwahaha! Test your squad against my rock-solid GEODUDE, SANDSHREW, and RHYHORN!',
+          'HIKER BRUNO: Bwahaha! Test your squad against my rock-solid GEODUDE and MACHOP!',
         ],
       },
       {
         id: 'trainer_pewter_camper',
         name: 'CAMPER LEO',
-        x: 18,
+        x: 14,
         y: 12,
         facing: 'down',
         shirtColor: '#15803d',
@@ -1399,7 +1418,7 @@ function buildCeruleanGym(): StoryMapDef {
         id: 'cerulean_gym_guide',
         name: 'GUIDE',
         x: 8,
-        y: 9,
+        y: 10,
         facing: 'left',
         shirtColor: '#0284c7',
         hairColor: '#334155',
