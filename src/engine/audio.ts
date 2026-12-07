@@ -329,34 +329,175 @@ export class AudioManager {
   }
 
   /**
-   * Plays a trainer's real Gemini TTS despair cry ("NOOOOOOOO! PLEASE DON'T!") during a Fatality,
-   * paired with the gender-matched pleading scream MP3!
+   * Plays a trainer's despair plea ("No! Please don't do it!") using the EXACT same
+   * voice actor slot (1 or 2) as the trainer's battle intro/KO/win/lose voice.
    */
   public playTrainerDespairVoice(
     gender: 'male' | 'female',
     _line = "Nooooo! Please, don't!",
     volume = 0.95,
+    actorSlot: 1 | 2 = 1,
   ): void {
     if (this.muted) return;
-    const voicePool =
-      gender === 'female'
-        ? ['voice_despair_female_1', 'voice_despair_female_2']
-        : ['voice_despair_male_1', 'voice_despair_male_2'];
-    const voiceId = voicePool[Math.floor(Math.random() * voicePool.length)];
+    const voiceId = `voice_despair_${gender}_${actorSlot}`;
     this.playVoice(voiceId, Math.max(0.95, volume));
   }
 
   /**
-   * Plays a trainer's post-fatality grieving/suffering defeat line ("You killed my Pokémon... why?!").
+   * Plays a trainer's post-fatality grieving/suffering defeat line using the EXACT same
+   * voice actor slot (1 or 2) as the trainer's battle intro/KO/win/lose voice.
    */
-  public playTrainerGriefVoice(gender: 'male' | 'female', volume = 0.95): void {
+  public playTrainerGriefVoice(
+    gender: 'male' | 'female',
+    volume = 0.95,
+    actorSlot: 1 | 2 = 1,
+  ): void {
     if (this.muted) return;
-    const voicePool =
-      gender === 'female'
-        ? ['voice_grief_female_1', 'voice_grief_female_2']
-        : ['voice_grief_male_1', 'voice_grief_male_2'];
-    const voiceId = voicePool[Math.floor(Math.random() * voicePool.length)];
+    const voiceId = `voice_grief_${gender}_${actorSlot}`;
     this.playVoice(voiceId, Math.max(0.95, volume));
+  }
+
+  /**
+   * Visceral, multi-layered cinematic Web Audio SFX dedicated to Fatality cutscenes:
+   * gun racks & gunshots, sustained roaring inferno fire, crushing water vortex,
+   * high-voltage electric shocks, razor anime blade slashes, and seismic boulder crush.
+   */
+  public playFatalitySfx(
+    kind:
+      | 'gun_rack'
+      | 'gunshot'
+      | 'fire_inferno'
+      | 'water_vortex'
+      | 'shock_burst'
+      | 'blade_slash'
+      | 'boulder_crush',
+    volume = 0.55,
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const v = Math.max(0.02, Math.min(0.95, volume));
+
+    const noiseBurst = (
+      startOffset: number,
+      dur: number,
+      filterType: BiquadFilterType,
+      f0: number,
+      f1: number,
+      q: number,
+      gainPeak: number,
+      attack = 0.004,
+    ) => {
+      const len = Math.max(1, Math.floor(dur * ctx.sampleRate));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const flt = ctx.createBiquadFilter();
+      flt.type = filterType;
+      flt.Q.value = q;
+      const t0 = now + startOffset;
+      flt.frequency.setValueAtTime(Math.max(40, f0), t0);
+      flt.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t0 + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0008, t0);
+      g.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(attack, dur * 0.4));
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      src.start(t0);
+      src.stop(t0 + dur);
+    };
+
+    const tone = (
+      startOffset: number,
+      type: OscillatorType,
+      f0: number,
+      f1: number,
+      dur: number,
+      gainPeak: number,
+    ) => {
+      const t0 = now + startOffset;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(20, f0), t0);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+      g.gain.setValueAtTime(gainPeak, t0);
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur);
+    };
+
+    if (kind === 'gun_rack') {
+      // Crisp metallic slide rack (pull + snap)
+      noiseBurst(0, 0.06, 'bandpass', 2600, 1800, 3.2, v * 0.55, 0.002);
+      tone(0.01, 'triangle', 1400, 900, 0.05, v * 0.28);
+      noiseBurst(0.11, 0.07, 'bandpass', 3400, 2100, 3.8, v * 0.72, 0.002);
+      tone(0.11, 'square', 1900, 1100, 0.05, v * 0.32);
+    } else if (kind === 'gunshot') {
+      // Thunderous muzzle crack + sub-bass punch + echoing tail + shell casing clink
+      noiseBurst(0, 0.055, 'highpass', 1800, 600, 0.9, v * 1.15, 0.001);
+      noiseBurst(0, 0.38, 'lowpass', 2400, 140, 0.8, v * 0.92, 0.002);
+      tone(0, 'sine', 190, 32, 0.16, v * 1.1);
+      tone(0, 'sawtooth', 320, 58, 0.09, v * 0.55);
+      // Echo tail
+      noiseBurst(0.09, 0.42, 'bandpass', 720, 220, 1.1, v * 0.32, 0.02);
+      // Tiny brass shell casing clink
+      tone(0.24, 'sine', 4200, 3850, 0.045, v * 0.12);
+    } else if (kind === 'fire_inferno') {
+      // Ignition boom + 1.5s roaring inferno blaze + crackling embers
+      tone(0, 'sine', 135, 36, 0.42, v * 0.95);
+      noiseBurst(0, 0.45, 'lowpass', 1100, 260, 1.1, v * 0.95, 0.02);
+      noiseBurst(0.06, 1.45, 'bandpass', 480, 220, 1.2, v * 0.85, 0.08);
+      noiseBurst(0.15, 1.35, 'bandpass', 1350, 620, 1.6, v * 0.42, 0.12);
+      // Sizzling fire crackle pops
+      for (let i = 0; i < 10; i++) {
+        const off = 0.12 + i * 0.12 + (i % 3) * 0.025;
+        noiseBurst(off, 0.04, 'highpass', 2600 + (i % 4) * 500, 1400, 2.2, v * 0.35, 0.002);
+      }
+    } else if (kind === 'water_vortex') {
+      // Crushing tidal surge + underwater hydro pressure rumble + bubbling vortex
+      tone(0, 'sine', 120, 44, 0.55, v * 0.85);
+      noiseBurst(0, 1.45, 'bandpass', 920, 280, 1.3, v * 0.88, 0.09);
+      noiseBurst(0.12, 1.3, 'lowpass', 620, 180, 1.5, v * 0.65, 0.12);
+      // Bubbling vortex gurgles
+      for (let i = 0; i < 9; i++) {
+        const off = 0.1 + i * 0.14;
+        const base = 260 + (i % 4) * 110;
+        tone(off, 'sine', base, base * 1.9, 0.085, v * 0.28);
+      }
+    } else if (kind === 'shock_burst') {
+      // High-voltage Tesla electrocution: 60Hz/120Hz arc buzz + crackling zaps + thunderclap
+      tone(0, 'sine', 160, 34, 0.32, v * 0.9);
+      noiseBurst(0, 0.35, 'lowpass', 1800, 200, 0.9, v * 0.72, 0.003);
+      for (let i = 0; i < 7; i++) {
+        const off = i * 0.18;
+        tone(off, 'sawtooth', 120, 118, 0.15, v * 0.48);
+        tone(off + 0.01, 'square', 640 + (i % 3) * 420, 190, 0.11, v * 0.34);
+        noiseBurst(off, 0.12, 'bandpass', 3600, 1200, 2.6, v * 0.65, 0.002);
+      }
+    } else if (kind === 'blade_slash') {
+      // Razor anime katana shing + supersonic air slice + heavy cleave
+      tone(0, 'triangle', 2600, 5800, 0.14, v * 0.42);
+      noiseBurst(0.08, 0.22, 'highpass', 4200, 950, 1.4, v * 0.95, 0.002);
+      tone(0.09, 'sawtooth', 1200, 180, 0.18, v * 0.55);
+      // Heavy cleave impact
+      tone(0.14, 'sine', 175, 40, 0.28, v * 0.95);
+      noiseBurst(0.14, 0.24, 'bandpass', 950, 220, 1.2, v * 0.75, 0.003);
+    } else {
+      // boulder_crush: seismic slam + sub-bass shockwave + rock debris cascade
+      tone(0, 'sine', 150, 28, 0.55, v * 1.15);
+      tone(0, 'triangle', 220, 42, 0.38, v * 0.72);
+      noiseBurst(0, 0.58, 'lowpass', 1100, 110, 1.0, v * 1.0, 0.003);
+      for (let i = 0; i < 5; i++) {
+        noiseBurst(0.22 + i * 0.11, 0.14, 'bandpass', 850 - i * 90, 180, 1.6, v * 0.45, 0.004);
+      }
+    }
   }
 
   /**

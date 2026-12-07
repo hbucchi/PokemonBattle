@@ -361,6 +361,10 @@ export class BattleScene {
       'voice_grief_male_2',
       'voice_grief_female_1',
       'voice_grief_female_2',
+      'scream_female_desperate',
+      'scream_female_desperate_2',
+      'scream_male_desperate',
+      'scream_male_desperate_2',
       ...['gary', 'joey', 'bruno', 'leo'].flatMap((n) => [
         `voice_${n}_intro`,
         `voice_${n}_ko`,
@@ -1186,26 +1190,15 @@ export class BattleScene {
               };
 
       if (phase === 'intro') {
-        const pool = Array.from({ length: 6 }, (_, i) => `${cfg.pre}_${String(i + 1).padStart(2, '0')}`);
-        id = this.pullFromVoiceBag(cfg.bags[0], pool);
+        id = this.pullFromVoiceBag(cfg.bags[0], [`${cfg.pre}_01`, `${cfg.pre}_02`]);
       } else if (phase === 'ko') {
-        const koNums = group === 'carmen_young' ? [1, 2, 4] : [1, 2, 3, 4];
-        id = this.pullFromVoiceBag(
-          cfg.bags[1],
-          koNums.map((i) => `${cfg.pre}_ko_${i}`),
-        );
+        id = this.pullFromVoiceBag(cfg.bags[1], [`${cfg.pre}_ko_1`, `${cfg.pre}_ko_2`]);
         const idx = Number(id.split('_').pop()) || 1;
         quote = cfg.koQuotes[(idx - 1) % cfg.koQuotes.length];
       } else if (phase === 'win') {
-        id = this.pullFromVoiceBag(
-          cfg.bags[2],
-          [1, 2, 3].map((i) => `${cfg.pre}_win_${i}`),
-        );
+        id = `${cfg.pre}_win_1`;
       } else {
-        id = this.pullFromVoiceBag(
-          cfg.bags[3],
-          Array.from({ length: cfg.loseCount }, (_, i) => `${cfg.pre}_lose_${i + 1}`),
-        );
+        id = `${cfg.pre}_lose_1`;
       }
     } else {
       // Legacy voices preserved on disk for future older NPCs (filtering out lines that said 'trainer')
@@ -1638,6 +1631,14 @@ export class BattleScene {
     return 'male';
   }
 
+  private getTrainerActorSlot(info: { voiceGroup?: VoiceGroup; leaderSpriteId: string }): 1 | 2 {
+    const vg = info.voiceGroup ?? '';
+    if (vg === 'joey' || vg === 'charming_young' || vg === 'carmen_young') {
+      return 2;
+    }
+    return 1;
+  }
+
   public executeFatality(variant?: FatalityVariant): void {
     this.pendingStoryVictoryChoice = null;
     this.audio.play('voice_finish_him', 0.44);
@@ -1652,7 +1653,13 @@ export class BattleScene {
     }
 
     let trainerDespair:
-      | { trainerName: string; trainerSpriteId: string; cryLine: string; trainerGender: 'male' | 'female' }
+      | {
+          trainerName: string;
+          trainerSpriteId: string;
+          cryLine: string;
+          trainerGender: 'male' | 'female';
+          actorSlot: 1 | 2;
+        }
       | undefined;
     if (this.activeGymInfo && !this.activeGymInfo.isGym) {
       this.trainerFatalityOccurred = true;
@@ -1673,6 +1680,7 @@ export class BattleScene {
         trainerSpriteId: this.getOpponentPoseSprite(info, 'defeat') ?? info.leaderSpriteId,
         cryLine: cries[Math.floor(Math.random() * cries.length)],
         trainerGender: this.getTrainerGender(info),
+        actorSlot: this.getTrainerActorSlot(info),
       };
       // Regular defeat voice is suppressed — trainer cries in despair DURING the fatality!
     }
@@ -1742,7 +1750,11 @@ export class BattleScene {
     const info = this.activeGymInfo;
     this.activeGymInfo = null;
     if (this.trainerFatalityOccurred) {
-      this.audio.playTrainerGriefVoice(this.getTrainerGender(info), 0.98);
+      this.audio.playTrainerGriefVoice(
+        this.getTrainerGender(info),
+        0.98,
+        this.getTrainerActorSlot(info),
+      );
     } else {
       this.playOpponentVoice(info.voiceGroup, 'lose');
     }
@@ -2386,40 +2398,59 @@ export class BattleScene {
       const prev = fc.elapsed;
       fc.elapsed += dt;
 
-      // Stage 1: Pre-defeat begging voice (trainer only)
+      // Stage 1: Pre-defeat begging voice (trainer only — exact same voice actor as battle intro!)
       if (fc.trainerDespair && prev < 0.15 && fc.elapsed >= 0.15) {
         this.audio.playTrainerDespairVoice(
           fc.trainerDespair.trainerGender,
           fc.trainerDespair.cryLine,
           0.95,
+          fc.trainerDespair.actorSlot,
         );
       }
 
-      // Stage 2: Sound of fatality (stop pre-defeat voice cleanly first so zero overlap!)
-      if (prev < 1.6 && fc.elapsed >= 1.6) {
-        this.audio.stopActiveVoice();
-        if (fc.variant === 'fire_inferno' || fc.variant === 'bonfire_roast') {
-          this.audio.playContextualAttack('fire', 0.44);
-        } else if (fc.variant === 'psychic_crush' || fc.variant === 'high_voltage') {
-          this.audio.playContextualAttack('shock', 0.44);
-        } else if (fc.variant === 'dash_shred' || fc.variant === 'bisect_slash') {
-          this.audio.playContextualAttack('slash', 0.44);
-        } else if (fc.variant === 'gun_execute' || fc.variant === 'detonate_gibs') {
-          this.audio.playContextualAttack('blast', 0.46);
-        } else if (fc.variant === 'boulder_crush') {
-          this.audio.playContextualAttack('rock', 0.46);
-        } else {
-          this.audio.playContextualAttack('water', 0.44);
+      // Stage 2: Visceral Fatality SFX (gunshots, roaring fire, crushing water, high-voltage shocks, blade slashes)
+      if (fc.variant === 'gun_execute') {
+        if (prev < 1.42 && fc.elapsed >= 1.42) {
+          this.audio.stopActiveVoice();
+          this.audio.playFatalitySfx('gun_rack', 0.62);
+        }
+        if (prev < 1.65 && fc.elapsed >= 1.65) this.audio.playFatalitySfx('gunshot', 0.72);
+        if (prev < 1.98 && fc.elapsed >= 1.98) this.audio.playFatalitySfx('gunshot', 0.72);
+        if (prev < 2.30 && fc.elapsed >= 2.30) this.audio.playFatalitySfx('gunshot', 0.74);
+        if (prev < 2.65 && fc.elapsed >= 2.65) this.audio.playFatalitySfx('gunshot', 0.78);
+      } else {
+        if (prev < 1.6 && fc.elapsed >= 1.6) {
+          this.audio.stopActiveVoice();
+          if (fc.variant === 'fire_inferno' || fc.variant === 'bonfire_roast') {
+            this.audio.playFatalitySfx('fire_inferno', 0.68);
+          } else if (fc.variant === 'psychic_crush' || fc.variant === 'high_voltage') {
+            this.audio.playFatalitySfx('shock_burst', 0.66);
+          } else if (fc.variant === 'dash_shred' || fc.variant === 'bisect_slash') {
+            this.audio.playFatalitySfx('blade_slash', 0.68);
+          } else if (fc.variant === 'boulder_crush' || fc.variant === 'detonate_gibs') {
+            this.audio.playFatalitySfx('boulder_crush', 0.72);
+          } else {
+            this.audio.playFatalitySfx('water_vortex', 0.68);
+          }
+        }
+        if (fc.variant === 'dash_shred' && prev < 2.15 && fc.elapsed >= 2.15) {
+          this.audio.playFatalitySfx('blade_slash', 0.66);
+        } else if (fc.variant === 'detonate_gibs' && prev < 2.15 && fc.elapsed >= 2.15) {
+          this.audio.playFatalitySfx('gunshot', 0.72);
         }
       }
 
-      // Stage 3: Post-fatality screaming / crying out loud (plays cleanly alone!)
+      // Stage 3: Post-fatality screaming / crying out loud (exact same voice actor, zero overlap!)
       if (prev < 3.2 && fc.elapsed >= 3.2) {
         this.audio.stopActiveVoice();
         const postScreamId = fc.trainerDespair
           ? fc.trainerDespair.trainerGender === 'female'
-            ? 'scream_female_desperate'
-            : 'scream_male_desperate'
+            ? fc.trainerDespair.actorSlot === 2
+              ? 'scream_female_desperate_2'
+              : 'scream_female_desperate'
+            : fc.trainerDespair.actorSlot === 2
+              ? 'scream_male_desperate_2'
+              : 'scream_male_desperate'
           : fc.screamId;
         this.audio.play(postScreamId, 0.96);
       }

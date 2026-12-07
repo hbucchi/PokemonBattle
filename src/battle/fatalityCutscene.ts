@@ -117,6 +117,7 @@ export interface FatalityTrainerDespair {
   trainerSpriteId: string;
   cryLine: string;
   trainerGender: 'male' | 'female';
+  actorSlot: 1 | 2;
 }
 
 export interface FatalityCutsceneState {
