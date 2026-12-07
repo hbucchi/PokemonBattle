@@ -1192,7 +1192,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'CAMPER LEO: Ready for a real PEWTER CITY warm-up?! Show me what your team can do!',
+          'CAMPER LEO: Ready for a PEWTER CITY warm-up?! My NIDORAN♂, BELLSPROUT, and EKANS are ready!',
         ]);
         return true;
       }
@@ -1217,7 +1217,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'SWIMMER MARINA: Think you can ride CERULEAN CITY\'s waves?! Battle my Water team!',
+          'SWIMMER MARINA: Think you can ride CERULEAN CITY\'s waves?! Battle my POLIWAG, HORSEA, and GOLDEEN!',
         ]);
         return true;
       }
@@ -1242,7 +1242,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'PSYCHIC LUNA: I foresaw our clash in CERULEAN CITY! Let\'s test your team\'s power!',
+          'PSYCHIC LUNA: I foresaw our clash in CERULEAN CITY! Face my ABRA, DROWZEE, and JIGGLYPUFF!',
         ]);
         return true;
       }
@@ -1291,7 +1291,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'ARIA: Yes!! Our eyes met! Ready for an all-out battle right here on ROUTE 2?!',
+          'ARIA: Yes!! Our eyes met! Ready to face my BULBASAUR, ODDISH, and BELLSPROUT on ROUTE 2?!',
         ]);
         return true;
       }

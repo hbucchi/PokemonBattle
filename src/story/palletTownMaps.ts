@@ -764,7 +764,7 @@ function buildRoute1(): StoryMapDef {
         lines: [
           'This forest labyrinth is huge!',
           'Short grass is safe, while tall grass hides wild PIDGEY and RATTATA.',
-          'Watch out for MRS. CHARMING up ahead near the Oasis Lake — her PIDGEOTTO is fierce!',
+          'Watch out for MRS. CHARMING up ahead near the Oasis Lake — her PIDGEY and ODDISH are fierce!',
         ],
       },
       {
@@ -776,7 +776,7 @@ function buildRoute1(): StoryMapDef {
         shirtColor: '#a16207',
         hairColor: '#ca8a04',
         lines: [
-          'MRS. CHARMING: Ooh, look who wandered into ROUTE 1! Ready for a wild battle with my PIDGEOTTO and ODDISH?',
+          'MRS. CHARMING: Ooh, look who wandered into ROUTE 1! Ready for a wild battle with my PIDGEY and ODDISH?',
         ],
       },
     ],
@@ -1042,7 +1042,7 @@ function buildPewterCity(): StoryMapDef {
         shirtColor: '#78350f',
         hairColor: '#1e293b',
         lines: [
-          'HIKER BRUNO: Bwahaha! Test your squad against my rock-solid GEODUDE and SANDSHREW!',
+          'HIKER BRUNO: Bwahaha! Test your squad against my rock-solid GEODUDE, SANDSHREW, and RHYHORN!',
         ],
       },
       {
@@ -1310,7 +1310,7 @@ function buildCeruleanCity(): StoryMapDef {
         hairColor: '#92400e',
         lines: [
           'Welcome to CERULEAN CITY!',
-          'MISTY is waiting inside the CERULEAN GYM just to the west — her STARMIE is super fast!',
+          'MISTY is waiting inside the CERULEAN GYM just to the west — her STARYU, PSYDUCK, and HORSEA are super fast!',
           'Head north across NUGGET BRIDGE to meet BILL and get an S.S. TICKET!',
         ],
       },
@@ -1405,7 +1405,7 @@ function buildCeruleanGym(): StoryMapDef {
         hairColor: '#334155',
         lines: [
           'Yo, Champ in the making!',
-          'MISTY specializes in WATER-type POKéMON: STARYU, PSYDUCK, and STARMIE!',
+          'MISTY specializes in WATER-type POKéMON: STARYU, PSYDUCK, and HORSEA!',
         ],
       },
     ],

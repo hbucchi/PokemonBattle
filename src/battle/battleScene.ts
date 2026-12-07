@@ -2375,58 +2375,62 @@ export class BattleScene {
       return;
     }
 
-    // Play slow, cinematic Mortal Kombat-style Fatality execution sequence (8.2s)!
+    // Play cinematic Fatality execution sequence with STRICT sequential non-overlapping audio:
+    //   Stage 1 (0.15s): Pre-defeat voice (trainer begging not to do it)
+    //   Stage 2 (1.60s): Sound of fatality (stop voice cleanly, play ONLY fatality impact SFX)
+    //   Stage 3 (3.20s): Post-fatality voice (screaming / crying out loud)
+    //   Stage 4 (Exit -> Victory Pose scene): Stop voice cleanly, play ONLY NPC lamenting loss!
     if (this.fatalityCutscene) {
       this.audio.setMusicDuck(true);
       const fc = this.fatalityCutscene;
       const prev = fc.elapsed;
       fc.elapsed += dt;
-      // Strictly ONE high-pitched desperate scream during the fatality (no overlapping or piled-up voices!)
-      if (prev < 1.65 && fc.elapsed >= 1.65) {
-        if (fc.trainerDespair) {
-          this.audio.playTrainerDespairVoice(
-            fc.trainerDespair.trainerGender,
-            fc.trainerDespair.cryLine,
-            0.96,
-          );
-        } else {
-          this.audio.play(fc.screamId, 0.92);
-        }
+
+      // Stage 1: Pre-defeat begging voice (trainer only)
+      if (fc.trainerDespair && prev < 0.15 && fc.elapsed >= 0.15) {
+        this.audio.playTrainerDespairVoice(
+          fc.trainerDespair.trainerGender,
+          fc.trainerDespair.cryLine,
+          0.95,
+        );
       }
-      if (prev < 2.1 && fc.elapsed >= 2.1) {
+
+      // Stage 2: Sound of fatality (stop pre-defeat voice cleanly first so zero overlap!)
+      if (prev < 1.6 && fc.elapsed >= 1.6) {
+        this.audio.stopActiveVoice();
         if (fc.variant === 'fire_inferno' || fc.variant === 'bonfire_roast') {
-          this.audio.playContextualAttack('fire', 0.36);
+          this.audio.playContextualAttack('fire', 0.44);
         } else if (fc.variant === 'psychic_crush' || fc.variant === 'high_voltage') {
-          this.audio.playContextualAttack('shock', 0.36);
+          this.audio.playContextualAttack('shock', 0.44);
         } else if (fc.variant === 'dash_shred' || fc.variant === 'bisect_slash') {
-          this.audio.playContextualAttack('slash', 0.36);
+          this.audio.playContextualAttack('slash', 0.44);
         } else if (fc.variant === 'gun_execute' || fc.variant === 'detonate_gibs') {
-          this.audio.playContextualAttack('blast', 0.38);
+          this.audio.playContextualAttack('blast', 0.46);
         } else if (fc.variant === 'boulder_crush') {
-          this.audio.playContextualAttack('rock', 0.38);
+          this.audio.playContextualAttack('rock', 0.46);
         } else {
-          this.audio.playContextualAttack('water', 0.36);
+          this.audio.playContextualAttack('water', 0.44);
         }
       }
-      if (prev < 3.55 && fc.elapsed >= 3.55) {
-        this.audio.play(fc.variant === 'dash_shred' || fc.variant === 'bisect_slash' ? 'melee_slash' : 'fire_beam', 0.28);
+
+      // Stage 3: Post-fatality screaming / crying out loud (plays cleanly alone!)
+      if (prev < 3.2 && fc.elapsed >= 3.2) {
+        this.audio.stopActiveVoice();
+        const postScreamId = fc.trainerDespair
+          ? fc.trainerDespair.trainerGender === 'female'
+            ? 'scream_female_desperate'
+            : 'scream_male_desperate'
+          : fc.screamId;
+        this.audio.play(postScreamId, 0.96);
       }
-      if (prev < 4.82 && fc.elapsed >= 4.82) {
-        this.audio.play('hit_super', 0.36);
-        this.audio.play('aoe_burst', 0.34);
-      }
-      if (prev < 5.35 && fc.elapsed >= 5.35) {
-        this.audio.play('voice_fatality', 0.46);
-      }
-      if (prev < 6.55 && fc.elapsed >= 6.55) {
-        this.audio.playWinnerAnnouncement(fc.winner.id, fc.winner.name, 0.46);
-      }
+
       const skip =
-        fc.elapsed > 7.4 &&
+        fc.elapsed > 5.4 &&
         (this.input.wasPressed('confirm') ||
           this.input.wasPressed('basicAttack') ||
           this.input.wasPressed('attack'));
-      if (fc.elapsed >= fc.duration || skip) {
+      if (fc.elapsed >= 6.4 || skip) {
+        this.audio.stopActiveVoice();
         this.fatalityCutscene = null;
         this.audio.setMusicDuck(false);
         if (!this.evolutionCutscene) {
@@ -2741,11 +2745,11 @@ export class BattleScene {
       }
     }
 
-    // Directional movement (slightly slowed while charging a Special Attack!)
+    // Directional movement — Poké Arena 2D snappy 60 FPS kinetic feel (slightly slowed while charging a Special Attack!)
     if (f.dashTimer <= 0 && !f.castingMove && !f.isCharging) {
-      const airBoost = f.z > 1 ? 1.15 : 1.0;
-      const chargeSlow = f.specialChargeTime > 0.14 ? 0.72 : 1.0;
-      const speed = f.member.stats.moveSpeed * airBoost * chargeSlow;
+      const airBoost = f.z > 1 ? 1.18 : 1.0;
+      const chargeSlow = f.specialChargeTime > 0.14 ? 0.78 : 1.0;
+      const speed = f.member.stats.moveSpeed * 1.18 * airBoost * chargeSlow;
       f.vx = move.x * speed;
       f.vy = move.y * speed;
       if (move.x !== 0 || move.y !== 0) {
@@ -2848,8 +2852,8 @@ export class BattleScene {
   }
 
   private getMoveCooldown(move: MoveDef): number {
-    // Higher tactical cooldowns so Pokémon don't spam attacks; Speed stat controls recovery speed!
-    return Math.max(1.1, Number((move.cooldown * 1.75).toFixed(2)));
+    // Brisk Poké Arena 2D combat rhythm — responsive dodging & clashing!
+    return Math.max(0.72, Number((move.cooldown * 1.22).toFixed(2)));
   }
 
   private tryUseMove(fighter: Fighter, move: MoveDef, target: Fighter, slotIndex = 1): boolean {
@@ -2889,7 +2893,7 @@ export class BattleScene {
     fighter.facingX = dir.x;
     fighter.facingY = dir.y;
     fighter.castingMove = move;
-    fighter.castTimer = move.castTime * 0.72;
+    fighter.castTimer = move.castTime * 0.55;
     fighter.castDirX = dir.x;
     fighter.castDirY = dir.y;
     fighter.vx *= 0.2;
@@ -3789,6 +3793,44 @@ export class BattleScene {
   }
 
   private updateAttacks(dt: number): void {
+    // Poké Arena 2D signature Mid-Air Projectile & Beam Clashing!
+    for (let i = this.attacks.length - 1; i >= 0; i--) {
+      const a = this.attacks[i];
+      if (a.hasHit || a.move.archetype !== 'projectile') continue;
+      for (let j = i - 1; j >= 0; j--) {
+        const b = this.attacks[j];
+        if (b.hasHit || b.move.archetype !== 'projectile' || a.ownerIsEnemy === b.ownerIsEnemy) continue;
+        const clashDist = (a.move.radius || 10) + (b.move.radius || 10) + 6;
+        if (Math.hypot(a.x - b.x, a.y - b.y) <= clashDist) {
+          const mx = (a.x + b.x) * 0.5;
+          const my = (a.y + b.y) * 0.5;
+          const powA = a.move.power * (a.chargeMult ?? 1);
+          const powB = b.move.power * (b.chargeMult ?? 1);
+          this.spawnBurst(mx, my, '#fef08a', 14);
+          this.spawnBurst(mx, my, a.move.color, 8);
+          this.spawnText(mx, my - 18, 'CLASH!', '#fef08a', 0.92);
+          this.audio.play('hit_normal', 0.28);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.035);
+          if (powA > powB * 1.28) {
+            b.hasHit = true;
+            this.attacks.splice(j, 1);
+            i -= 1;
+          } else if (powB > powA * 1.28) {
+            a.hasHit = true;
+            this.attacks.splice(i, 1);
+            break;
+          } else {
+            a.hasHit = true;
+            b.hasHit = true;
+            this.attacks.splice(i, 1);
+            this.attacks.splice(j, 1);
+            i -= 1;
+            break;
+          }
+        }
+      }
+    }
+
     for (let i = this.attacks.length - 1; i >= 0; i--) {
       const a = this.attacks[i];
       a.elapsed += dt;
