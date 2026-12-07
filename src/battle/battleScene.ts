@@ -2381,13 +2381,17 @@ export class BattleScene {
       const fc = this.fatalityCutscene;
       const prev = fc.elapsed;
       fc.elapsed += dt;
-      // Trainer cries in despair ("NOOOOOOOO!! PLEASE DON'T!!") right during the fatality!
-      if (fc.trainerDespair && prev < 0.7 && fc.elapsed >= 0.7) {
-        this.audio.playTrainerDespairVoice(
-          fc.trainerDespair.trainerGender,
-          fc.trainerDespair.cryLine,
-          0.54,
-        );
+      // Strictly ONE high-pitched desperate scream during the fatality (no overlapping or piled-up voices!)
+      if (prev < 1.65 && fc.elapsed >= 1.65) {
+        if (fc.trainerDespair) {
+          this.audio.playTrainerDespairVoice(
+            fc.trainerDespair.trainerGender,
+            fc.trainerDespair.cryLine,
+            0.96,
+          );
+        } else {
+          this.audio.play(fc.screamId, 0.92);
+        }
       }
       if (prev < 2.1 && fc.elapsed >= 2.1) {
         if (fc.variant === 'fire_inferno' || fc.variant === 'bonfire_roast') {
@@ -2404,19 +2408,8 @@ export class BattleScene {
           this.audio.playContextualAttack('water', 0.36);
         }
       }
-      // Play realistic gender-matched scream while victim is being executed!
-      if (prev < 2.4 && fc.elapsed >= 2.4) {
-        this.audio.play(fc.screamId, 0.42);
-      }
-      if (fc.trainerDespair && prev < 3.1 && fc.elapsed >= 3.1) {
-        this.audio.playTrainerDespairVoice(
-          fc.trainerDespair.trainerGender,
-          'Nooooo! Please stop!',
-          0.52,
-        );
-      }
       if (prev < 3.55 && fc.elapsed >= 3.55) {
-        this.audio.play(fc.variant === 'dash_shred' ? 'melee_slash' : 'fire_beam', 0.28);
+        this.audio.play(fc.variant === 'dash_shred' || fc.variant === 'bisect_slash' ? 'melee_slash' : 'fire_beam', 0.28);
       }
       if (prev < 4.82 && fc.elapsed >= 4.82) {
         this.audio.play('hit_super', 0.36);

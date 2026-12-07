@@ -21,6 +21,7 @@ export class AudioManager {
   private musicDucked = false;
   private voiceDuckCount = 0;
   private activeVoiceNode: AudioBufferSourceNode | null = null;
+  private voiceRequestSeq = 0;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -193,16 +194,49 @@ export class AudioManager {
    * - Auto-loads the MP3 if not yet cached
    * - Ducks background music to 14% while speaking, then smoothly restores it when done!
    */
+  public stopActiveVoice(): void {
+    this.voiceRequestSeq += 1;
+    if (this.activeVoiceNode) {
+      try {
+        this.activeVoiceNode.stop();
+      } catch {
+        // already ended
+      }
+      this.activeVoiceNode = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    this.voiceDuckCount = 0;
+    this.applyMusicGain();
+  }
+
   public playVoice(sfxId: string, volume = 1.0): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
+    // Increment sequence & stop any currently playing voice immediately so nothing EVER overlaps or piles up!
+    const mySeq = ++this.voiceRequestSeq;
+    if (this.activeVoiceNode) {
+      try {
+        this.activeVoiceNode.stop();
+      } catch {
+        // already ended
+      }
+      this.activeVoiceNode = null;
+    }
+
     void (async () => {
       await this.tryLoadAudioFile(sfxId);
+      if (mySeq !== this.voiceRequestSeq) return; // A newer voice took over while loading
       const buf = this.fileBuffers.get(sfxId);
       if (!buf || buf === 'missing') return;
 
-      // Stop any previous overlapping character voice
+      // Double-check no other voice started before us
       if (this.activeVoiceNode) {
         try {
           this.activeVoiceNode.stop();
@@ -216,7 +250,7 @@ export class AudioManager {
       const gain = ctx.createGain();
       src.buffer = buf;
       // Clear, comfortable speech gain (clearly louder than ducked BGM without hurting ears!)
-      gain.gain.value = Math.min(1.05, Math.max(0.58, volume * 0.82));
+      gain.gain.value = Math.min(1.05, Math.max(0.58, volume * 0.86));
       src.connect(gain);
       gain.connect(ctx.destination);
 
@@ -249,8 +283,8 @@ export class AudioManager {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    if (sfxId.startsWith('voice_')) {
-      this.playVoice(sfxId, Math.max(0.95, volume));
+    if (sfxId.startsWith('voice_') || sfxId.startsWith('scream_')) {
+      this.playVoice(sfxId, Math.max(0.92, volume));
       return;
     }
 
@@ -259,8 +293,7 @@ export class AudioManager {
       const src = ctx.createBufferSource();
       const gain = ctx.createGain();
       src.buffer = cached;
-      const isScream = sfxId.startsWith('scream_');
-      gain.gain.value = isScream ? Math.min(2.0, volume * 2.6) : volume * 2;
+      gain.gain.value = volume * 2;
       src.connect(gain);
       gain.connect(ctx.destination);
       src.start();

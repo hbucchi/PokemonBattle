@@ -150,7 +150,29 @@ function getFatalitySprite(id: string): HTMLImageElement | null {
   return null;
 }
 
+function getFatalityVfx(id: string): HTMLImageElement | null {
+  const key = `vfx_file:${id}`;
+  const cached = spriteCache.get(key);
+  if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;
+  if (cached === 'loading' || cached === 'missing') return null;
+
+  spriteCache.set(key, 'loading');
+  const img = new Image();
+  img.onload = () => spriteCache.set(key, img);
+  img.onerror = () => spriteCache.set(key, 'missing');
+  img.src = `./vfx/${id}.png`;
+  return null;
+}
+
 export function preloadFatalitySprites(): void {
+  for (const id of [
+    'fatality_slash_arc',
+    'fatality_slash_bg',
+    'fatality_inferno_pillar',
+    'fatality_inferno_bg',
+  ]) {
+    getFatalityVfx(id);
+  }
   for (const id of [
     'vfx_fire',
     'vfx_water',
@@ -254,6 +276,10 @@ export function renderFatalityCutscene(
   const elecOrbImg = getFatalitySprite('vfx_orb_electric');
   const waterDropImg = getFatalitySprite('vfx_drop_water');
   const fireOrbImg = getFatalitySprite('vfx_orb_fire');
+  const slashArcImg = getFatalityVfx('fatality_slash_arc');
+  const slashBgImg = getFatalityVfx('fatality_slash_bg');
+  const infernoPillarImg = getFatalityVfx('fatality_inferno_pillar');
+  const infernoBgImg = getFatalityVfx('fatality_inferno_bg');
 
   ctx.save();
 
@@ -277,6 +303,37 @@ export function renderFatalityCutscene(
   bg.addColorStop(1, '#040102');
   ctx.fillStyle = bg;
   ctx.fillRect(-20, -20, width + 40, height + 40);
+
+  // Gemini Anime Finisher Backdrops for Cut-in-Half and Burning-Alive fatalities!
+  if (fc.variant === 'bisect_slash' && slashBgImg) {
+    const bgAlpha =
+      t < 2.1 ? Math.min(0.62, (t / 2.1) * 0.62) : t < 5.0 ? 0.9 : Math.max(0.45, 0.9 - (t - 5.0) * 0.25);
+    const pulse = 1.02 + Math.sin(t * 9) * 0.03;
+    ctx.save();
+    ctx.globalAlpha = bgAlpha;
+    ctx.drawImage(
+      slashBgImg,
+      (width * (1 - pulse)) / 2,
+      (height * (1 - pulse)) / 2,
+      width * pulse,
+      height * pulse,
+    );
+    ctx.restore();
+  } else if ((fc.variant === 'fire_inferno' || fc.variant === 'bonfire_roast') && infernoBgImg) {
+    const bgAlpha =
+      t < 2.0 ? Math.min(0.58, (t / 2.0) * 0.58) : t < 5.2 ? 0.88 : Math.max(0.42, 0.88 - (t - 5.2) * 0.22);
+    const pulse = 1.03 + Math.sin(t * 8) * 0.035;
+    ctx.save();
+    ctx.globalAlpha = bgAlpha;
+    ctx.drawImage(
+      infernoBgImg,
+      (width * (1 - pulse)) / 2,
+      (height * (1 - pulse)) / 2,
+      width * pulse,
+      height * pulse,
+    );
+    ctx.restore();
+  }
 
   // Dark stone battle floor
   ctx.fillStyle = '#1c1917';
@@ -648,18 +705,33 @@ export function renderFatalityCutscene(
         const size = 64 + frac * 54;
         ctx.drawImage(fireSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, fx - size / 2, fy - size / 2, size, size);
       }
-      if (bp >= 0.72) {
-        const pillarPositions = [
-          { dx: -36, dy: -22, sz: 108, phase: 0 },
-          { dx: 36, dy: -20, sz: 108, phase: 1 },
-          { dx: 0, dy: -46, sz: 136, phase: 2 },
-          { dx: -18, dy: -94, sz: 98, phase: 1 },
-          { dx: 22, dy: -98, sz: 98, phase: 0 },
-        ];
-        for (const p of pillarPositions) {
-          const frame = Math.floor(t * 10 + p.phase) % 3;
-          const wobbleX = Math.sin(t * 10 + p.phase * 2) * 5;
-          ctx.drawImage(fireSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, vicX + p.dx + wobbleX - p.sz / 2, vicY + p.dy - p.sz / 2, p.sz, p.sz);
+      if (bp >= 0.65) {
+        if (infernoPillarImg) {
+          const roar = Math.min(1, (bp - 0.65) / 0.35);
+          const flipX = Math.floor(t * 11) % 2 === 0 ? 1 : -1;
+          const wobbleW = (240 + Math.sin(t * 22) * 18) * (0.65 + roar * 0.45);
+          const wobbleH = (275 + Math.cos(t * 19) * 20) * (0.65 + roar * 0.45);
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          ctx.globalAlpha = 0.96 * bFade;
+          ctx.imageSmoothingEnabled = true;
+          ctx.translate(vicX, vicY + 20);
+          ctx.scale(flipX, 1);
+          ctx.drawImage(infernoPillarImg, -wobbleW / 2, -wobbleH, wobbleW, wobbleH);
+          ctx.restore();
+        } else {
+          const pillarPositions = [
+            { dx: -36, dy: -22, sz: 108, phase: 0 },
+            { dx: 36, dy: -20, sz: 108, phase: 1 },
+            { dx: 0, dy: -46, sz: 136, phase: 2 },
+            { dx: -18, dy: -94, sz: 98, phase: 1 },
+            { dx: 22, dy: -98, sz: 98, phase: 0 },
+          ];
+          for (const p of pillarPositions) {
+            const frame = Math.floor(t * 10 + p.phase) % 3;
+            const wobbleX = Math.sin(t * 10 + p.phase * 2) * 5;
+            ctx.drawImage(fireSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, vicX + p.dx + wobbleX - p.sz / 2, vicY + p.dy - p.sz / 2, p.sz, p.sz);
+          }
         }
       }
     } else if (fc.variant === 'psychic_crush' && psychicSheet) {
@@ -770,18 +842,34 @@ export function renderFatalityCutscene(
     } else if (fc.variant === 'bisect_slash') {
       const slashP = Math.min(1, (t - 2.15) / 0.55);
       const cutY = vicY - 46;
+      if (slashArcImg && t >= 2.12 && t <= 3.35) {
+        const arcP = (t - 2.12) / 1.23;
+        const arcFade = arcP < 0.55 ? 1 : Math.max(0, 1 - (arcP - 0.55) / 0.45);
+        const arcW = 440;
+        const arcH = 310;
+        const revealFrac = Math.min(1, arcP * 3.1);
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = arcFade * bFade;
+        ctx.imageSmoothingEnabled = true;
+        ctx.beginPath();
+        ctx.rect(vicX - arcW * 0.52, cutY - arcH * 0.52, arcW * revealFrac, arcH);
+        ctx.clip();
+        ctx.drawImage(slashArcImg, vicX - arcW * 0.52, cutY - arcH * 0.52, arcW, arcH);
+        ctx.restore();
+      }
       if (t >= 2.15 && t <= 3.15) {
         ctx.save();
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 10 * (1 - Math.max(0, t - 2.75) / 0.4);
+        ctx.lineWidth = 8 * (1 - Math.max(0, t - 2.75) / 0.4);
         ctx.shadowColor = '#ef4444';
         ctx.shadowBlur = 18;
         ctx.beginPath();
-        ctx.moveTo(vicX - 150, cutY - 22);
-        ctx.lineTo(vicX - 150 + 300 * slashP, cutY + 14 * slashP);
+        ctx.moveTo(vicX - 150, cutY + 26);
+        ctx.lineTo(vicX - 150 + 300 * slashP, cutY + 26 - 52 * slashP);
         ctx.stroke();
         ctx.strokeStyle = '#dc2626';
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 3.5;
         ctx.stroke();
         ctx.restore();
       }
@@ -888,8 +976,20 @@ export function renderFatalityCutscene(
         ctx.stroke();
       }
       ctx.restore();
-      // Roaring pixel-art flames engulfing the victim
-      if (fireSheet) {
+      // Roaring Gemini anime fire pillar engulfing the victim over the bonfire logs!
+      if (infernoPillarImg) {
+        const flipX = Math.floor(t * 10) % 2 === 0 ? 1 : -1;
+        const wobbleW = (230 + Math.sin(t * 20) * 16) * (0.45 + fireBuild * 0.65);
+        const wobbleH = (265 + Math.cos(t * 17) * 18) * (0.45 + fireBuild * 0.65);
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = 0.96 * bFade;
+        ctx.imageSmoothingEnabled = true;
+        ctx.translate(vicX, vicY + 22);
+        ctx.scale(flipX, 1);
+        ctx.drawImage(infernoPillarImg, -wobbleW / 2, -wobbleH, wobbleW, wobbleH);
+        ctx.restore();
+      } else if (fireSheet) {
         const flames = [
           { dx: -40, dy: -26, sz: 96, phase: 0 },
           { dx: 40, dy: -24, sz: 96, phase: 1 },
