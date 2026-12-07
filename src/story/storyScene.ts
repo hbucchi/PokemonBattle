@@ -4,7 +4,9 @@ import type { PartyMember } from '../battle/entities';
 import { getMinSpawnLevel, MYTHICAL_LV50_IDS, RARE_LV40_IDS } from '../data/evolutions';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
 import { getTypeMultiplier } from '../data/types';
+import { MartTier } from '../data/items';
 import { InputManager } from '../engine/input';
+import { KANTO_TRAINER_BATTLES, KANTO_WILD_POOLS } from './kantoData';
 import {
   isTileSolid,
   STORY_MAPS,
@@ -211,6 +213,10 @@ export class StoryScene {
       voiceGroup?: VoiceGroup;
       posePrefix?: string;
       powerTier?: 'weak' | 'normal' | 'strong';
+      prizeMoney?: number;
+      grantKeyItem?: string;
+      grantStoryFlag?: string;
+      isChampion?: boolean;
       victoryLines: string[];
     },
     roster: Array<{ speciesId: string; level: number }>,
@@ -219,6 +225,15 @@ export class StoryScene {
   ) => void;
   private hasBadgeCheck?: (badgeName: string) => boolean;
   private onHealParty?: () => void;
+  private fireRedHooks?: {
+    getBadgeCount: () => number;
+    hasKeyItem: (id: string) => boolean;
+    grantKeyItem: (id: string) => boolean;
+    hasStoryFlag: (flag: string) => boolean;
+    setStoryFlag: (flag: string) => void;
+    addItem: (itemId: string, qty: number) => void;
+    onOpenMart: (tier: MartTier, cityName: string) => void;
+  };
   private starterStateProvider?: () => {
     hasStarter: boolean;
     starterSpeciesId?: string;
@@ -232,6 +247,30 @@ export class StoryScene {
   ) {
     for (const id of STORY_SPRITE_IDS) getStorySprite(id);
     this.syncMusic();
+  }
+
+  public setFireRedProgressHooks(hooks: {
+    getBadgeCount: () => number;
+    hasKeyItem: (id: string) => boolean;
+    grantKeyItem: (id: string) => boolean;
+    hasStoryFlag: (flag: string) => boolean;
+    setStoryFlag: (flag: string) => void;
+    addItem: (itemId: string, qty: number) => void;
+    onOpenMart: (tier: MartTier, cityName: string) => void;
+  }): void {
+    this.fireRedHooks = hooks;
+  }
+
+  public getCurrentMapId(): StoryMapId {
+    return this.mapId;
+  }
+
+  private getStepDuration(): number {
+    const map = STORY_MAPS[this.mapId];
+    if (map?.isOutdoor && this.fireRedHooks?.hasKeyItem('bicycle')) {
+      return TILE_STEP_DURATION / 1.45;
+    }
+    return TILE_STEP_DURATION;
   }
 
   private snapToTile(tx: number, ty: number, facing?: CardinalDir): void {
@@ -298,7 +337,11 @@ export class StoryScene {
         keepExactLevels?: boolean;
         voiceGroup?: VoiceGroup;
         posePrefix?: string;
-      powerTier?: 'weak' | 'normal' | 'strong';
+        powerTier?: 'weak' | 'normal' | 'strong';
+        prizeMoney?: number;
+        grantKeyItem?: string;
+        grantStoryFlag?: string;
+        isChampion?: boolean;
         victoryLines: string[];
       },
       roster: Array<{ speciesId: string; level: number }>,
@@ -311,17 +354,60 @@ export class StoryScene {
 
   public syncMusic(): void {
     this.audio.setMusicDuck(false);
-    if (this.mapId === 'cerulean_city' || this.mapId === 'cerulean_gym') {
+    if (
+      this.mapId === 'cerulean_city' ||
+      this.mapId === 'cerulean_gym' ||
+      this.mapId === 'vermilion_city' ||
+      this.mapId === 'ss_anne' ||
+      this.mapId === 'vermilion_gym' ||
+      this.mapId === 'celadon_city' ||
+      this.mapId === 'celadon_gym' ||
+      this.mapId === 'saffron_city' ||
+      this.mapId === 'saffron_gym' ||
+      this.mapId === 'cinnabar_island' ||
+      this.mapId === 'cinnabar_gym'
+    ) {
       this.audio.playMusic('bgm_cerulean_city', 0.21);
     } else if (
       this.mapId === 'pewter_city' ||
       this.mapId === 'pewter_pokecenter' ||
-      this.mapId === 'pewter_gym'
+      this.mapId === 'pewter_gym' ||
+      this.mapId === 'viridian_city' ||
+      this.mapId === 'viridian_mart' ||
+      this.mapId === 'viridian_gym' ||
+      this.mapId === 'lavender_town' ||
+      this.mapId === 'fuchsia_city' ||
+      this.mapId === 'fuchsia_gym' ||
+      this.mapId === 'indigo_plateau' ||
+      this.mapId.startsWith('league_')
     ) {
       this.audio.playMusic('bgm_pewter_city', 0.22);
-    } else if (this.mapId === 'route_1' || this.mapId === 'route1_house') {
+    } else if (
+      this.mapId === 'route_1' ||
+      this.mapId === 'route1_house' ||
+      this.mapId === 'route_3' ||
+      this.mapId === 'route_4' ||
+      this.mapId === 'route_24_25' ||
+      this.mapId === 'route_5_6' ||
+      this.mapId === 'route_8_7'
+    ) {
       this.audio.playMusic('bgm_route_classical_1', 0.21);
-    } else if (this.mapId === 'route_2') {
+    } else if (
+      this.mapId === 'route_2' ||
+      this.mapId === 'viridian_forest' ||
+      this.mapId === 'mt_moon' ||
+      this.mapId === 'route_9_10' ||
+      this.mapId === 'rock_tunnel' ||
+      this.mapId === 'pokemon_tower' ||
+      this.mapId === 'rocket_hideout' ||
+      this.mapId === 'silph_co' ||
+      this.mapId === 'route_12_15' ||
+      this.mapId === 'safari_zone' ||
+      this.mapId === 'route_21_sea' ||
+      this.mapId === 'pokemon_mansion' ||
+      this.mapId === 'route_22_23' ||
+      this.mapId === 'victory_road'
+    ) {
       this.audio.playMusic('bgm_route_classical_2', 0.21);
     } else {
       this.audio.playMusic('bgm_pallet_town', 0.22);
@@ -457,6 +543,10 @@ export class StoryScene {
       voiceGroup?: VoiceGroup;
       posePrefix?: string;
       powerTier?: 'weak' | 'normal' | 'strong';
+      prizeMoney?: number;
+      grantKeyItem?: string;
+      grantStoryFlag?: string;
+      isChampion?: boolean;
       victoryLines: string[];
     };
     roster: Array<{ speciesId: string; level: number }>;
@@ -491,14 +581,14 @@ export class StoryScene {
   }
 
   private triggerWildGrassEncounter(): void {
-    const isRoute2 = this.mapId === 'route_2';
-    const wildPool = isRoute2
-      ? ['pidgey', 'rattata', 'caterpie', 'weedle', 'pikachu']
-      : ['pidgey', 'rattata'];
-    const speciesId = wildPool[Math.floor(Math.random() * wildPool.length)];
-    const level = isRoute2
-      ? 4 + Math.floor(Math.random() * 4) // Lv. 4–7 on Route 2
-      : 2 + Math.floor(Math.random() * 4); // Lv. 2–5 on Pallet Town / Route 1
+    const poolDef = KANTO_WILD_POOLS[this.mapId] ?? {
+      minLevel: 2,
+      maxLevel: 5,
+      species: ['pidgey', 'rattata'],
+    };
+    const speciesId = poolDef.species[Math.floor(Math.random() * poolDef.species.length)];
+    const span = Math.max(1, poolDef.maxLevel - poolDef.minLevel + 1);
+    const level = poolDef.minLevel + Math.floor(Math.random() * span);
     this.audio.play('grass_cast', 0.28);
     this.onWildEncounter?.(speciesId, level, false, this.getVisibleBattleObstacles());
   }
@@ -605,12 +695,13 @@ export class StoryScene {
     // Advance any in-progress 1-tile step first (always completes onto exact tile center!)
     let remDt = dt;
     let justFinishedStep = false;
+    const stepDur = this.getStepDuration();
     if (this.stepProgress < 1) {
       this.isMoving = true;
-      this.walkAnim += dt * 8.5;
-      const needed = (1 - this.stepProgress) * TILE_STEP_DURATION;
+      this.walkAnim += dt * (stepDur < TILE_STEP_DURATION ? 11.5 : 8.5);
+      const needed = (1 - this.stepProgress) * stepDur;
       if (remDt < needed) {
-        this.stepProgress += remDt / TILE_STEP_DURATION;
+        this.stepProgress += remDt / stepDur;
         return;
       }
       remDt -= needed;
@@ -700,15 +791,76 @@ export class StoryScene {
       return;
     }
 
+    const stepDur = this.getStepDuration();
     this.stepFromX = this.tileX;
     this.stepFromY = this.tileY;
     this.tileX = nx;
     this.tileY = ny;
     this.stepParity = (this.stepParity + 1) % 2;
     this.stepStartedFromRest = fromRest;
-    this.stepProgress = Math.min(0.99, Math.max(0, carryDt / TILE_STEP_DURATION));
-    this.walkAnim += carryDt * 8.5;
+    this.stepProgress = Math.min(0.99, Math.max(0, carryDt / stepDur));
+    this.walkAnim += carryDt * (stepDur < TILE_STEP_DURATION ? 11.5 : 8.5);
     this.isMoving = true;
+  }
+
+  private getWarpGateBlockLines(toMap: StoryMapId): string[] | null {
+    const h = this.fireRedHooks;
+    if (!h) return null;
+    if (toMap === 'ss_anne' && !h.hasKeyItem('ss_ticket')) {
+      return [
+        'SAILOR: Welcome to the S.S. ANNE! Sorry, you need an S.S. TICKET to board!',
+        'Tip: Visit BILL at the Sea Cottage north of CERULEAN CITY (ROUTE 24 & 25)!',
+      ];
+    }
+    if (toMap === 'vermilion_gym' && !h.hasKeyItem('hm01_cut')) {
+      return [
+        'A thorny shrub blocks the entrance to VERMILION GYM!',
+        'Tip: Board the S.S. ANNE in VERMILION HARBOR and help the CAPTAIN to receive HM01 CUT!',
+      ];
+    }
+    if (toMap === 'saffron_city' && !h.hasKeyItem('tea')) {
+      return [
+        'SAFFRON GUARD: Gee, I\'m awfully thirsty... Oh, wait there, the road\'s closed!',
+        'Tip: Visit the old lady in CELADON CITY to get some refreshing TEA for the guards!',
+      ];
+    }
+    if (toMap === 'route_21_sea' && !h.hasKeyItem('hm03_surf')) {
+      return [
+        'The ocean waves are too deep to cross on foot!',
+        'Tip: Explore the SAFARI ZONE in FUCHSIA CITY and talk to the WARDEN for HM03 SURF!',
+      ];
+    }
+    if (toMap === 'cinnabar_gym' && !h.hasKeyItem('secret_key')) {
+      return [
+        'CINNABAR GYM\'s door is locked tight!',
+        'Tip: Search the ruined POKéMON MANSION in CINNABAR ISLAND to find the SECRET KEY!',
+      ];
+    }
+    if (toMap === 'viridian_gym' && h.getBadgeCount() < 7) {
+      return [
+        'The VIRIDIAN CITY GYM doors are locked... The GYM LEADER is away!',
+        `Collect 7 KANTO BADGES first (You currently have ${h.getBadgeCount()}/7).`,
+      ];
+    }
+    if (toMap === 'victory_road' && h.getBadgeCount() < 8) {
+      return [
+        'BADGE CHECK GUARD: Only TRAINERS with all 8 KANTO BADGES may pass into VICTORY ROAD!',
+        `You currently have ${h.getBadgeCount()}/8 BADGES.`,
+      ];
+    }
+    if (toMap === 'league_bruno' && !h.hasStoryFlag('e4_lorelei_beaten')) {
+      return ['The door is sealed! Defeat ELITE FOUR LORELEI first to advance!'];
+    }
+    if (toMap === 'league_agatha' && !h.hasStoryFlag('e4_bruno_beaten')) {
+      return ['The door is sealed! Defeat ELITE FOUR BRUNO first to advance!'];
+    }
+    if (toMap === 'league_lance' && !h.hasStoryFlag('e4_agatha_beaten')) {
+      return ['The door is sealed! Defeat ELITE FOUR AGATHA first to advance!'];
+    }
+    if (toMap === 'league_champion' && !h.hasStoryFlag('e4_lance_beaten')) {
+      return ['The door is sealed! Defeat ELITE FOUR LANCE first to face the CHAMPION!'];
+    }
+    return null;
   }
 
   /**
@@ -723,6 +875,14 @@ export class StoryScene {
     if (this.warpCooldown <= 0) {
       const warp = map.warps.find((w) => w.x === tx && w.y === ty);
       if (warp) {
+        const blockLines = this.getWarpGateBlockLines(warp.toMap);
+        if (blockLines) {
+          this.isMoving = false;
+          this.autoWalkPath = [];
+          this.warpCooldown = 0.35;
+          this.openDialog(blockLines);
+          return true;
+        }
         this.isMoving = false;
         this.autoWalkPath = [];
         this.audio.play('sfx_room_door', 0.16);
@@ -866,13 +1026,29 @@ export class StoryScene {
             'PROF. OAK: Welcome, RED! Before you set off on your journey, you need your very own POKéMON!',
             'PROF. OAK: Walk over to the table on my right and choose one of the 3 POKé BALLS: BULBASAUR, CHARMANDER, or SQUIRTLE!',
           ]);
+        } else if (
+          this.fireRedHooks?.hasKeyItem('oaks_parcel') &&
+          !this.fireRedHooks?.hasKeyItem('pokedex')
+        ) {
+          this.fireRedHooks.grantKeyItem('pokedex');
+          this.fireRedHooks.grantKeyItem('town_map');
+          this.fireRedHooks.addItem('poke_ball', 5);
+          this.audio.play('catch_success', 0.28);
+          this.openDialog([
+            'PROF. OAK: Oh! This is the custom POKé BALL I ordered! Thank you, RED!',
+            'PROF. OAK: I have a big request for you! On the desk there is my invention, the POKéDEX!',
+            'PROF. OAK: It automatically records data on POKéMON you\'ve seen or caught! Take this POKéDEX, TOWN MAP, and 5 POKé BALLS!',
+            'RED received the POKéDEX, TOWN MAP, and 5× POKé BALL! To make a complete guide on all the POKéMON in KANTO — that was my dream!',
+          ]);
         } else {
           const starterName = st?.starterSpeciesId
             ? POKEMON_SPECIES[st.starterSpeciesId]?.name.toUpperCase() ?? 'your partner'
             : 'your partner';
           this.openDialog([
-            `PROF. OAK: Look how happy ${starterName} is! Train hard, learn new moves, and grow from LEARNING to MATURE!`,
-            'PROF. OAK: My nephew GARY is right over there if you want a challenging battle anytime!',
+            `PROF. OAK: Look how happy ${starterName} is! Train hard and challenge all 8 KANTO GYMS to reach INDIGO PLATEAU!`,
+            !this.fireRedHooks?.hasKeyItem('pokedex')
+              ? 'PROF. OAK: By the way, stop by the VIRIDIAN CITY POKé MART — the clerk has a parcel for me!'
+              : 'PROF. OAK: My nephew GARY is right over there if you want a challenging battle anytime!',
           ]);
         }
         return true;
@@ -1224,6 +1400,282 @@ export class StoryScene {
         );
         return true;
       }
+      // === FIRERED KANTO EXPANSION: NURSE JOYS, POKé MARTS, KEY ITEMS & TRAINERS ===
+      if (npc.id.endsWith('_nurse')) {
+        this.lastSafePoint = {
+          mapId: this.mapId,
+          x: this.tileX,
+          y: this.tileY,
+          label: map.title,
+        };
+        this.onHealParty?.();
+        this.audio.play('catch_success', 0.25);
+        this.openDialog([
+          ...npc.lines,
+          'Your POKéMON have been restored to full health, energy, and stamina — and your respawn checkpoint was updated!',
+        ]);
+        return true;
+      }
+
+      if (npc.id.startsWith('mart_')) {
+        const h = this.fireRedHooks;
+        if (
+          npc.id === 'mart_viridian' &&
+          h &&
+          !h.hasKeyItem('oaks_parcel') &&
+          !h.hasKeyItem('pokedex')
+        ) {
+          h.grantKeyItem('oaks_parcel');
+          this.audio.play('catch_success', 0.28);
+          this.openDialog([
+            'CLERK: Hey! You came from PALLET TOWN! You know PROF. OAK, right?',
+            'CLERK: His order came in. Will you take it to him?',
+            'RED received OAK\'S PARCEL! Deliver it to PROF. OAK in PALLET TOWN LAB!',
+          ]);
+          return true;
+        }
+        const tierMap: Record<string, { tier: MartTier; label: string }> = {
+          mart_viridian: { tier: 'early', label: 'VIRIDIAN POKé MART' },
+          mart_cerulean: { tier: 'early', label: 'CERULEAN POKé MART' },
+          mart_vermilion: { tier: 'mid', label: 'VERMILION POKé MART' },
+          mart_lavender: { tier: 'mid', label: 'LAVENDER POKé MART' },
+          mart_celadon: { tier: 'celadon', label: 'CELADON DEPT. STORE' },
+          mart_saffron: { tier: 'celadon', label: 'SAFFRON POKé MART' },
+          mart_fuchsia: { tier: 'late', label: 'FUCHSIA POKé MART' },
+          mart_cinnabar: { tier: 'late', label: 'CINNABAR POKé MART' },
+          mart_league: { tier: 'league', label: 'INDIGO PLATEAU MART' },
+        };
+        const info = tierMap[npc.id] ?? { tier: 'early' as MartTier, label: 'POKé MART' };
+        this.fireRedHooks?.onOpenMart(info.tier, info.label);
+        return true;
+      }
+
+      if (npc.id === 'npc_bill') {
+        const h = this.fireRedHooks;
+        if (h && !h.hasKeyItem('ss_ticket')) {
+          h.grantKeyItem('ss_ticket');
+          this.audio.play('catch_success', 0.28);
+          this.openDialog([
+            'BILL: Hiya! I\'m a POKéMANIAC! Call me BILL! Thanks for helping me out of that teleporter jam!',
+            'BILL: I have to thank you... Oh, here! Maybe this\'ll do! It\'s a ticket for the luxury cruise liner S.S. ANNE in VERMILION CITY!',
+            'RED received the S.S. TICKET! Head south from CERULEAN CITY to VERMILION HARBOR!',
+          ]);
+        } else {
+          this.openDialog([
+            'BILL: Enjoy the S.S. ANNE cruise in VERMILION CITY! Say hi to the CAPTAIN for me!',
+          ]);
+        }
+        return true;
+      }
+
+      if (npc.id === 'npc_fan_club_chairman') {
+        const h = this.fireRedHooks;
+        if (h && !h.hasKeyItem('bicycle')) {
+          h.grantKeyItem('bicycle');
+          this.audio.play('catch_success', 0.28);
+          this.openDialog([
+            'CHAIRMAN: I chair the POKéMON FAN CLUB! My favorite RAPIDASH is cute, lovely, smart, plus amazing!',
+            'CHAIRMAN: Oh, thank you for listening! Here, take this brand-new BICYCLE!',
+            'RED received the BICYCLE! You now zoom 45% faster across all outdoor KANTO roads!',
+          ]);
+        } else {
+          this.openDialog(['CHAIRMAN: Enjoy your BICYCLE! Ride swiftly across all of KANTO!']);
+        }
+        return true;
+      }
+
+      if (npc.id === 'npc_ss_captain') {
+        const h = this.fireRedHooks;
+        if (h && !h.hasKeyItem('hm01_cut')) {
+          h.grantKeyItem('hm01_cut');
+          this.audio.play('catch_success', 0.28);
+          this.openDialog([
+            'CAPTAIN: Ooargh... I feel hideous... Urrp! Seasick...',
+            'RED rubbed the CAPTAIN\'s back! Rub-a-dub... Rub-a-dub...',
+            'CAPTAIN: Whew! Thank you! I feel much better! Here, take HM01 CUT — now you can clear the shrub blocking VERMILION GYM!',
+            'RED received HM01 CUT!',
+          ]);
+        } else {
+          this.openDialog([
+            'CAPTAIN: Thanks again, matey! With HM01 CUT you can enter VERMILION GYM and challenge LT. SURGE!',
+          ]);
+        }
+        return true;
+      }
+
+      if (npc.id === 'npc_tea_lady') {
+        const h = this.fireRedHooks;
+        if (h && !h.hasKeyItem('tea')) {
+          h.grantKeyItem('tea');
+          this.audio.play('catch_success', 0.28);
+          this.openDialog([
+            'OLD LADY: Oh, you look thirsty from all that traveling! Nothing beats my freshly brewed CELADON TEA!',
+            'RED received TEA! Give this to the thirsty guards at the SAFFRON CITY GATE!',
+          ]);
+        } else {
+          this.openDialog(['OLD LADY: The SAFFRON CITY guards love my TEA! They\'ll let you right through!']);
+        }
+        return true;
+      }
+
+      if (npc.id === 'saffron_guard_west') {
+        const h = this.fireRedHooks;
+        if (h?.hasKeyItem('tea')) {
+          this.openDialog([
+            'GUARD: Oh, that TEA looks delicious! Mind if I have a sip? ...Gulp, gulp! Ahh!',
+            'GUARD: You can go on through to SAFFRON CITY! I\'ll share this with the other guards!',
+          ]);
+        } else {
+          this.openDialog([
+            'GUARD: Gee, I\'m awfully thirsty... Oh, wait there, the road to SAFFRON CITY is closed!',
+            'Tip: Get TEA from the old lady in CELADON CITY!',
+          ]);
+        }
+        return true;
+      }
+
+      if (npc.id === 'npc_mr_fuji') {
+        const h = this.fireRedHooks;
+        if (h && !h.hasKeyItem('silph_scope') && !h.hasStoryFlag('tower_rocket_cleared')) {
+          this.openDialog([
+            'MR. FUJI: Restless spirits and TEAM ROCKET are haunting POKéMON TOWER!',
+            'Defeat the TEAM ROCKET GRUNT here or bring the SILPH SCOPE from CELADON ROCKET HIDEOUT!',
+          ]);
+          return true;
+        }
+        if (h && !h.hasKeyItem('poke_flute')) {
+          h.grantKeyItem('poke_flute');
+          this.audio.play('catch_success', 0.28);
+          this.openDialog([
+            'MR. FUJI: Eh? You came to save me? Thank you! The restless spirit of MAROWAK has finally calmed.',
+            'MR. FUJI: Please accept this POKé FLUTE! Upon hearing its melody, sleeping POKéMON like SNORLAX will spring awake!',
+            'RED received the POKé FLUTE!',
+          ]);
+        } else {
+          this.openDialog(['MR. FUJI: May the POKé FLUTE guide your way south toward FUCHSIA CITY!']);
+        }
+        return true;
+      }
+
+      if (npc.id === 'npc_snorlax') {
+        const h = this.fireRedHooks;
+        if (!h?.hasKeyItem('poke_flute')) {
+          this.openDialog([
+            'A gigantic sleeping SNORLAX blocks the bridge! Zzz... Zzz...',
+            'Tip: Rescue MR. FUJI in LAVENDER TOWN\'s POKéMON TOWER to receive the POKé FLUTE!',
+          ]);
+          return true;
+        }
+        this.pendingNpcBattle = { speciesId: 'snorlax', level: 30, isGymBattle: false };
+        this.audio.play('catch_success', 0.22);
+        this.openDialog([
+          'RED played the POKé FLUTE! ♪♫',
+          'SNORLAX woke up! It attacked in a grumpy rage!',
+        ]);
+        return true;
+      }
+
+      if (npc.id === 'npc_silph_president') {
+        const h = this.fireRedHooks;
+        if (!h?.hasStoryFlag('silph_giovanni_defeated')) {
+          this.openDialog([
+            'PRESIDENT: Oh, help! TEAM ROCKET BOSS GIOVANNI is right over there trying to steal our MASTER BALL!',
+            'Please defeat GIOVANNI and save SILPH CO.!',
+          ]);
+          return true;
+        }
+        if (!h.hasStoryFlag('master_ball_claimed')) {
+          h.setStoryFlag('master_ball_claimed');
+          h.addItem('master_ball', 1);
+          this.audio.play('catch_success', 0.3);
+          this.openDialog([
+            'PRESIDENT: Thank you for saving SILPH CO.! I will never forget you saved us in our moment of peril!',
+            'PRESIDENT: I have to thank you in some way. Because I am rich, I can give you our secret prototype — the MASTER BALL!',
+            'RED received 1× MASTER BALL! It catches any wild POKéMON without fail!',
+          ]);
+        } else {
+          this.openDialog(['PRESIDENT: Use that MASTER BALL wisely, RED! SAFFRON GYM is now open too!']);
+        }
+        return true;
+      }
+
+      if (npc.id === 'npc_safari_warden') {
+        const h = this.fireRedHooks;
+        if (h && !h.hasKeyItem('hm03_surf')) {
+          h.grantKeyItem('hm03_surf');
+          this.audio.play('catch_success', 0.28);
+          this.openDialog([
+            'WARDEN: Thanks, kid! You found my GOLD TEETH in the SAFARI ZONE! Now I can talk straight again!',
+            'WARDEN: Here\'s a real thank-you — take HM03 SURF! Now you can cross ROUTE 21 SEA to CINNABAR ISLAND!',
+            'RED received HM03 SURF!',
+          ]);
+        } else {
+          this.openDialog(['WARDEN: With HM03 SURF, head south from FUCHSIA CITY or PALLET TOWN to reach CINNABAR ISLAND!']);
+        }
+        return true;
+      }
+
+      if (npc.id === 'npc_secret_key') {
+        const h = this.fireRedHooks;
+        if (h && !h.hasKeyItem('secret_key')) {
+          h.grantKeyItem('secret_key');
+          this.audio.play('catch_success', 0.28);
+          this.openDialog([
+            'You found a gleaming metallic key resting beside the research journals!',
+            'RED received the SECRET KEY! It unlocks CINNABAR ISLAND GYM!',
+          ]);
+        } else {
+          this.openDialog(['You already picked up the SECRET KEY. Head to CINNABAR GYM to challenge BLAINE!']);
+        }
+        return true;
+      }
+
+      if (npc.id === 'npc_badge_guard') {
+        const count = this.fireRedHooks?.getBadgeCount() ?? 0;
+        if (count >= 8) {
+          this.openDialog([
+            'GUARD: Oh! You have all 8 KANTO GYM BADGES — BOULDER through EARTH!',
+            'GUARD: You may pass into VICTORY ROAD and the INDIGO PLATEAU POKéMON LEAGUE! Good luck, future CHAMPION!',
+          ]);
+        } else {
+          this.openDialog([
+            `GUARD: Halt! Only TRAINERS with all 8 KANTO BADGES may enter VICTORY ROAD! You currently have ${count}/8.`,
+          ]);
+        }
+        return true;
+      }
+
+      const kantoTrainer = KANTO_TRAINER_BATTLES[npc.id];
+      if (kantoTrainer) {
+        const st = this.starterStateProvider?.();
+        if (st && !st.hasStarter) {
+          this.openDialog([
+            "You don't have a POKéMON yet! Visit PROF. OAK'S LAB and pick one of the 3 POKé BALLS first!",
+          ]);
+          return true;
+        }
+        this.pendingGymChallenge = {
+          leaderInfo: {
+            leaderName: kantoTrainer.leaderName,
+            leaderSpriteId: kantoTrainer.leaderSpriteId,
+            badgeName: kantoTrainer.badgeName,
+            isGym: kantoTrainer.isGym,
+            keepExactLevels: kantoTrainer.keepExactLevels,
+            voiceGroup: kantoTrainer.voiceGroup,
+            posePrefix: kantoTrainer.posePrefix,
+            powerTier: kantoTrainer.powerTier,
+            prizeMoney: kantoTrainer.prizeMoney,
+            grantKeyItem: kantoTrainer.grantKeyItem,
+            grantStoryFlag: kantoTrainer.grantStoryFlag,
+            isChampion: kantoTrainer.isChampion,
+            victoryLines: kantoTrainer.victoryLines,
+          },
+          roster: kantoTrainer.roster,
+        };
+        this.openDialog(kantoTrainer.introLines);
+        return true;
+      }
+
       this.openDialog(npc.lines);
       return true;
     }

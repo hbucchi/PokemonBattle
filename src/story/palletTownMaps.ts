@@ -1,13 +1,54 @@
+import { buildKantoExpansionMaps } from './kantoMaps';
+
 export type StoryMapId =
   | 'pallet_town'
   | 'route_1'
   | 'route1_house'
+  | 'viridian_city'
+  | 'viridian_mart'
+  | 'viridian_gym'
   | 'route_2'
+  | 'viridian_forest'
   | 'pewter_city'
   | 'pewter_pokecenter'
   | 'pewter_gym'
+  | 'route_3'
+  | 'mt_moon'
+  | 'route_4'
   | 'cerulean_city'
   | 'cerulean_gym'
+  | 'route_24_25'
+  | 'route_5_6'
+  | 'vermilion_city'
+  | 'ss_anne'
+  | 'vermilion_gym'
+  | 'route_9_10'
+  | 'rock_tunnel'
+  | 'lavender_town'
+  | 'pokemon_tower'
+  | 'route_8_7'
+  | 'celadon_city'
+  | 'celadon_gym'
+  | 'rocket_hideout'
+  | 'saffron_city'
+  | 'silph_co'
+  | 'saffron_gym'
+  | 'route_12_15'
+  | 'fuchsia_city'
+  | 'safari_zone'
+  | 'fuchsia_gym'
+  | 'route_21_sea'
+  | 'cinnabar_island'
+  | 'pokemon_mansion'
+  | 'cinnabar_gym'
+  | 'route_22_23'
+  | 'victory_road'
+  | 'indigo_plateau'
+  | 'league_lorelei'
+  | 'league_bruno'
+  | 'league_agatha'
+  | 'league_lance'
+  | 'league_champion'
   | 'reds_house_1f'
   | 'reds_house_2f'
   | 'blues_house'
@@ -702,14 +743,14 @@ function buildRoute1(): StoryMapDef {
       { x: 14, y: 45, toMap: 'pallet_town', toX: 11, toY: 1, facing: 'down' },
       { x: 15, y: 45, toMap: 'pallet_town', toX: 12, toY: 1, facing: 'down' },
       { x: 14, y: 6, toMap: 'route1_house', toX: 4, toY: 7, facing: 'up' },
-      { x: 23, y: 0, toMap: 'route_2', toX: 13, toY: 38, facing: 'up' },
-      { x: 24, y: 0, toMap: 'route_2', toX: 14, toY: 38, facing: 'up' },
+      { x: 23, y: 0, toMap: 'viridian_city', toX: 11, toY: 20, facing: 'up' },
+      { x: 24, y: 0, toMap: 'viridian_city', toX: 12, toY: 20, facing: 'up' },
     ],
     interactables: [
       { x: 13, y: 41, lines: ['ROUTE 1 — NORTH LABYRINTH', 'Stay on short grass to avoid wild POKéMON, or search tall grass to train!'] },
       { x: 14, y: 28, lines: ['OASIS LAKE — Rumor says a hidden cabin lies deep in the northern trees!'] },
       { x: 12, y: 6, lines: ['ROUTE 1 FOREST CABIN'] },
-      { x: 22, y: 9, lines: ['NORTH: ROUTE 2 → PEWTER CITY', 'Home of BROCK, the Rock-type GYM LEADER!'] },
+      { x: 22, y: 9, lines: ['NORTH: VIRIDIAN CITY → ROUTE 2 → PEWTER CITY', 'Stop by the VIRIDIAN POKé MART! The clerk has a parcel for PROF. OAK!'] },
     ],
     npcs: [
       {
@@ -850,10 +891,10 @@ function buildRoute2(): StoryMapDef {
     isOutdoor: true,
     tiles: g,
     warps: [
-      { x: 13, y: 39, toMap: 'route_1', toX: 23, toY: 1, facing: 'down' },
-      { x: 14, y: 39, toMap: 'route_1', toX: 24, toY: 1, facing: 'down' },
-      { x: 13, y: 0, toMap: 'pewter_city', toX: 12, toY: 20, facing: 'up' },
-      { x: 14, y: 0, toMap: 'pewter_city', toX: 13, toY: 20, facing: 'up' },
+      { x: 13, y: 39, toMap: 'viridian_city', toX: 11, toY: 1, facing: 'down' },
+      { x: 14, y: 39, toMap: 'viridian_city', toX: 12, toY: 1, facing: 'down' },
+      { x: 13, y: 0, toMap: 'viridian_forest', toX: 11, toY: 20, facing: 'up' },
+      { x: 14, y: 0, toMap: 'viridian_forest', toX: 12, toY: 20, facing: 'up' },
     ],
     interactables: [
       { x: 12, y: 35, lines: ['ROUTE 2 — VIRIDIAN FOREST TRAIL', 'Wild CATERPIE, WEEDLE, PIKACHU, PIDGEY & RATTATA live here!'] },
@@ -951,19 +992,19 @@ function buildPewterCity(): StoryMapDef {
     isOutdoor: true,
     tiles: g,
     warps: [
-      { x: 12, y: 21, toMap: 'route_2', toX: 13, toY: 1, facing: 'down' },
-      { x: 13, y: 21, toMap: 'route_2', toX: 14, toY: 1, facing: 'down' },
+      { x: 12, y: 21, toMap: 'viridian_forest', toX: 11, toY: 1, facing: 'down' },
+      { x: 13, y: 21, toMap: 'viridian_forest', toX: 12, toY: 1, facing: 'down' },
       { x: 8, y: 10, toMap: 'pewter_gym', toX: 6, toY: 10, facing: 'up' },
       { x: 18, y: 15, toMap: 'pewter_pokecenter', toX: 6, toY: 9, facing: 'up' },
       { x: 17, y: 7, toMap: 'route1_house', toX: 4, toY: 7, facing: 'up' },
-      { x: 25, y: 11, toMap: 'cerulean_city', toX: 1, toY: 11, facing: 'right' },
-      { x: 25, y: 12, toMap: 'cerulean_city', toX: 1, toY: 12, facing: 'right' },
+      { x: 25, y: 11, toMap: 'route_3', toX: 1, toY: 10, facing: 'right' },
+      { x: 25, y: 12, toMap: 'route_3', toX: 1, toY: 11, facing: 'right' },
     ],
     interactables: [
       { x: 11, y: 10, lines: ['PEWTER CITY POKéMON GYM', 'LEADER: BROCK — Rematches always welcome!'] },
       { x: 15, y: 15, lines: ['PEWTER POKéMON CENTER', 'Heal your tired POKéMON inside!'] },
       { x: 11, y: 18, lines: ['PEWTER CITY — A Stone Gray City'] },
-      { x: 22, y: 10, lines: ['EAST: CERULEAN CITY →', 'Home of MISTY, the Water-type GYM LEADER!'] },
+      { x: 22, y: 10, lines: ['EAST: ROUTE 3 → MT. MOON → CERULEAN CITY', 'Home of MISTY, the Water-type GYM LEADER!'] },
     ],
     npcs: [
       {
@@ -1201,9 +1242,11 @@ function buildCeruleanCity(): StoryMapDef {
   fillRect(g, w - 2, 0, 2, h, 'tree');
   fillRect(g, 0, h - 2, w, 2, 'tree');
 
-  // West entrance road from Pewter City (cols 0..20, rows 11..12)
-  fillRect(g, 0, 11, 21, 2, 'path');
-  fillRect(g, 12, 6, 2, 12, 'path');
+  // West-East & North-South Cerulean roads (connects Route 4, Route 24/25, Route 9/10, Route 5/6)
+  fillRect(g, 0, 11, w, 2, 'path');
+  fillRect(g, 12, 0, 2, h, 'path');
+  fillRect(g, 11, 0, 2, 4, 'path');
+  fillRect(g, 11, 18, 2, 4, 'path');
   fillRect(g, 6, 16, 14, 2, 'path');
 
   // MISTY'S CERULEAN CITY GYM (NW: cols 4..11, rows 5..9)
@@ -1226,7 +1269,8 @@ function buildCeruleanCity(): StoryMapDef {
   fillRect(g, 16, 4, 6, 4, 'water'); // Northeast Cerulean Lagoon
   fillRect(g, 4, 15, 4, 3, 'water'); // Southwest Reflection Pond
   fillRect(g, 15, 9, 5, 1, 'flower');
-  fillRect(g, 9, 18, 6, 1, 'fence');
+  fillRect(g, 9, 18, 2, 1, 'fence');
+  fillRect(g, 14, 18, 2, 1, 'fence');
   g[10][10] = 'sign';
   g[10][3] = 'sign';
 
@@ -1238,14 +1282,22 @@ function buildCeruleanCity(): StoryMapDef {
     isOutdoor: true,
     tiles: g,
     warps: [
-      { x: 0, y: 11, toMap: 'pewter_city', toX: 24, toY: 11, facing: 'left' },
-      { x: 0, y: 12, toMap: 'pewter_city', toX: 24, toY: 12, facing: 'left' },
+      { x: 0, y: 11, toMap: 'route_4', toX: 22, toY: 10, facing: 'left' },
+      { x: 0, y: 12, toMap: 'route_4', toX: 22, toY: 11, facing: 'left' },
+      { x: 11, y: 0, toMap: 'route_24_25', toX: 11, toY: 20, facing: 'up' },
+      { x: 12, y: 0, toMap: 'route_24_25', toX: 12, toY: 20, facing: 'up' },
+      { x: 13, y: 0, toMap: 'route_24_25', toX: 12, toY: 20, facing: 'up' },
+      { x: 25, y: 11, toMap: 'route_9_10', toX: 1, toY: 10, facing: 'right' },
+      { x: 25, y: 12, toMap: 'route_9_10', toX: 1, toY: 11, facing: 'right' },
+      { x: 11, y: 21, toMap: 'route_5_6', toX: 11, toY: 1, facing: 'down' },
+      { x: 12, y: 21, toMap: 'route_5_6', toX: 12, toY: 1, facing: 'down' },
+      { x: 13, y: 21, toMap: 'route_5_6', toX: 12, toY: 1, facing: 'down' },
       { x: 7, y: 9, toMap: 'cerulean_gym', toX: 6, toY: 10, facing: 'up' },
       { x: 18, y: 16, toMap: 'pewter_pokecenter', toX: 6, toY: 9, facing: 'up' },
     ],
     interactables: [
       { x: 10, y: 10, lines: ['CERULEAN CITY POKéMON GYM', 'LEADER: MISTY — The Tomboyish Mermaid!'] },
-      { x: 3, y: 10, lines: ['CERULEAN CITY — A Mysterious, Blue Aura Surrounds It!'] },
+      { x: 3, y: 10, lines: ['CERULEAN CITY — North: NUGGET BRIDGE & BILL • South: VERMILION • East: ROCK TUNNEL!'] },
     ],
     npcs: [
       {
@@ -1259,7 +1311,18 @@ function buildCeruleanCity(): StoryMapDef {
         lines: [
           'Welcome to CERULEAN CITY!',
           'MISTY is waiting inside the CERULEAN GYM just to the west — her STARMIE is super fast!',
+          'Head north across NUGGET BRIDGE to meet BILL and get an S.S. TICKET!',
         ],
+      },
+      {
+        id: 'mart_cerulean',
+        name: 'Mart Clerk',
+        x: 20,
+        y: 10,
+        facing: 'down',
+        shirtColor: '#2563eb',
+        hairColor: '#1e293b',
+        lines: ['CLERK: Welcome to the CERULEAN POKé MART!'],
       },
       {
         id: 'trainer_cerulean_swimmer',
@@ -1350,6 +1413,7 @@ function buildCeruleanGym(): StoryMapDef {
 }
 
 export const STORY_MAPS: Record<StoryMapId, StoryMapDef> = {
+  ...buildKantoExpansionMaps(),
   pallet_town: buildPalletTown(),
   route_1: buildRoute1(),
   route1_house: buildRoute1House(),

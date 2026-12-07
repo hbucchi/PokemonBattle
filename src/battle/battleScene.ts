@@ -4,6 +4,7 @@ import {
   pickRandomArenaEnemy,
   RandomEncounter,
 } from '../data/evolutions';
+import { FIRERED_ITEMS } from '../data/items';
 import { getMoveSpecialPattern, getNewlyUnlockedMoves, isMoveUnlocked, MOVES, MoveDef } from '../data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
 import { computePokemonScale } from '../data/scale';
@@ -262,6 +263,13 @@ export class BattleScene {
   private enemyXpGrantedSoFar = 0;
   private speciesDefeatCount = new Map<string, number>();
   private badges: string[] = [];
+  private money = 3000;
+  private itemBag: Record<string, number> = { potion: 5, ether: 5, poke_ball: 10 };
+  private keyItems: string[] = [];
+  private storyFlags: string[] = [];
+  private hallOfFameCount = 0;
+  private seenSpeciesIds = new Set<string>();
+  private caughtSpeciesIds = new Set<string>();
   private wildTrackBag: number[] = [];
   private gymTrackBag: number[] = [];
   private brockVoiceBag: string[] = [];
@@ -301,6 +309,10 @@ export class BattleScene {
     keepExactLevels?: boolean;
     voiceGroup?: VoiceGroup;
     posePrefix?: string;
+    prizeMoney?: number;
+    grantKeyItem?: string;
+    grantStoryFlag?: string;
+    isChampion?: boolean;
     victoryLines: string[];
   } | null = null;
   private preBattlePartySnapshot: Array<{
@@ -533,6 +545,13 @@ export class BattleScene {
     this.starterSpeciesId = undefined;
     this.caughtNames = [];
     this.badges = [];
+    this.money = 3000;
+    this.itemBag = { potion: 5, ether: 5, poke_ball: 10 };
+    this.keyItems = [];
+    this.storyFlags = [];
+    this.hallOfFameCount = 0;
+    this.seenSpeciesIds.clear();
+    this.caughtSpeciesIds.clear();
     this.speciesDefeatCount.clear();
     this.potions = 5;
     this.ethers = 5;
@@ -575,6 +594,13 @@ export class BattleScene {
       this.starterSpeciesId = undefined;
       this.caughtNames = [];
       this.badges = [];
+      this.money = 3000;
+      this.itemBag = { potion: 5, ether: 5, poke_ball: 10 };
+      this.keyItems = [];
+      this.storyFlags = [];
+      this.hallOfFameCount = 0;
+      this.seenSpeciesIds.clear();
+      this.caughtSpeciesIds.clear();
       this.speciesDefeatCount.clear();
       this.potions = 5;
       this.ethers = 5;
@@ -596,6 +622,144 @@ export class BattleScene {
 
   public getBadges(): string[] {
     return [...this.badges];
+  }
+
+  private syncLegacyItemCountsFromBag(): void {
+    this.potions = Math.max(0, this.itemBag.potion ?? 0);
+    this.ethers = Math.max(0, this.itemBag.ether ?? 0);
+    this.pokeballCount =
+      Math.max(0, this.itemBag.poke_ball ?? 0) +
+      Math.max(0, this.itemBag.great_ball ?? 0) +
+      Math.max(0, this.itemBag.ultra_ball ?? 0) +
+      Math.max(0, this.itemBag.master_ball ?? 0);
+  }
+
+  public getMoney(): number {
+    return this.money;
+  }
+
+  public addMoney(amount: number): void {
+    this.money = Math.max(0, Math.min(999999, this.money + Math.floor(amount)));
+    this.saveStoryState();
+  }
+
+  public getItemBag(): Record<string, number> {
+    return { ...this.itemBag };
+  }
+
+  public addItem(itemId: string, qty = 1): void {
+    if (!FIRERED_ITEMS[itemId] || qty <= 0) return;
+    this.itemBag[itemId] = Math.min(99, (this.itemBag[itemId] ?? 0) + qty);
+    this.syncLegacyItemCountsFromBag();
+    this.saveStoryState();
+  }
+
+  public buyItem(itemId: string, qty = 1): { ok: boolean; message: string } {
+    const def = FIRERED_ITEMS[itemId];
+    if (!def || def.price <= 0) return { ok: false, message: 'That item is not for sale.' };
+    const total = def.price * qty;
+    if (this.money < total) {
+      return { ok: false, message: `You don't have enough money! Need ₽${total}.` };
+    }
+    this.money -= total;
+    this.itemBag[itemId] = Math.min(99, (this.itemBag[itemId] ?? 0) + qty);
+    this.syncLegacyItemCountsFromBag();
+    this.saveStoryState();
+    return { ok: true, message: `Bought ${qty}× ${def.name} for ₽${total}!` };
+  }
+
+  public useMedicineItem(itemId: string, partyIndex: number): { ok: boolean; message: string } {
+    const def = FIRERED_ITEMS[itemId];
+    if (!def || def.category !== 'medicine') return { ok: false, message: 'Cannot use that item here.' };
+    const count = this.itemBag[itemId] ?? 0;
+    if (count <= 0) return { ok: false, message: `You are out of ${def.name}!` };
+    const member = this.storyParty[partyIndex];
+    if (!member) return { ok: false, message: 'Select a valid POKéMON.' };
+
+    if (def.revive) {
+      if (member.hp > 0) return { ok: false, message: `${member.species.name} hasn't fainted!` };
+      member.hp = Math.max(1, Math.round(member.stats.maxHp * 0.5));
+      member.mp = Math.round(member.stats.maxMp * 0.5);
+    } else if (def.healMp && !def.healHp) {
+      if (member.hp <= 0) return { ok: false, message: `${member.species.name} has fainted! Use a REVIVE first.` };
+      if (member.mp >= member.stats.maxMp) return { ok: false, message: `${member.species.name}'s MP is already full!` };
+      member.mp = Math.min(member.stats.maxMp, member.mp + def.healMp);
+    } else if (def.healHp) {
+      if (member.hp <= 0) return { ok: false, message: `${member.species.name} has fainted! Use a REVIVE first.` };
+      if (member.hp >= member.stats.maxHp && (!def.healMp || member.mp >= member.stats.maxMp)) {
+        return { ok: false, message: `${member.species.name} is already at full health!` };
+      }
+      member.hp = Math.min(member.stats.maxHp, member.hp + def.healHp);
+      if (def.healMp) {
+        member.mp = Math.min(member.stats.maxMp, member.mp + def.healMp);
+      }
+    } else {
+      return { ok: false, message: 'It had no effect.' };
+    }
+
+    this.itemBag[itemId] = count - 1;
+    if (this.itemBag[itemId] <= 0) delete this.itemBag[itemId];
+    this.syncLegacyItemCountsFromBag();
+    this.saveStoryState();
+    return { ok: true, message: `Used ${def.name} on ${member.species.name}!` };
+  }
+
+  public getKeyItems(): string[] {
+    return [...this.keyItems];
+  }
+
+  public hasKeyItem(id: string): boolean {
+    return this.keyItems.includes(id);
+  }
+
+  public grantKeyItem(id: string): boolean {
+    if (this.keyItems.includes(id)) return false;
+    this.keyItems.push(id);
+    this.saveStoryState();
+    return true;
+  }
+
+  public getStoryFlags(): string[] {
+    return [...this.storyFlags];
+  }
+
+  public hasStoryFlag(flag: string): boolean {
+    return this.storyFlags.includes(flag);
+  }
+
+  public setStoryFlag(flag: string): void {
+    if (!this.storyFlags.includes(flag)) {
+      this.storyFlags.push(flag);
+      this.saveStoryState();
+    }
+  }
+
+  public getHallOfFameCount(): number {
+    return this.hallOfFameCount;
+  }
+
+  public recordSeenSpecies(speciesId: string): void {
+    if (POKEMON_SPECIES[speciesId]) this.seenSpeciesIds.add(speciesId);
+  }
+
+  public recordCaughtSpecies(speciesId: string): void {
+    if (POKEMON_SPECIES[speciesId]) {
+      this.seenSpeciesIds.add(speciesId);
+      this.caughtSpeciesIds.add(speciesId);
+    }
+  }
+
+  public getPokedexSeenIds(): string[] {
+    const out = new Set(this.seenSpeciesIds);
+    for (const m of this.storyParty) out.add(m.species.id);
+    for (const id of this.caughtSpeciesIds) out.add(id);
+    return Array.from(out);
+  }
+
+  public getPokedexCaughtIds(): string[] {
+    const out = new Set(this.caughtSpeciesIds);
+    for (const m of this.storyParty) out.add(m.species.id);
+    return Array.from(out);
   }
 
   private drawFromShuffleBag(bag: number[], count: number): number {
@@ -625,6 +789,10 @@ export class BattleScene {
     if (this.party === this.storyParty) {
       this.storyActiveIndex = this.activePartyIndex;
     }
+    for (const m of this.storyParty) {
+      this.seenSpeciesIds.add(m.species.id);
+      this.caughtSpeciesIds.add(m.species.id);
+    }
     try {
       const payload = {
         hpScale3x: true,
@@ -635,6 +803,13 @@ export class BattleScene {
         potions: this.potions,
         ethers: this.ethers,
         pokeballCount: this.pokeballCount,
+        money: this.money,
+        itemBag: this.itemBag,
+        keyItems: this.keyItems,
+        storyFlags: this.storyFlags,
+        hallOfFameCount: this.hallOfFameCount,
+        seenSpeciesIds: Array.from(this.seenSpeciesIds),
+        caughtSpeciesIds: Array.from(this.caughtSpeciesIds),
         caughtNames: this.caughtNames,
         badges: this.badges,
         speciesDefeatCount: Array.from(this.speciesDefeatCount.entries()),
@@ -668,6 +843,13 @@ export class BattleScene {
           potions?: number;
           ethers?: number;
           pokeballCount?: number;
+          money?: number;
+          itemBag?: Record<string, number>;
+          keyItems?: string[];
+          storyFlags?: string[];
+          hallOfFameCount?: number;
+          seenSpeciesIds?: string[];
+          caughtSpeciesIds?: string[];
           caughtNames?: string[];
           badges?: string[];
           speciesDefeatCount?: Array<[string, number]>;
@@ -718,6 +900,21 @@ export class BattleScene {
         this.potions = typeof data.potions === 'number' ? data.potions : 5;
         this.ethers = typeof data.ethers === 'number' ? data.ethers : 5;
         this.pokeballCount = typeof data.pokeballCount === 'number' ? data.pokeballCount : 10;
+        this.money = typeof data.money === 'number' ? data.money : 3000;
+        this.itemBag =
+          data.itemBag && typeof data.itemBag === 'object'
+            ? { ...data.itemBag }
+            : { potion: this.potions, ether: this.ethers, poke_ball: this.pokeballCount };
+        this.syncLegacyItemCountsFromBag();
+        this.keyItems = Array.isArray(data.keyItems) ? data.keyItems : [];
+        this.storyFlags = Array.isArray(data.storyFlags) ? data.storyFlags : [];
+        this.hallOfFameCount = typeof data.hallOfFameCount === 'number' ? data.hallOfFameCount : 0;
+        this.seenSpeciesIds = new Set(Array.isArray(data.seenSpeciesIds) ? data.seenSpeciesIds : []);
+        this.caughtSpeciesIds = new Set(Array.isArray(data.caughtSpeciesIds) ? data.caughtSpeciesIds : []);
+        for (const m of restored) {
+          this.seenSpeciesIds.add(m.species.id);
+          this.caughtSpeciesIds.add(m.species.id);
+        }
         this.caughtNames = Array.isArray(data.caughtNames) ? data.caughtNames : [];
         this.badges = Array.isArray(data.badges) ? data.badges : [];
         this.speciesDefeatCount = Array.isArray(data.speciesDefeatCount)
@@ -737,6 +934,13 @@ export class BattleScene {
     this.starterSpeciesId = undefined;
     this.caughtNames = [];
     this.badges = [];
+    this.money = 3000;
+    this.itemBag = { potion: 5, ether: 5, poke_ball: 10 };
+    this.keyItems = [];
+    this.storyFlags = [];
+    this.hallOfFameCount = 0;
+    this.seenSpeciesIds.clear();
+    this.caughtSpeciesIds.clear();
     this.speciesDefeatCount.clear();
     this.killedTrainerSpecies.clear();
     this.potions = 5;
@@ -1051,6 +1255,10 @@ export class BattleScene {
       voiceGroup?: VoiceGroup;
       posePrefix?: string;
       powerTier?: 'weak' | 'normal' | 'strong';
+      prizeMoney?: number;
+      grantKeyItem?: string;
+      grantStoryFlag?: string;
+      isChampion?: boolean;
       victoryLines: string[];
     },
     roster: Array<{ speciesId: string; level: number }>,
@@ -1200,6 +1408,7 @@ export class BattleScene {
     activeMember.flyEnergy = MAX_FLY_ENERGY;
 
     const wildSpecies = POKEMON_SPECIES[speciesId] ?? POKEMON_SPECIES.pidgey;
+    this.seenSpeciesIds.add(wildSpecies.id);
     const isGymArena = Boolean(this.activeGymInfo?.isGym);
     this.currentEncounter = {
       species: wildSpecies,
@@ -1539,13 +1748,42 @@ export class BattleScene {
     }
     const defeatSpriteId = this.getOpponentPoseSprite(info, 'defeat') ?? info.leaderSpriteId;
     const leaderUpper = info.leaderName.toUpperCase();
-    const finalVictoryLines = this.trainerFatalityOccurred
+    const reward = info.prizeMoney ?? (info.isGym ? 2000 : 500);
+    this.money = Math.min(999999, this.money + reward);
+    if (info.grantKeyItem) {
+      this.grantKeyItem(info.grantKeyItem);
+    }
+    if (info.grantStoryFlag) {
+      this.setStoryFlag(info.grantStoryFlag);
+    }
+    if (info.isChampion) {
+      this.hallOfFameCount += 1;
+    }
+    const baseLines = this.trainerFatalityOccurred
       ? [
           `${leaderUpper}: You... you killed my POKéMON... why?!`,
           `${leaderUpper}: How could you do something so cruel?!`,
         ]
-      : info.victoryLines;
-    if (info.isGym && info.badgeName) {
+      : [...info.victoryLines];
+    baseLines.push(`RED got ₽${reward} for winning!`);
+    if (info.grantKeyItem && FIRERED_ITEMS[info.grantKeyItem]) {
+      baseLines.push(`RED received ${FIRERED_ITEMS[info.grantKeyItem].name.toUpperCase()}!`);
+    }
+    const finalVictoryLines = baseLines;
+    if (info.isChampion) {
+      this.saveStoryState();
+      this.audio.setMusicDuck(false);
+      this.audio.playMusic('bgm_gym_victory', 0.34);
+      this.gymVictoryCutscene = {
+        elapsed: 0,
+        leaderName: info.leaderName,
+        leaderSpriteId: defeatSpriteId,
+        badgeName: `KANTO HALL OF FAME #${this.hallOfFameCount}`,
+        badgeCount: this.badges.length,
+        lines: finalVictoryLines,
+        lineIndex: 0,
+      };
+    } else if (info.isGym && info.badgeName) {
       if (!this.badges.includes(info.badgeName)) {
         this.badges.push(info.badgeName);
       }

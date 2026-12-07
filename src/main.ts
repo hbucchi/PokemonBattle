@@ -1,12 +1,14 @@
 import './styles.css';
 import { BattleScene } from './battle/battleScene';
 import { FATALITY_CATALOG, FatalityVariant } from './battle/fatalityCutscene';
+import { FIRERED_ITEMS, ItemPocket, KANTO_BADGES, MART_INVENTORIES, MartTier } from './data/items';
 import { getLearnableMovesForSpecies, getUnlockedMovesForSpecies, MOVES } from './data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from './data/pokemon';
 import { STAGE_SHORT_LABELS } from './data/stats';
 import { TYPE_COLORS } from './data/types';
 import { AudioManager } from './engine/audio';
 import { ActionName, InputManager } from './engine/input';
+import { getNextFireRedObjective, KANTO_TOWN_MAP_NODES } from './story/kantoData';
 import { StoryScene } from './story/storyScene';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -452,11 +454,15 @@ const menuBody = document.getElementById('gb-menu-body') as HTMLDivElement | nul
 const menuBack = document.getElementById('gb-menu-back') as HTMLButtonElement | null;
 const menuClose = document.getElementById('gb-menu-close') as HTMLButtonElement | null;
 
-type MenuView = 'main' | 'pokemon' | 'pokemon_detail' | 'bag' | 'trainer';
+type MenuView = 'main' | 'pokemon' | 'pokemon_detail' | 'bag' | 'trainer' | 'pokedex' | 'town_map' | 'mart';
 let currentMenuView: MenuView = 'main';
 let selectedPokemonIdx = 0;
 let selectedMoveSlot = 0;
 let bagFeedback = '';
+let activeBagPocket: ItemPocket = 'medicine';
+let pendingMedicineItemId: string | null = null;
+let activeMartTier: MartTier = 'early';
+let activeMartTitle = 'POKé MART';
 
 function getSpriteThumbUrl(speciesId: string): string {
   const embedded = (window as unknown as { __EMBEDDED_SPRITES__?: Record<string, string> })
@@ -595,24 +601,52 @@ function renderMenu(): void {
     const party = scene.getParty();
     const inv = scene.getInventory();
     const summary = scene.getTrainerSummary();
+    const money = scene.getMoney();
+    const caughtIds = scene.getPokedexCaughtIds();
+    const seenIds = scene.getPokedexSeenIds();
+    const hofCount = scene.getHallOfFameCount();
+    const nextHint = getNextFireRedObjective({
+      badges: summary.badges,
+      keyItems: scene.getKeyItems(),
+      storyFlags: scene.getStoryFlags(),
+      hallOfFameCount: hofCount,
+    });
 
     menuBody.innerHTML = `
+      ${bagFeedback ? `<div class="bag-toast">${bagFeedback}</div>` : ''}
+      ${activeMode === 'story' ? `<div style="font-size:11px;padding:6px 9px;margin-bottom:8px;border-radius:6px;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.35);color:#fef08a;"><b>NEXT OBJECTIVE:</b> ${nextHint}</div>` : ''}
       <div class="menu-main-list">
+        <button type="button" class="menu-main-btn" data-nav="pokedex">
+          <span>▶ POKéDEX</span>
+          <span class="menu-main-sub">Caught: ${caughtIds.length}/151 • Seen: ${seenIds.length}/151</span>
+        </button>
         <button type="button" class="menu-main-btn" data-nav="pokemon">
           <span>▶ POKéMON</span>
           <span class="menu-main-sub">${party.length} in party</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="bag">
-          <span>▶ BAG (INVENTORY)</span>
-          <span class="menu-main-sub">Potions ×${inv.potions} • Ethers ×${inv.ethers} • Balls ×${inv.pokeballs}</span>
+          <span>▶ BAG (3 POCKETS)</span>
+          <span class="menu-main-sub">₽${money.toLocaleString()} • Potions ×${inv.potions} • Balls ×${inv.pokeballs} • Keys ×${scene.getKeyItems().length}</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="trainer">
           <span>▶ TRAINER CARD</span>
-          <span class="menu-main-sub">Badges: ${summary.badges.length}/8 • Caught: ${summary.caughtCount}</span>
+          <span class="menu-main-sub">Badges: ${summary.badges.length}/8 • ₽${money.toLocaleString()}${hofCount > 0 ? ` • ★ CHAMP ×${hofCount}` : ''}</span>
+        </button>
+        ${
+          activeMode === 'story'
+            ? `<button type="button" class="menu-main-btn" data-nav="town_map">
+                <span>▶ KANTO TOWN MAP</span>
+                <span class="menu-main-sub">${storyScene.getCurrentMapTitle()}</span>
+              </button>`
+            : ''
+        }
+        <button type="button" class="menu-main-btn" data-nav="save_now">
+          <span>▶ SAVE GAME</span>
+          <span class="menu-main-sub">Save Slot ${scene.getActiveSaveSlot()}</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="save_slots">
           <span>▶ LOAD / NEW / DELETE GAME</span>
-          <span class="menu-main-sub">Active Save: Slot ${scene.getActiveSaveSlot()} (auto-saved)</span>
+          <span class="menu-main-sub">Manage 3 Save Slots</span>
         </button>
         <button type="button" class="menu-main-btn" data-nav="mode_select">
           <span>▶ MAIN MENU (STORY / ARENA LV.50)</span>
@@ -628,15 +662,27 @@ function renderMenu(): void {
     menuBody.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) => {
       b.addEventListener('click', () => {
         const nav = b.dataset.nav;
+        bagFeedback = '';
+        pendingMedicineItemId = null;
         if (nav === 'pokemon') {
           currentMenuView = 'pokemon';
           renderMenu();
         } else if (nav === 'bag') {
           currentMenuView = 'bag';
-          bagFeedback = '';
           renderMenu();
         } else if (nav === 'trainer') {
           currentMenuView = 'trainer';
+          renderMenu();
+        } else if (nav === 'pokedex') {
+          currentMenuView = 'pokedex';
+          renderMenu();
+        } else if (nav === 'town_map') {
+          currentMenuView = 'town_map';
+          renderMenu();
+        } else if (nav === 'save_now') {
+          scene.saveStoryState();
+          audio.play('catch_success', 0.2);
+          bagFeedback = `RED saved the game to Slot ${scene.getActiveSaveSlot()}!`;
           renderMenu();
         } else if (nav === 'save_slots') {
           closeActiveMenu();
@@ -652,41 +698,177 @@ function renderMenu(): void {
     return;
   }
 
+  if (currentMenuView === 'mart') {
+    const stockIds = MART_INVENTORIES[activeMartTier] ?? MART_INVENTORIES.early;
+    const money = scene.getMoney();
+    const bag = scene.getItemBag();
+    menuTitle.textContent = `${activeMartTitle} — ₽${money.toLocaleString()}`;
+    menuBack.classList.add('hidden');
+    menuBody.innerHTML = `
+      ${bagFeedback ? `<div class="bag-toast">${bagFeedback}</div>` : ''}
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding:6px 10px;border-radius:6px;background:rgba(37,99,235,0.18);border:1px solid rgba(96,165,250,0.4);font-size:12px;">
+        <span><b>CLERK:</b> Welcome! How may I serve you?</span>
+        <span style="font-weight:800;color:#fde047;">₽${money.toLocaleString()}</span>
+      </div>
+      <div class="bag-list">
+        ${stockIds
+          .map((itemId) => {
+            const def = FIRERED_ITEMS[itemId];
+            if (!def) return '';
+            const owned = bag[itemId] ?? 0;
+            const can1 = money >= def.price;
+            const can5 = money >= def.price * 5;
+            return `
+              <div class="bag-row">
+                <div class="bag-info">
+                  <span class="bag-name">${def.name} <span style="color:#fde047;">₽${def.price}</span> <span style="opacity:0.7;font-size:11px;">(In Bag: ${owned})</span></span>
+                  <span class="bag-desc">${def.description}</span>
+                </div>
+                <div style="display:flex;gap:4px;">
+                  <button type="button" class="bag-use-btn" data-buy="${itemId}" data-qty="1" ${can1 ? '' : 'disabled'}>×1</button>
+                  <button type="button" class="bag-use-btn" data-buy="${itemId}" data-qty="5" ${can5 ? '' : 'disabled'}>×5</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+    menuBody.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const itemId = b.dataset.buy!;
+        const qty = Number(b.dataset.qty || '1');
+        const res = scene.buyItem(itemId, qty);
+        bagFeedback = res.message;
+        if (res.ok) audio.play('catch_success', 0.22);
+        renderMenu();
+      });
+    });
+    return;
+  }
+
+  if (currentMenuView === 'pokedex') {
+    const caughtSet = new Set(scene.getPokedexCaughtIds());
+    const seenSet = new Set(scene.getPokedexSeenIds());
+    menuTitle.textContent = `KANTO POKéDEX — CAUGHT ${caughtSet.size}/151 • SEEN ${seenSet.size}/151`;
+    menuBack.classList.remove('hidden');
+    menuBody.innerHTML = '';
+
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'menu-search';
+    search.placeholder = 'Filter 151 Kanto Pokémon by name or #...';
+
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:6px;max-height:300px;overflow-y:auto;padding-right:2px;';
+
+    const drawDex = (q: string) => {
+      grid.innerHTML = '';
+      const term = q.trim().toLowerCase();
+      for (const sp of ALL_SPECIES_SORTED) {
+        const num = String(sp.dexNumber).padStart(3, '0');
+        if (term && !sp.name.toLowerCase().includes(term) && !num.includes(term)) continue;
+        const caught = caughtSet.has(sp.id);
+        const seen = seenSet.has(sp.id);
+        const card = document.createElement('div');
+        card.style.cssText = `display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;border:1px solid ${caught ? 'rgba(74,222,128,0.55)' : seen ? 'rgba(148,163,184,0.35)' : 'rgba(51,65,85,0.4)'};background:${caught ? 'rgba(22,101,52,0.25)' : 'rgba(15,23,42,0.65)'};font-size:11px;`;
+        card.innerHTML = `
+          <img src="${getSpriteThumbUrl(sp.id)}" alt="" style="width:30px;height:30px;image-rendering:pixelated;${seen ? '' : 'filter:brightness(0) opacity(0.35);'}" />
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">#${num} ${seen ? sp.name : '?????'}</div>
+            <div style="font-size:10px;opacity:0.75;">${caught ? '● CAUGHT' : seen ? '○ SEEN' : '— UNSEEN'}</div>
+          </div>
+        `;
+        grid.appendChild(card);
+      }
+    };
+    search.addEventListener('input', () => drawDex(search.value));
+    drawDex('');
+    menuBody.appendChild(search);
+    menuBody.appendChild(grid);
+    return;
+  }
+
+  if (currentMenuView === 'town_map') {
+    const curMapId = storyScene.getCurrentMapId();
+    const summary = scene.getTrainerSummary();
+    const nextHint = getNextFireRedObjective({
+      badges: summary.badges,
+      keyItems: scene.getKeyItems(),
+      storyFlags: scene.getStoryFlags(),
+      hallOfFameCount: scene.getHallOfFameCount(),
+    });
+    menuTitle.textContent = 'KANTO TOWN MAP';
+    menuBack.classList.remove('hidden');
+    menuBody.innerHTML = `
+      <div style="position:relative;width:100%;height:210px;border-radius:8px;overflow:hidden;background:linear-gradient(180deg,#1e3a5f 0%,#14532d 35%,#166534 75%,#1d4ed8 100%);border:2px solid rgba(148,163,184,0.45);margin-bottom:8px;">
+        ${KANTO_TOWN_MAP_NODES.map((n) => {
+          const isHere = n.mapIds.includes(curMapId);
+          const bg =
+            n.kind === 'league'
+              ? '#f59e0b'
+              : n.kind === 'city'
+                ? '#ef4444'
+                : '#38bdf8';
+          return `
+            <div title="${n.name} — ${n.subtitle}" style="position:absolute;left:${n.xPct}%;top:${n.yPct}%;transform:translate(-50%,-50%);text-align:center;">
+              <div style="width:${isHere ? 14 : 10}px;height:${isHere ? 14 : 10}px;margin:0 auto;border-radius:50%;background:${isHere ? '#fde047' : bg};border:2px solid #fff;box-shadow:${isHere ? '0 0 10px #fde047' : '0 1px 3px rgba(0,0,0,0.6)'};"></div>
+              <div style="font-size:8px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap;margin-top:1px;">${n.name.replace(' CITY', '').replace(' TOWN', '').replace(' ISLAND', '')}${isHere ? ' ★' : ''}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="bag-list">
+        <div class="bag-row">
+          <div class="bag-info">
+            <span class="bag-name">CURRENT LOCATION</span>
+            <span class="bag-desc">${storyScene.getCurrentMapTitle()}</span>
+          </div>
+        </div>
+        <div class="bag-row">
+          <div class="bag-info">
+            <span class="bag-name">NEXT FIRERED OBJECTIVE</span>
+            <span class="bag-desc">${nextHint}</span>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
   if (currentMenuView === 'trainer') {
     const summary = scene.getTrainerSummary();
-    const badgeList = summary.badges.length > 0 ? summary.badges.join(', ') : 'None yet — challenge Pewter Gym!';
+    const money = scene.getMoney();
+    const hofCount = scene.getHallOfFameCount();
+    const caughtIds = scene.getPokedexCaughtIds();
     menuTitle.textContent = 'TRAINER CARD — RED';
     menuBack.classList.remove('hidden');
     menuBody.innerHTML = `
       <div class="bag-list">
         <div class="bag-row">
           <div class="bag-info">
-            <span class="bag-name">TRAINER NAME</span>
-            <span class="bag-desc">RED (Pallet Town)</span>
+            <span class="bag-name">RED (PALLET TOWN) ${hofCount > 0 ? `<span style="color:#fde047;">★ CHAMPION ×${hofCount}</span>` : ''}</span>
+            <span class="bag-desc">Money: ₽${money.toLocaleString()} • Pokédex: ${caughtIds.length}/151 • Party: ${summary.partyCount}</span>
           </div>
         </div>
-        <div class="bag-row">
-          <div class="bag-info">
-            <span class="bag-name">GYM INSIGNIAS (${summary.badges.length} / 8)</span>
-            <span class="bag-desc">${badgeList}</span>
+        <div class="bag-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+          <div class="bag-name">KANTO GYM BADGES (${summary.badges.length} / 8)</div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">
+            ${KANTO_BADGES.map((b) => {
+              const earned = summary.badges.includes(b.id);
+              return `
+                <div style="padding:5px;border-radius:6px;text-align:center;font-size:10px;border:1px solid ${earned ? '#facc15' : 'rgba(148,163,184,0.25)'};background:${earned ? 'rgba(234,179,8,0.22)' : 'rgba(15,23,42,0.55)'};opacity:${earned ? 1 : 0.45};">
+                  <div style="font-weight:800;color:${earned ? '#fef08a' : '#94a3b8'};">${earned ? b.icon + ' ' : ''}${b.id.replace(' Badge', '')}</div>
+                  <div style="font-size:9px;opacity:0.85;">${b.leader}</div>
+                </div>
+              `;
+            }).join('')}
           </div>
         </div>
         <div class="bag-row">
           <div class="bag-info">
             <span class="bag-name">CURRENT LOCATION</span>
             <span class="bag-desc">${activeMode === 'story' ? storyScene.getCurrentMapTitle() : 'BATTLE ARENA (LV. 50)'}</span>
-          </div>
-        </div>
-        <div class="bag-row">
-          <div class="bag-info">
-            <span class="bag-name">PARTY POKéMON</span>
-            <span class="bag-desc">${summary.partyCount} Pokémon in team</span>
-          </div>
-        </div>
-        <div class="bag-row">
-          <div class="bag-info">
-            <span class="bag-name">POKéMON CAUGHT</span>
-            <span class="bag-desc">${summary.caughtCount} caught • ${summary.speciesDefeated} defeated</span>
           </div>
         </div>
       </div>
@@ -867,43 +1049,163 @@ function renderMenu(): void {
     return;
   }
 
-  // Bag / Inventory view
-  menuTitle.textContent = 'BAG (INVENTORY)';
+  // Bag / Inventory view (Authentic 3-Pocket FireRed Bag in Story Mode!)
+  menuTitle.textContent = `BAG — ₽${scene.getMoney().toLocaleString()}`;
   menuBack.classList.remove('hidden');
-  const inv = scene.getInventory();
+
+  if (activeMode !== 'story') {
+    const inv = scene.getInventory();
+    menuBody.innerHTML = `
+      ${bagFeedback ? `<div class="bag-toast">${bagFeedback}</div>` : ''}
+      <div class="bag-list">
+        <div class="bag-row">
+          <div class="bag-info">
+            <span class="bag-name">Potion ×${inv.potions}</span>
+            <span class="bag-desc">Restores +70 HP to your active Pokémon.</span>
+          </div>
+          <button type="button" class="bag-use-btn" data-item="potion">USE</button>
+        </div>
+        <div class="bag-row">
+          <div class="bag-info">
+            <span class="bag-name">Ether ×${inv.ethers}</span>
+            <span class="bag-desc">Restores +60 Energy to your active Pokémon.</span>
+          </div>
+          <button type="button" class="bag-use-btn" data-item="ether">USE</button>
+        </div>
+        <div class="bag-row">
+          <div class="bag-info">
+            <span class="bag-name">Poké Ball ×${inv.pokeballs}</span>
+            <span class="bag-desc">Throw immediately to try catching the wild Pokémon!</span>
+          </div>
+          <button type="button" class="bag-use-btn" data-item="pokeball">USE</button>
+        </div>
+      </div>
+    `;
+    menuBody.querySelectorAll<HTMLButtonElement>('[data-item]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const kind = b.dataset.item as 'potion' | 'ether' | 'pokeball';
+        bagFeedback = scene.useInventoryItem(kind);
+        renderMenu();
+      });
+    });
+    return;
+  }
+
+  const bag = scene.getItemBag();
+  const keyItems = scene.getKeyItems();
+  const party = scene.getParty();
+  const pocketTabs: Array<{ id: ItemPocket; label: string }> = [
+    { id: 'medicine', label: 'MEDICINE' },
+    { id: 'pokeballs', label: 'POKé BALLS' },
+    { id: 'key', label: `KEY ITEMS (${keyItems.length})` },
+  ];
+
+  const renderPocketRows = (): string => {
+    if (activeBagPocket === 'key') {
+      if (keyItems.length === 0) {
+        return `<div class="bag-row"><div class="bag-info"><span class="bag-name">No Key Items yet</span><span class="bag-desc">Explore Kanto to collect Oak's Parcel, Pokédex, Bicycle, HMs &amp; more!</span></div></div>`;
+      }
+      return keyItems
+        .map((id) => {
+          const def = FIRERED_ITEMS[id];
+          return `
+            <div class="bag-row">
+              <div class="bag-info">
+                <span class="bag-name">★ ${def?.name ?? id}</span>
+                <span class="bag-desc">${def?.description ?? 'Important FireRed Key Item.'}</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+    const itemsInPocket = Object.values(FIRERED_ITEMS).filter(
+      (it) => it.category === activeBagPocket && (bag[it.id] ?? 0) > 0,
+    );
+    if (itemsInPocket.length === 0) {
+      return `<div class="bag-row"><div class="bag-info"><span class="bag-name">Pocket is empty</span><span class="bag-desc">Visit any city POKé MART to stock up!</span></div></div>`;
+    }
+    return itemsInPocket
+      .map((it) => {
+        const qty = bag[it.id] ?? 0;
+        const canUse = it.category === 'medicine' && party.length > 0;
+        return `
+          <div class="bag-row">
+            <div class="bag-info">
+              <span class="bag-name">${it.name} ×${qty}</span>
+              <span class="bag-desc">${it.description}</span>
+            </div>
+            ${
+              canUse
+                ? `<button type="button" class="bag-use-btn" data-med-use="${it.id}">USE</button>`
+                : `<span style="font-size:10px;opacity:0.7;">IN BATTLE</span>`
+            }
+          </div>
+        `;
+      })
+      .join('');
+  };
+
   menuBody.innerHTML = `
     ${bagFeedback ? `<div class="bag-toast">${bagFeedback}</div>` : ''}
-    <div class="bag-list">
-      <div class="bag-row">
-        <div class="bag-info">
-          <span class="bag-name">Potion ×${inv.potions}</span>
-          <span class="bag-desc">Restores +70 HP to your active Pokémon.</span>
-        </div>
-        <button type="button" class="bag-use-btn" data-item="potion">USE</button>
-      </div>
-      <div class="bag-row">
-        <div class="bag-info">
-          <span class="bag-name">Ether ×${inv.ethers}</span>
-          <span class="bag-desc">Restores +60 Energy to your active Pokémon.</span>
-        </div>
-        <button type="button" class="bag-use-btn" data-item="ether">USE</button>
-      </div>
-      <div class="bag-row">
-        <div class="bag-info">
-          <span class="bag-name">Poké Ball ×${inv.pokeballs}</span>
-          <span class="bag-desc">${activeMode === 'story' ? 'Use in wild battles to capture Pokémon!' : 'Throw immediately to try catching the wild Pokémon!'}</span>
-        </div>
-        <button type="button" class="bag-use-btn" data-item="pokeball" ${activeMode === 'story' ? 'disabled' : ''}>USE</button>
-      </div>
+    <div style="display:flex;gap:6px;margin-bottom:8px;">
+      ${pocketTabs
+        .map(
+          (t) =>
+            `<button type="button" class="bag-use-btn" data-pocket="${t.id}" style="flex:1;${activeBagPocket === t.id ? 'background:#2563eb;color:#fff;border-color:#93c5fd;' : 'opacity:0.65;'}">${t.label}</button>`,
+        )
+        .join('')}
     </div>
+    ${
+      pendingMedicineItemId && FIRERED_ITEMS[pendingMedicineItemId]
+        ? `
+          <div style="padding:8px;margin-bottom:8px;border-radius:6px;background:rgba(22,163,74,0.18);border:1px solid rgba(74,222,128,0.45);">
+            <div style="font-size:11px;font-weight:700;margin-bottom:6px;">Use ${FIRERED_ITEMS[pendingMedicineItemId].name} on which POKéMON?</div>
+            <div style="display:flex;flex-wrap:wrap;gap:5px;">
+              ${party
+                .map(
+                  (m, idx) =>
+                    `<button type="button" class="bag-use-btn" data-med-target="${idx}">${m.species.name} (${Math.ceil(m.hp)}/${m.stats.maxHp} HP)</button>`,
+                )
+                .join('')}
+              <button type="button" class="bag-use-btn" data-med-cancel="1" style="opacity:0.75;">Cancel</button>
+            </div>
+          </div>
+        `
+        : ''
+    }
+    <div class="bag-list">${renderPocketRows()}</div>
   `;
 
-  menuBody.querySelectorAll<HTMLButtonElement>('[data-item]').forEach((b) => {
+  menuBody.querySelectorAll<HTMLButtonElement>('[data-pocket]').forEach((b) => {
     b.addEventListener('click', () => {
-      const kind = b.dataset.item as 'potion' | 'ether' | 'pokeball';
-      bagFeedback = scene.useInventoryItem(kind);
+      activeBagPocket = b.dataset.pocket as ItemPocket;
+      pendingMedicineItemId = null;
+      bagFeedback = '';
       renderMenu();
     });
+  });
+  menuBody.querySelectorAll<HTMLButtonElement>('[data-med-use]').forEach((b) => {
+    b.addEventListener('click', () => {
+      pendingMedicineItemId = b.dataset.medUse ?? null;
+      bagFeedback = '';
+      renderMenu();
+    });
+  });
+  menuBody.querySelectorAll<HTMLButtonElement>('[data-med-target]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (!pendingMedicineItemId) return;
+      const idx = Number(b.dataset.medTarget ?? '0');
+      const res = scene.useMedicineItem(pendingMedicineItemId, idx);
+      bagFeedback = res.message;
+      if (res.ok) audio.play('catch_success', 0.22);
+      pendingMedicineItemId = null;
+      renderMenu();
+    });
+  });
+  menuBody.querySelector<HTMLButtonElement>('[data-med-cancel]')?.addEventListener('click', () => {
+    pendingMedicineItemId = null;
+    renderMenu();
   });
 }
 
@@ -1044,6 +1346,22 @@ scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
 storyScene.setHealPartyListener(() => scene.healPartyFull());
 storyScene.setBadgeChecker((badgeName) => scene.hasBadge(badgeName));
+storyScene.setFireRedProgressHooks({
+  getBadgeCount: () => scene.getBadges().length,
+  hasKeyItem: (id) => scene.hasKeyItem(id),
+  grantKeyItem: (id) => scene.grantKeyItem(id),
+  hasStoryFlag: (flag) => scene.hasStoryFlag(flag),
+  setStoryFlag: (flag) => scene.setStoryFlag(flag),
+  addItem: (itemId, qty) => scene.addItem(itemId, qty),
+  onOpenMart: (tier, cityName) => {
+    activeMartTier = tier;
+    activeMartTitle = cityName;
+    currentMenuView = 'mart';
+    bagFeedback = '';
+    menuEl?.classList.remove('hidden');
+    renderMenu();
+  },
+});
 storyScene.setStarterStateProvider(() => ({
   hasStarter: scene.hasStarterChosen(),
   starterSpeciesId: scene.getStarterSpeciesId(),
