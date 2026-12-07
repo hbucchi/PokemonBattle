@@ -86,7 +86,7 @@ export const KANTO_TRAINER_BATTLES: Record<string, KantoTrainerBattleDef> = {
     powerTier: 'weak',
     prizeMoney: 180,
     introLines: ['BUG CATCHER RICK: Hey! You have POKéMON! Come on, let\'s battle \'em!'],
-    victoryLines: ['BUG CATCHER RICK: No! My CATERPIE and WEEDLE couldn\'t hack it!'],
+    victoryLines: ['BUG CATCHER RICK: No! My bug squad couldn\'t hack it!'],
     roster: [
       { speciesId: 'caterpie', level: 5 },
       { speciesId: 'weedle', level: 6 },

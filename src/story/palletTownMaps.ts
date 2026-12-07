@@ -333,7 +333,7 @@ function buildPalletTown(): StoryMapDef {
         shirtColor: '#eab308',
         hairColor: '#1e293b',
         lines: [
-          'YOUNGSTER JOEY: My RATTATA and PIDGEY are in the top percentage! Wanna battle?!',
+          'YOUNGSTER JOEY: My team is in the top percentage! Wanna battle?!',
         ],
       },
     ],
@@ -783,7 +783,7 @@ function buildRoute1(): StoryMapDef {
         lines: [
           'This forest labyrinth is huge!',
           'Short grass is safe, while tall grass hides wild PIDGEY and RATTATA.',
-          'Watch out for MRS. CHARMING up ahead near the Oasis Lake — her PIDGEY and ODDISH are fierce!',
+          'Watch out for MRS. CHARMING up ahead near the Oasis Lake — she loves surprising travelers with a battle!',
         ],
       },
       {
@@ -795,7 +795,7 @@ function buildRoute1(): StoryMapDef {
         shirtColor: '#a16207',
         hairColor: '#ca8a04',
         lines: [
-          'MRS. CHARMING: Ooh, look who wandered into ROUTE 1! Ready for a wild battle with my PIDGEY and ODDISH?',
+          'MRS. CHARMING: Ooh, look who wandered into ROUTE 1! Ready for a wild battle with my team?',
         ],
       },
     ],
@@ -929,7 +929,7 @@ function buildRoute2(): StoryMapDef {
         shirtColor: '#dc2626',
         hairColor: '#1e1b4b',
         lines: [
-          'ARIA: Looking for a real challenge on ROUTE 2? Talk to me anytime for a 3-on-3 battle!',
+          'ARIA: Looking for a real challenge on ROUTE 2? Talk to me anytime for a battle!',
         ],
       },
       {
@@ -1061,7 +1061,7 @@ function buildPewterCity(): StoryMapDef {
         shirtColor: '#78350f',
         hairColor: '#1e293b',
         lines: [
-          'HIKER BRUNO: Bwahaha! Test your squad against my rock-solid GEODUDE and MACHOP!',
+          'HIKER BRUNO: Bwahaha! Test your squad against my rock-solid team!',
         ],
       },
       {

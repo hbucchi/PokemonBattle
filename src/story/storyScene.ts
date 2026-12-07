@@ -1137,7 +1137,7 @@ export class StoryScene {
             posePrefix: 'youngster',
             powerTier: 'weak',
             victoryLines: [
-              'YOUNGSTER JOEY: Whoa!! Your team beat even my CATERPIE and PIDGEY!',
+              'YOUNGSTER JOEY: Whoa!! Your team completely outclassed mine!',
               'YOUNGSTER JOEY: Come battle me in PALLET TOWN anytime!',
             ],
           },
@@ -1147,7 +1147,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'YOUNGSTER JOEY: Hey! My CATERPIE and PIDGEY are just starting out too — let\'s have a friendly battle!',
+          'YOUNGSTER JOEY: Hey! My team is just starting out too — let\'s have a friendly battle!',
         ]);
         return true;
       }
@@ -1161,7 +1161,7 @@ export class StoryScene {
             posePrefix: 'hiker',
             powerTier: 'weak',
             victoryLines: [
-              'HIKER BRUNO: Bwahaha! You beat my GEODUDE and MACHOP! You are ready for BROCK!',
+              'HIKER BRUNO: Bwahaha! You crushed my whole squad! You are ready for BROCK!',
               'HIKER BRUNO: Talk to me in PEWTER CITY whenever you want a rematch!',
             ],
           },
@@ -1171,7 +1171,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'HIKER BRUNO: Bwahaha! Warm up for PEWTER GYM against my GEODUDE and MACHOP!',
+          'HIKER BRUNO: Bwahaha! Warm up for PEWTER GYM against my toughest partners!',
         ]);
         return true;
       }
@@ -1195,7 +1195,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'CAMPER LEO: Ready for a PEWTER CITY warm-up?! My NIDORAN♂ and BELLSPROUT are ready!',
+          'CAMPER LEO: Ready for a PEWTER CITY warm-up?! My team is all fired up!',
         ]);
         return true;
       }
@@ -1220,7 +1220,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'SWIMMER MARINA: Think you can ride CERULEAN CITY\'s waves?! Battle my POLIWAG, HORSEA, and GOLDEEN!',
+          'SWIMMER MARINA: Think you can ride CERULEAN CITY\'s waves?! Let\'s see you take on my Water team!',
         ]);
         return true;
       }
@@ -1245,7 +1245,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'PSYCHIC LUNA: I foresaw our clash in CERULEAN CITY! Face my ABRA, DROWZEE, and JIGGLYPUFF!',
+          'PSYCHIC LUNA: I foresaw our clash in CERULEAN CITY! Let\'s test your mind against my team!',
         ]);
         return true;
       }
@@ -1259,7 +1259,7 @@ export class StoryScene {
             posePrefix: 'charming',
             powerTier: 'weak',
             victoryLines: [
-              'MRS. CHARMING: Ugh, no way!! How did you beat both my PIDGEY and ODDISH?!',
+              'MRS. CHARMING: Ugh, no way!! How did you beat my whole squad?!',
               'MRS. CHARMING: Come find me on ROUTE 1 anytime — next time you are going down!',
             ],
           },
@@ -1269,7 +1269,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'MRS. CHARMING: Hey cutie, eyes up here! Ready for an exciting battle against my PIDGEY and ODDISH?!',
+          'MRS. CHARMING: Hey cutie, eyes up here! Ready for an exciting battle against my team?!',
         ]);
         return true;
       }
@@ -1293,7 +1293,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'ARIA: Yes!! Our eyes met! Ready to face my BULBASAUR and BELLSPROUT on ROUTE 2?!',
+          'ARIA: Yes!! Our eyes met! Ready to take on my team here on ROUTE 2?!',
         ]);
         return true;
       }
@@ -1317,7 +1317,7 @@ export class StoryScene {
           ],
         };
         this.openDialog([
-          'DANCER CARMEN: Ooh, yes!! Let us turn PALLET TOWN into our stage! My NIDORAN♀ and ODDISH are fired up!',
+          'DANCER CARMEN: Ooh, yes!! Let us turn PALLET TOWN into our stage! My partners are fired up!',
         ]);
         return true;
       }
