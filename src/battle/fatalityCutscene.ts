@@ -160,7 +160,7 @@ function getFatalityVfx(id: string): HTMLImageElement | null {
   const img = new Image();
   img.onload = () => spriteCache.set(key, img);
   img.onerror = () => spriteCache.set(key, 'missing');
-  img.src = `./vfx/${id}.png`;
+  img.src = `./vfx/${id}.jpg`;
   return null;
 }
 
@@ -242,6 +242,495 @@ function getSkeletonIdForPokemon(species: PokemonSpecies): string {
   return 'skeleton_quadruped';
 }
 
+function drawCinematicLetterboxAndBanner(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  t: number,
+  bannerStartT: number,
+  winnerName: string,
+  subtitle: string,
+): void {
+  // Crisp anime letterbox bars
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.92)';
+  ctx.fillRect(0, 0, width, 36);
+  ctx.fillRect(0, height - 36, width, 36);
+
+  if (t >= bannerStartT) {
+    const p = Math.min(1, (t - bannerStartT) / 0.24);
+    const scale = 1.35 - p * 0.35;
+    ctx.save();
+    ctx.translate(width * 0.5, 86);
+    ctx.scale(scale, scale);
+    ctx.textAlign = 'center';
+    ctx.font = '900 54px Impact, "Arial Black", sans-serif';
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = '#090204';
+    ctx.strokeText('FATALITY', 0, 0);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillText('FATALITY', 0, 0);
+
+    ctx.font = '800 17px system-ui, -apple-system, sans-serif';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#090204';
+    const sub = `${winnerName.toUpperCase()} WINS — ${subtitle}`;
+    ctx.strokeText(sub, 0, 28);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(sub, 0, 28);
+    ctx.restore();
+  }
+}
+
+/**
+ * Pure Gemini-VFX Anime Cut-in-Half Fatality (zero legacy animation overlap!).
+ */
+function renderAnimeBisectFatality(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  fc: FatalityCutsceneState,
+): void {
+  const t = fc.elapsed;
+  const slashArcImg = getFatalityVfx('fatality_slash_arc');
+  const slashBgImg = getFatalityVfx('fatality_slash_bg');
+
+  ctx.save();
+
+  // Punchy camera shake on strike (1.60-1.95s) and on bisection split (3.15-3.45s)
+  if (t >= 1.6 && t <= 1.95) {
+    const mag = 13 * (1 - (t - 1.6) / 0.35);
+    ctx.translate(Math.sin(t * 145) * mag, Math.cos(t * 120) * mag * 0.7);
+  } else if (t >= 3.15 && t <= 3.45) {
+    const mag = 9 * (1 - (t - 3.15) / 0.3);
+    ctx.translate(Math.sin(t * 135) * mag, Math.cos(t * 110) * mag * 0.7);
+  }
+
+  // Dark base + Gemini crimson anime speed-lines backdrop
+  ctx.fillStyle = '#0b0408';
+  ctx.fillRect(-24, -24, width + 48, height + 48);
+  if (slashBgImg) {
+    const bgAlpha = t < 1.55 ? Math.min(0.65, (t / 1.55) * 0.65) : t < 3.5 ? 0.94 : Math.max(0.48, 0.94 - (t - 3.5) * 0.14);
+    const pulse = 1.03 + Math.sin(t * 10) * 0.035;
+    ctx.save();
+    ctx.globalAlpha = bgAlpha;
+    ctx.drawImage(slashBgImg, (width * (1 - pulse)) / 2, (height * (1 - pulse)) / 2, width * pulse, height * pulse);
+    ctx.restore();
+  }
+
+  // Subtle dark ground plane so fighters stay grounded without hiding the anime backdrop
+  ctx.fillStyle = 'rgba(10, 6, 12, 0.52)';
+  ctx.fillRect(-20, height * 0.68, width + 40, height * 0.34);
+
+  const vicX = width * 0.56;
+  const vicY = height * 0.66;
+  const winZoom = Math.min(2.1, Math.max(1.25, 98 / Math.max(32, fc.winner.radius * 3.0)));
+  const vicZoom = Math.min(2.0, Math.max(1.2, 92 / Math.max(32, fc.victim.radius * 3.0)));
+  const vicMetrics = computePokemonScale(fc.victim.heightM, fc.victim.widthRatio);
+
+  // Winner choreography: crouch & glint -> supersonic dash-through -> cool landing on right
+  let winX = width * 0.22;
+  let winY = height * 0.66;
+  let winFace = 1;
+  if (t < 1.55) {
+    winX = width * 0.22 - (t / 1.55) * 20;
+  } else if (t < 1.92) {
+    const p = (t - 1.55) / 0.37;
+    const ease = 1 - Math.pow(1 - p, 3);
+    winX = width * 0.2 + ease * (width * 0.62);
+    winY = height * 0.66 - Math.sin(p * Math.PI) * 34;
+    // 4 blazing afterimages during dash-through
+    for (let g = 1; g <= 4; g++) {
+      const gp = Math.max(0, p - g * 0.055);
+      const ge = 1 - Math.pow(1 - gp, 3);
+      const gx = width * 0.2 + ge * (width * 0.62);
+      const gy = height * 0.66 - Math.sin(gp * Math.PI) * 34;
+      ctx.save();
+      ctx.globalAlpha = 0.42 - g * 0.08;
+      ctx.translate(gx, gy);
+      ctx.scale(winZoom, winZoom);
+      drawPokemonSprite(ctx, {
+        species: fc.winner, x: 0, y: 0, z: 0, facingX: 1, facingY: 0,
+        animTime: t * 2, isMoving: true, isCharging: false, isCasting: false,
+        hitFlashTimer: 0, invulnTimer: 0, isEnemy: false,
+      });
+      ctx.restore();
+    }
+  } else {
+    winX = width * 0.82;
+    winY = height * 0.66;
+    winFace = -1;
+  }
+
+  // Ground shadow + Winner sprite
+  ctx.fillStyle = 'rgba(0,0,0,0.48)';
+  ctx.beginPath();
+  ctx.ellipse(winX, winY + 8, 46, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.translate(winX, winY);
+  ctx.scale(winZoom, winZoom);
+  drawPokemonSprite(ctx, {
+    species: fc.winner, x: 0, y: 0, z: 0, facingX: winFace, facingY: 0,
+    animTime: t < 1.92 ? t * 2.4 : 0, isMoving: t >= 1.55 && t < 1.92, isCharging: t < 1.55, isCasting: false,
+    hitFlashTimer: 0, invulnTimer: 0, isEnemy: false,
+  });
+  ctx.restore();
+
+  // Blinding anime eye/claw glint star right before dash!
+  if (t >= 0.4 && t < 1.55) {
+    const gp = (t - 0.4) / 1.15;
+    const gRad = 12 + Math.sin(gp * Math.PI) * 48;
+    const gx = winX + 26;
+    const gy = winY - 56;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.96)';
+    ctx.shadowColor = '#ef4444';
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - gRad);
+    ctx.lineTo(gx + 5, gy - 5);
+    ctx.lineTo(gx + gRad, gy);
+    ctx.lineTo(gx + 5, gy + 5);
+    ctx.lineTo(gx, gy + gRad);
+    ctx.lineTo(gx - 5, gy + 5);
+    ctx.lineTo(gx - gRad, gy);
+    ctx.lineTo(gx - 5, gy - 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Victim rendering: intact -> anime frozen-beat silhouette + burning seam -> violent diagonal bisection!
+  const cutY = -Math.round(vicMetrics.drawHeight * vicZoom * 0.48);
+  if (t < 1.95) {
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    ctx.beginPath();
+    ctx.ellipse(vicX, vicY + 8, 40, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(vicX, vicY);
+    ctx.scale(vicZoom, vicZoom);
+    drawPokemonSprite(ctx, {
+      species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
+      animTime: t, isMoving: false, isCharging: false, isCasting: false,
+      hitFlashTimer: t >= 1.62 && t <= 1.85 ? 0.16 : 0, invulnTimer: 0, isEnemy: true,
+    });
+    ctx.restore();
+  } else if (t < 3.15) {
+    // ANIME FROZEN BEAT: high-contrast dark silhouette + burning diagonal cut seam!
+    ctx.fillStyle = 'rgba(0,0,0,0.58)';
+    ctx.beginPath();
+    ctx.ellipse(vicX, vicY + 8, 40, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(vicX, vicY);
+    ctx.filter = 'brightness(0.22) contrast(1.4)';
+    ctx.scale(vicZoom, vicZoom);
+    drawPokemonSprite(ctx, {
+      species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
+      animTime: 0, isMoving: false, isCharging: false, isCasting: false,
+      hitFlashTimer: 0, invulnTimer: 0, isEnemy: true,
+    });
+    ctx.restore();
+
+    const pSeam = (t - 1.95) / 1.2;
+    const lineLen = 78 + pSeam * 115;
+    const dxL = Math.cos(-0.38) * lineLen;
+    const dyL = Math.sin(-0.38) * lineLen;
+    ctx.save();
+    ctx.strokeStyle = '#ef4444';
+    ctx.shadowColor = '#ef4444';
+    ctx.shadowBlur = 18;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(vicX - dxL, vicY + cutY - dyL);
+    ctx.lineTo(vicX + dxL, vicY + cutY + dyL);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    // VIOLENT CLEAN DIAGONAL BISECTION!
+    const dtSplit = t - 3.15;
+    const slideP = Math.min(1, dtSplit / 0.65);
+    const fallP = Math.max(0, dtSplit - 0.18);
+
+    // Expanding dark-crimson blood pool beneath the severed halves
+    ctx.fillStyle = '#7f1d1d';
+    ctx.beginPath();
+    ctx.ellipse(vicX + 18, vicY + 10, 44 + slideP * 68, 13 + slideP * 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pressurized crimson blood fountain & glowing embers erupting from the diagonal cut!
+    for (let i = 0; i < 36; i++) {
+      const ang = -Math.PI * 0.85 + (i / 36) * Math.PI * 0.7;
+      const spd = 75 + (i % 7) * 28;
+      const life = (dtSplit * 1.4 + (i % 5) * 0.08) % 1.25;
+      const bx = vicX + Math.cos(ang) * spd * life;
+      const by = vicY + cutY + Math.sin(ang) * spd * life + 180 * life * life;
+      const alpha = Math.max(0, 1 - life / 1.25) * (t > 6.2 ? Math.max(0.2, 1 - (t - 6.2) / 1.8) : 1);
+      ctx.fillStyle = i % 4 === 0 ? `rgba(254, 240, 138, ${alpha})` : i % 2 === 0 ? `rgba(220, 38, 38, ${alpha})` : `rgba(127, 29, 29, ${alpha})`;
+      ctx.fillRect(bx - 3, by - 3, 6, 6);
+    }
+
+    // Lower half (recoils slightly left & stays grounded)
+    const lowX = vicX - Math.min(16, dtSplit * 30);
+    ctx.save();
+    ctx.translate(lowX, vicY);
+    ctx.beginPath();
+    ctx.moveTo(-200, cutY + 72);
+    ctx.lineTo(200, cutY - 72);
+    ctx.lineTo(200, 220);
+    ctx.lineTo(-200, 220);
+    ctx.closePath();
+    ctx.clip();
+    ctx.scale(vicZoom, vicZoom);
+    drawPokemonSprite(ctx, {
+      species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
+      animTime: 0, isMoving: false, isCharging: false, isCasting: false,
+      hitFlashTimer: dtSplit < 0.14 ? 0.14 : 0, invulnTimer: 0, isEnemy: true,
+    });
+    ctx.restore();
+
+    // Upper half (slides diagonally up-right, rotates & tumbles onto the ground!)
+    const upX = vicX + slideP * 44 + Math.min(1.1, fallP) * 44;
+    const upY = Math.min(vicY + 34, vicY - slideP * 20 + 0.5 * 340 * fallP * fallP);
+    const rot = Math.min(1.22, fallP * 1.55);
+    ctx.save();
+    ctx.translate(upX, upY);
+    ctx.rotate(rot);
+    ctx.beginPath();
+    ctx.moveTo(-200, -260);
+    ctx.lineTo(200, -260);
+    ctx.lineTo(200, cutY - 72);
+    ctx.lineTo(-200, cutY + 72);
+    ctx.closePath();
+    ctx.clip();
+    ctx.scale(vicZoom, vicZoom);
+    drawPokemonSprite(ctx, {
+      species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
+      animTime: 0, isMoving: false, isCharging: false, isCasting: false,
+      hitFlashTimer: dtSplit < 0.14 ? 0.14 : 0, invulnTimer: 0, isEnemy: true,
+    });
+    ctx.restore();
+  }
+
+  // GEMINI CRIMSON-WHITE SLASH ARC SWEEP (1.58s -> 2.35s)
+  if (slashArcImg && t >= 1.58 && t <= 2.35) {
+    const sp = (t - 1.58) / 0.77;
+    const fade = sp < 0.52 ? 1 : Math.max(0, 1 - (sp - 0.52) / 0.48);
+    const arcW = 480;
+    const arcH = 350;
+    const revealFrac = Math.min(1, sp * 3.4);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = fade;
+    ctx.imageSmoothingEnabled = true;
+    ctx.beginPath();
+    ctx.rect(vicX - arcW * 0.52, vicY + cutY - arcH * 0.52, arcW * revealFrac, arcH);
+    ctx.clip();
+    ctx.drawImage(slashArcImg, vicX - arcW * 0.52, vicY + cutY - arcH * 0.52, arcW, arcH);
+    ctx.restore();
+  }
+
+  // Crisp brief white impact snaps on strike (1.60s) and split (3.15s)
+  let flashA = 0;
+  if (t >= 1.6 && t <= 1.7) flashA = 0.72 * (1 - (t - 1.6) / 0.1);
+  else if (t >= 3.15 && t <= 3.25) flashA = 0.58 * (1 - (t - 3.15) / 0.1);
+  if (flashA > 0) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${flashA})`;
+    ctx.fillRect(-24, -24, width + 48, height + 48);
+  }
+
+  ctx.restore();
+  drawCinematicLetterboxAndBanner(ctx, width, height, t, 4.15, fc.winner.name, 'CUT IN HALF');
+}
+
+/**
+ * Pure Gemini-VFX Anime Burning Alive / Bonfire Roast Fatality (zero legacy animation overlap!).
+ */
+function renderAnimeInfernoFatality(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  fc: FatalityCutsceneState,
+): void {
+  const t = fc.elapsed;
+  const isBonfire = fc.variant === 'bonfire_roast';
+  const infernoPillarImg = getFatalityVfx('fatality_inferno_pillar');
+  const infernoBgImg = getFatalityVfx('fatality_inferno_bg');
+  const skeletonImg = getFatalitySprite(getSkeletonIdForPokemon(fc.victim));
+
+  ctx.save();
+
+  // Intense volcanic camera shake during the blaze (1.45s -> 4.8s)
+  if (t >= 1.45 && t <= 4.8) {
+    const mag = t > 4.1 ? 11 * (1 - (t - 4.1) / 0.7) : 6.5;
+    ctx.translate(Math.sin(t * 130) * mag, Math.cos(t * 105) * mag * 0.7);
+  }
+
+  // Dark base + Gemini blazing inferno speed-lines backdrop
+  ctx.fillStyle = '#0d0402';
+  ctx.fillRect(-24, -24, width + 48, height + 48);
+  if (infernoBgImg) {
+    const bgAlpha = t < 1.4 ? Math.min(0.62, (t / 1.4) * 0.62) : t < 4.7 ? 0.94 : Math.max(0.45, 0.94 - (t - 4.7) * 0.18);
+    const pulse = 1.03 + Math.sin(t * 9) * 0.035;
+    ctx.save();
+    ctx.globalAlpha = bgAlpha;
+    ctx.drawImage(infernoBgImg, (width * (1 - pulse)) / 2, (height * (1 - pulse)) / 2, width * pulse, height * pulse);
+    ctx.restore();
+  }
+
+  ctx.fillStyle = 'rgba(18, 8, 4, 0.56)';
+  ctx.fillRect(-20, height * 0.68, width + 40, height * 0.34);
+
+  const winX = width * 0.23;
+  const winY = height * 0.66;
+  const vicX = width * 0.68;
+  const vicY = height * 0.66;
+  const winZoom = Math.min(2.1, Math.max(1.25, 98 / Math.max(32, fc.winner.radius * 3.0)));
+  const vicZoom = Math.min(2.0, Math.max(1.2, 92 / Math.max(32, fc.victim.radius * 3.0)));
+
+  // Winner sprite (casting forward during the inferno!)
+  ctx.fillStyle = 'rgba(0,0,0,0.48)';
+  ctx.beginPath();
+  ctx.ellipse(winX, winY + 8, 46, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.translate(winX + (t >= 1.45 && t <= 4.4 ? 16 : 0), winY);
+  ctx.scale(winZoom, winZoom);
+  drawPokemonSprite(ctx, {
+    species: fc.winner, x: 0, y: 0, z: 0, facingX: 1, facingY: 0,
+    animTime: t * 2.2, isMoving: false, isCharging: t < 1.45, isCasting: t >= 1.45 && t <= 4.4,
+    castColor: '#f97316', hitFlashTimer: 0, invulnTimer: 0, isEnemy: false,
+  });
+  ctx.restore();
+
+  // Glowing ember bed + wooden bonfire pyre logs under victim
+  const coalP = Math.min(1, Math.max(0, (t - 0.9) / 0.65));
+  if (coalP > 0) {
+    ctx.fillStyle = `rgba(234, 88, 12, ${0.78 * coalP})`;
+    ctx.beginPath();
+    ctx.ellipse(vicX, vicY + 12, 82 * coalP, 18 * coalP, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (isBonfire) {
+      ctx.save();
+      ctx.strokeStyle = t > 4.4 ? '#29150b' : '#78350f';
+      ctx.lineWidth = 11;
+      ctx.lineCap = 'round';
+      for (const [x1, y1, x2, y2] of [
+        [-62, 16, 60, 2],
+        [-56, 2, 64, 16],
+        [-44, 18, 46, 18],
+      ]) {
+        ctx.beginPath();
+        ctx.moveTo(vicX + x1 * coalP, vicY + y1);
+        ctx.lineTo(vicX + x2 * coalP, vicY + y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // Victim: intact -> violent convulsion & X-ray skeleton flash inside blaze -> charred smoking skeleton!
+  if (t < 4.55) {
+    const burning = t >= 1.45;
+    const convulseX = burning ? Math.sin(t * 48) * 7 : 0;
+    const convulseY = burning ? Math.cos(t * 40) * 4 : 0;
+    const showXray = burning && skeletonImg && (t >= 3.55 || Math.floor((t - 1.45) / 0.14) % 2 === 0);
+
+    if (showXray && skeletonImg) {
+      ctx.save();
+      ctx.translate(vicX + convulseX, vicY + convulseY);
+      const skSz = 128;
+      ctx.filter = 'brightness(1.35) drop-shadow(0 0 12px #f97316)';
+      ctx.drawImage(skeletonImg, -skSz / 2, -skSz + 14, skSz, skSz);
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.translate(vicX + convulseX, vicY + convulseY);
+      if (burning) {
+        const charAmt = Math.max(0.12, 1 - (t - 1.45) / 2.2);
+        ctx.filter = `brightness(${charAmt.toFixed(2)}) contrast(1.45)`;
+      }
+      ctx.scale(vicZoom, vicZoom);
+      drawPokemonSprite(ctx, {
+        species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
+        animTime: burning ? t * 3 : 0, isMoving: false, isCharging: false, isCasting: false,
+        hitFlashTimer: burning && Math.floor(t * 14) % 2 === 0 ? 0.1 : 0, invulnTimer: 0, isEnemy: true,
+      });
+      ctx.restore();
+    }
+  } else {
+    // Charred smoking skeleton resting on the glowing coals!
+    if (skeletonImg) {
+      ctx.save();
+      ctx.translate(vicX, vicY + 4);
+      ctx.filter = 'brightness(0.42) contrast(1.3)';
+      ctx.drawImage(skeletonImg, -62, -108, 124, 124);
+      ctx.restore();
+    }
+    // Rising dark smoke plumes & lingering embers off the charred remains
+    for (let s = 0; s < 14; s++) {
+      const sp = ((t - 4.55) * 0.7 + s * 0.17) % 1.4;
+      const sx = vicX + Math.sin(t * 2 + s * 1.9) * 32;
+      const sy = vicY - 22 - sp * 115;
+      const sa = Math.max(0, 0.55 * (1 - sp / 1.4));
+      ctx.fillStyle = s % 3 === 0 ? `rgba(251, 146, 60, ${sa})` : `rgba(40, 32, 32, ${sa})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 6 + sp * 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // GEMINI TOWERING ROARING INFERNO FLAME PILLAR (1.42s -> 4.95s)
+  if (infernoPillarImg && t >= 1.42 && t <= 4.95) {
+    const ramp = Math.min(1, (t - 1.42) / 0.45);
+    const fade = t > 4.2 ? Math.max(0, 1 - (t - 4.2) / 0.75) : 1;
+    const flipX = Math.floor(t * 12) % 2 === 0 ? 1 : -1;
+    const wNow = (265 + Math.sin(t * 24) * 20) * (0.45 + ramp * 0.65);
+    const hNow = (310 + Math.cos(t * 20) * 24) * (0.45 + ramp * 0.65);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.98 * fade;
+    ctx.imageSmoothingEnabled = true;
+    ctx.translate(vicX, vicY + 24);
+    ctx.scale(flipX, 1);
+    ctx.drawImage(infernoPillarImg, -wNow / 2, -hNow, wNow, hNow);
+    ctx.restore();
+
+    // Flying fire embers & sparks exploding outward!
+    for (let e = 0; e < 28; e++) {
+      const ep = ((t - 1.42) * 1.8 + e * 0.11) % 1.0;
+      const ex = vicX + Math.sin(e * 2.7 + t * 4) * (35 + ep * 125);
+      const ey = vicY - ep * 260;
+      ctx.fillStyle = e % 2 === 0 ? `rgba(254, 240, 138, ${1 - ep})` : `rgba(249, 115, 22, ${1 - ep})`;
+      ctx.fillRect(ex - 2.5, ey - 2.5, 5, 5);
+    }
+  }
+
+  // Blinding heat-flash on ignition (1.45s) and incineration climax (4.45s)
+  let flashA = 0;
+  if (t >= 1.45 && t <= 1.56) flashA = 0.68 * (1 - (t - 1.45) / 0.11);
+  else if (t >= 4.45 && t <= 4.6) flashA = 0.62 * (1 - (t - 4.45) / 0.15);
+  if (flashA > 0) {
+    ctx.fillStyle = `rgba(255, 230, 170, ${flashA})`;
+    ctx.fillRect(-24, -24, width + 48, height + 48);
+  }
+
+  ctx.restore();
+  drawCinematicLetterboxAndBanner(
+    ctx,
+    width,
+    height,
+    t,
+    4.65,
+    fc.winner.name,
+    isBonfire ? 'BONFIRE ROAST' : 'BURNED ALIVE',
+  );
+}
+
 /**
  * Slow, cinematic, type-matched Mortal Kombat-style Fatalities (8.2s):
  *  - Phase 1 (0.00 - 2.10s): Dark crimson eclipse + deep reverb "FINISH HIM!" + dramatic charge
@@ -256,6 +745,17 @@ export function renderFatalityCutscene(
   height: number,
   fc: FatalityCutsceneState,
 ): void {
+  // Pure Gemini-VFX Anime Cutscenes (completely replaces old overlapping animations!)
+  const animeKind: string = fc.variant;
+  if (animeKind === 'bisect_slash') {
+    renderAnimeBisectFatality(ctx, width, height, fc);
+    return;
+  }
+  if (animeKind === 'fire_inferno' || animeKind === 'bonfire_roast') {
+    renderAnimeInfernoFatality(ctx, width, height, fc);
+    return;
+  }
+
   const t = fc.elapsed;
   const primaryColor = TYPE_COLORS[fc.winner.types[0]] ?? '#ef4444';
   const fireSheet = getFatalitySprite('vfx_fire');
@@ -335,15 +835,18 @@ export function renderFatalityCutscene(
     ctx.restore();
   }
 
-  // Dark stone battle floor
-  ctx.fillStyle = '#1c1917';
+  // Dark stone battle floor (translucent for Gemini anime backdrops so speed-lines & inferno fill the whole screen!)
+  const hasAnimeBg =
+    (fc.variant === 'bisect_slash' && Boolean(slashBgImg)) ||
+    ((fc.variant === 'fire_inferno' || fc.variant === 'bonfire_roast') && Boolean(infernoBgImg));
+  ctx.fillStyle = hasAnimeBg ? 'rgba(18, 12, 16, 0.52)' : '#1c1917';
   ctx.fillRect(0, height * 0.68, width, height * 0.32);
-  ctx.fillStyle = '#7f1d1d';
+  ctx.fillStyle = hasAnimeBg ? 'rgba(239, 68, 68, 0.55)' : '#7f1d1d';
   ctx.fillRect(0, height * 0.68, width, 3);
 
   let winX = width * 0.23;
   let winY = height * 0.66;
-  const vicX = width * 0.75;
+  const vicX = fc.variant === 'bisect_slash' ? width * 0.58 : width * 0.75;
   let vicY = height * 0.66;
 
   // Dash Shred animates the winner dashing across the victim 3 slow-mo times!
@@ -359,6 +862,23 @@ export function renderFatalityCutscene(
     } else {
       winX = width * 0.88 - localP * (width * 0.72);
       winY = height * 0.62 - Math.sin(localP * Math.PI) * 42;
+      dashFacing = -1;
+    }
+  } else if (fc.variant === 'bisect_slash') {
+    // Exact anime sword-dash choreography: wind-up crouch -> supersonic dash-through -> cool landing on right!
+    if (t < 2.1) {
+      winX = width * 0.22 - Math.min(1, t / 2.1) * 18;
+      winY = height * 0.66;
+      dashFacing = 1;
+    } else if (t < 2.48) {
+      const p = (t - 2.1) / 0.38;
+      const ease = 1 - (1 - p) * (1 - p) * (1 - p);
+      winX = width * 0.20 + ease * (width * 0.64);
+      winY = height * 0.66 - Math.sin(p * Math.PI) * 32;
+      dashFacing = 1;
+    } else {
+      winX = width * 0.84;
+      winY = height * 0.66;
       dashFacing = -1;
     }
   }
@@ -383,13 +903,16 @@ export function renderFatalityCutscene(
     vicY = height * 0.66 - liftP * 96 * (1 - slamP) + Math.sin(t * 9) * 6 * (1 - slamP);
   }
 
-  // 2. Winner Pokémon Sprite (with dash afterimages for dash_shred!)
+  // 2. Winner Pokémon Sprite (with dash afterimages for dash_shred & bisect_slash!)
   const winZoom = Math.min(2.1, Math.max(1.15, 95 / Math.max(32, fc.winner.radius * 3.0)));
-  if (fc.variant === 'dash_shred' && t >= 2.1 && t <= 4.9) {
-    for (let g = 1; g <= 3; g++) {
+  if (
+    (fc.variant === 'dash_shred' && t >= 2.1 && t <= 4.9) ||
+    (fc.variant === 'bisect_slash' && t >= 2.1 && t <= 2.52)
+  ) {
+    for (let g = 1; g <= 4; g++) {
       ctx.save();
-      ctx.globalAlpha = 0.26 - g * 0.06;
-      ctx.translate(winX - dashFacing * g * 28, winY);
+      ctx.globalAlpha = 0.34 - g * 0.07;
+      ctx.translate(winX - dashFacing * g * 34, winY);
       ctx.scale(winZoom, winZoom);
       drawPokemonSprite(ctx, {
         species: fc.winner,
@@ -409,6 +932,29 @@ export function renderFatalityCutscene(
       });
       ctx.restore();
     }
+  }
+  // Anime eye/claw glint star right before bisect_slash dashes!
+  if (fc.variant === 'bisect_slash' && t >= 0.7 && t < 2.1) {
+    const gp = (t - 0.7) / 1.4;
+    const gRad = 12 + Math.sin(gp * Math.PI) * 44;
+    const gx = winX + 26;
+    const gy = winY - 56;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.shadowColor = '#ef4444';
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - gRad);
+    ctx.lineTo(gx + 5, gy - 5);
+    ctx.lineTo(gx + gRad, gy);
+    ctx.lineTo(gx + 5, gy + 5);
+    ctx.lineTo(gx, gy + gRad);
+    ctx.lineTo(gx - 5, gy + 5);
+    ctx.lineTo(gx - gRad, gy);
+    ctx.lineTo(gx - 5, gy - 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   ctx.save();
@@ -692,25 +1238,27 @@ export function renderFatalityCutscene(
     ctx.globalAlpha = bFade;
     ctx.imageSmoothingEnabled = false;
 
-    if (fc.variant === 'fire_inferno' && fireSheet) {
-      const startX = winX + 38;
-      const startY = winY - 36;
-      const endY = vicY - 40;
-      const count = 9;
-      for (let i = 0; i < count; i++) {
-        const frac = (i / (count - 1)) * bp;
-        const fx = startX + (vicX - startX) * frac;
-        const fy = startY + (endY - startY) * frac + Math.sin(t * 10 + i * 1.4) * 10;
-        const frame = Math.floor(t * 9 + i) % 3;
-        const size = 64 + frac * 54;
-        ctx.drawImage(fireSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, fx - size / 2, fy - size / 2, size, size);
+    if (fc.variant === 'fire_inferno') {
+      if (fireSheet) {
+        const startX = winX + 38;
+        const startY = winY - 36;
+        const endY = vicY - 40;
+        const count = 9;
+        for (let i = 0; i < count; i++) {
+          const frac = (i / (count - 1)) * bp;
+          const fx = startX + (vicX - startX) * frac;
+          const fy = startY + (endY - startY) * frac + Math.sin(t * 10 + i * 1.4) * 10;
+          const frame = Math.floor(t * 9 + i) % 3;
+          const size = 64 + frac * 54;
+          ctx.drawImage(fireSheet, frame * VFX_FRAME, 0, VFX_FRAME, VFX_FRAME, fx - size / 2, fy - size / 2, size, size);
+        }
       }
-      if (bp >= 0.65) {
+      if (bp >= 0.25) {
         if (infernoPillarImg) {
-          const roar = Math.min(1, (bp - 0.65) / 0.35);
+          const roar = Math.min(1, (bp - 0.25) / 0.55);
           const flipX = Math.floor(t * 11) % 2 === 0 ? 1 : -1;
-          const wobbleW = (240 + Math.sin(t * 22) * 18) * (0.65 + roar * 0.45);
-          const wobbleH = (275 + Math.cos(t * 19) * 20) * (0.65 + roar * 0.45);
+          const wobbleW = (240 + Math.sin(t * 22) * 18) * (0.55 + roar * 0.55);
+          const wobbleH = (275 + Math.cos(t * 19) * 20) * (0.55 + roar * 0.55);
           ctx.save();
           ctx.globalCompositeOperation = 'screen';
           ctx.globalAlpha = 0.96 * bFade;
@@ -719,7 +1267,7 @@ export function renderFatalityCutscene(
           ctx.scale(flipX, 1);
           ctx.drawImage(infernoPillarImg, -wobbleW / 2, -wobbleH, wobbleW, wobbleH);
           ctx.restore();
-        } else {
+        } else if (fireSheet) {
           const pillarPositions = [
             { dx: -36, dy: -22, sz: 108, phase: 0 },
             { dx: 36, dy: -20, sz: 108, phase: 1 },
