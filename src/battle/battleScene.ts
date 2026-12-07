@@ -2802,7 +2802,7 @@ export class BattleScene {
           this.audio.play('switch_pokemon', 0.2);
         }
       }
-    } else if (!holdingSpecial && f.specialChargeTime > 0) {
+    } else if (!holdingSpecial && (f.specialChargeTime > 0 || this.input.wasPressed('attack'))) {
       const held = f.specialChargeTime;
       f.specialChargeTime = 0;
       if (!f.castingMove) {
