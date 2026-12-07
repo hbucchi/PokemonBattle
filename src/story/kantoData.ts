@@ -61,7 +61,7 @@ export const KANTO_TRAINER_BATTLES: Record<string, KantoTrainerBattleDef> = {
   trainer_forest_sammy: {
     id: 'trainer_forest_sammy',
     leaderName: 'BUG CATCHER SAMMY',
-    leaderSpriteId: 'npc_aide',
+    leaderSpriteId: 'npc_youngster',
     isGym: false,
     keepExactLevels: true,
     voiceGroup: 'joey',
@@ -78,7 +78,7 @@ export const KANTO_TRAINER_BATTLES: Record<string, KantoTrainerBattleDef> = {
   trainer_forest_rick: {
     id: 'trainer_forest_rick',
     leaderName: 'BUG CATCHER RICK',
-    leaderSpriteId: 'npc_aide',
+    leaderSpriteId: 'npc_youngster',
     isGym: false,
     keepExactLevels: true,
     voiceGroup: 'joey',
@@ -129,7 +129,7 @@ export const KANTO_TRAINER_BATTLES: Record<string, KantoTrainerBattleDef> = {
   trainer_mtmoon_miguel: {
     id: 'trainer_mtmoon_miguel',
     leaderName: 'SUPER NERD MIGUEL',
-    leaderSpriteId: 'npc_aide',
+    leaderSpriteId: 'npc_camper',
     isGym: false,
     keepExactLevels: true,
     voiceGroup: 'joey',
@@ -431,7 +431,7 @@ export const KANTO_TRAINER_BATTLES: Record<string, KantoTrainerBattleDef> = {
   trainer_sea_swimmer: {
     id: 'trainer_sea_swimmer',
     leaderName: 'SWIMMER SPENCER',
-    leaderSpriteId: 'npc_misty',
+    leaderSpriteId: 'npc_swimmer',
     isGym: false,
     keepExactLevels: true,
     voiceGroup: 'joey',

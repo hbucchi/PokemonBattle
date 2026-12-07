@@ -2167,10 +2167,23 @@ export class StoryScene {
   private getNpcSpriteId(npcId: string): string {
     switch (npcId) {
       case 'prof_oak':
+      case 'gym_blaine':
+      case 'mr_fuji':
+      case 'silph_president':
+      case 'safari_warden':
         return 'npc_oak';
       case 'rival_blue':
+      case 'champion_blue':
+      case 'e4_lance':
         return 'npc_blue';
       case 'gym_brock':
+      case 'gym_surge':
+      case 'gym_koga':
+      case 'gym_giovanni':
+      case 'boss_giovanni_hideout':
+      case 'boss_giovanni_silph':
+      case 'e4_bruno':
+      case 'trainer_mansion_burglar':
         return 'npc_brock';
       case 'mom':
         return 'npc_mom';
@@ -2179,13 +2192,21 @@ export class StoryScene {
       case 'nursery_nurse':
         return 'npc_nurse';
       case 'trainer_route2':
+      case 'trainer_route3_lass':
+      case 'trainer_victory_cool':
         return 'npc_trainer_female';
       case 'trainer_pallet_dancer':
         return 'npc_dancer';
       case 'trainer_route1_charming':
+      case 'gym_erika':
+      case 'e4_agatha':
         return 'npc_mrs_charming';
       case 'gym_misty':
+      case 'e4_lorelei':
         return 'npc_misty';
+      case 'gym_sabrina':
+      case 'trainer_cerulean_psychic':
+        return 'npc_psychic';
       case 'daisy':
         return 'npc_daisy';
       case 'pallet_girl':
@@ -2193,17 +2214,35 @@ export class StoryScene {
         return 'npc_girl';
       case 'cerulean_swimmer':
       case 'trainer_cerulean_swimmer':
+      case 'trainer_route21_swimmer':
+      case 'trainer_ssanne_sailor':
         return 'npc_swimmer';
       case 'trainer_pallet_joey':
+      case 'trainer_forest_sammy':
+      case 'trainer_forest_rick':
         return 'npc_youngster';
       case 'trainer_pewter_hiker':
+      case 'trainer_rocktunnel_hiker':
         return 'npc_hiker';
       case 'trainer_pewter_camper':
+      case 'trainer_mtmoon_nerd':
+      case 'trainer_rocktunnel_maniac':
+      case 'trainer_route8_gambler':
         return 'npc_camper';
-      case 'trainer_cerulean_psychic':
-        return 'npc_psychic';
-      default:
+      default: {
+        const lower = npcId.toLowerCase();
+        if (lower.includes('nurse')) return 'npc_nurse';
+        if (lower.includes('lass') || lower.includes('cool')) return 'npc_trainer_female';
+        if (lower.includes('girl') || lower.includes('daisy')) return 'npc_girl';
+        if (lower.includes('swimmer') || lower.includes('sailor') || lower.includes('captain')) return 'npc_swimmer';
+        if (lower.includes('hiker')) return 'npc_hiker';
+        if (lower.includes('rocket') || lower.includes('giovanni')) return 'npc_brock';
+        if (lower.includes('psychic')) return 'npc_psychic';
+        if (lower.includes('camper') || lower.includes('guide') || lower.includes('guard')) return 'npc_camper';
+        if (lower.includes('boy') || lower.includes('youngster')) return 'npc_youngster';
+        if (lower.includes('oak') || lower.includes('fuji') || lower.includes('president')) return 'npc_oak';
         return 'npc_aide';
+      }
     }
   }
 
