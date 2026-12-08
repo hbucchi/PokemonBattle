@@ -47,6 +47,7 @@ import {
   pickFatalityVariantForSpecies,
   pickRandomScreamForGender,
   preloadFatalitySprites,
+  preloadPokemonSkeleton,
   renderFatalityCutscene,
   VOICE_WINS_IDS,
 } from './fatalityCutscene';
@@ -1414,6 +1415,7 @@ export class BattleScene {
     allowedObstacles?: ObstacleKind[],
     forcedStage?: PokemonStage,
   ): void {
+    preloadPokemonSkeleton(speciesId);
     this.battleMode = 'story_wild';
     if (!isGymBattle) {
       this.activeGymRoster = [];
@@ -2140,6 +2142,7 @@ export class BattleScene {
       castDirX: facingX,
       castDirY: facingY,
       specialChargeTime: 0,
+      specialChargePaidEn: 0,
       pendingChargeMult: 1.0,
       basicCooldown: 0,
       aiThinkTimer: 0.6,
@@ -2848,40 +2851,73 @@ export class BattleScene {
       this.tryUseMove(f, basicDef, this.enemy, 0);
     }
 
-    // SPECIAL ATTACK (right button) — tap for quick weaker attack, or hold & release to charge stronger!
+    // SPECIAL ATTACK (SPC / J) — initial blasts (power < 70) fire instantly on tap;
+    // strong specials require minimum charge hold (0.45s for power 70–99, 0.75s for 100+).
+    // Mana is spent progressively while charging, so getting hit or releasing early loses spent mana!
     const MAX_SPECIAL_CHARGE = 1.0;
+    const getMinChargeTime = (m: MoveDef | undefined): number => {
+      if (!m || m.power < 70) return 0;
+      return m.power >= 100 ? 0.75 : 0.45;
+    };
     const holdingSpecial = this.input.isHeld('attack');
     if (holdingSpecial && !f.castingMove && f.dashTimer <= 0) {
       const specIdx = this.getResolvedSpecialSlot(f.member);
       if (specIdx !== null) {
         this.selectedMoveIndex = specIdx;
+        const moveDef = MOVES[f.member.equippedMoves[specIdx]];
+        const costs = moveDef ? this.getMoveCosts(moveDef, specIdx) : { en: 0, st: 0 };
+        const minCharge = getMinChargeTime(moveDef);
         f.isCharging = false;
         const prevT = f.specialChargeTime;
         f.specialChargeTime = Math.min(MAX_SPECIAL_CHARGE, f.specialChargeTime + dt);
-        const moveDef = MOVES[f.member.equippedMoves[specIdx]];
-        if (f.specialChargeTime > 0.14 && Math.random() < 0.48) {
+
+        // Progressively commit energy while charging (lost if interrupted by a hit or released early!)
+        if (costs.en > 0 && f.specialChargeTime > 0.08) {
+          const targetPaid = costs.en * Math.min(1, f.specialChargeTime / Math.max(0.45, minCharge || 0.75));
+          const deltaPay = Math.max(0, targetPaid - f.specialChargePaidEn);
+          if (deltaPay > 0 && f.member.mp > 0) {
+            const actualPay = Math.min(f.member.mp, deltaPay);
+            f.member.mp -= actualPay;
+            f.specialChargePaidEn += actualPay;
+          }
+        }
+
+        if (f.specialChargeTime > 0.12 && Math.random() < 0.48) {
           const ang = Math.random() * Math.PI * 2;
           const dist = 28 + Math.random() * 14;
+          const ready = f.specialChargeTime >= minCharge;
           this.particles.push({
             x: f.x + Math.cos(ang) * dist,
             y: f.y - f.z + Math.sin(ang) * dist * 0.7,
             vx: -Math.cos(ang) * 70,
             vy: -Math.sin(ang) * 55,
-            radius: f.specialChargeTime >= MAX_SPECIAL_CHARGE ? 3.5 : 2.5,
-            color: f.specialChargeTime >= MAX_SPECIAL_CHARGE ? '#fde047' : (moveDef?.color ?? '#38bdf8'),
+            radius: f.specialChargeTime >= MAX_SPECIAL_CHARGE ? 3.8 : ready ? 3.0 : 2.3,
+            color:
+              f.specialChargeTime >= MAX_SPECIAL_CHARGE
+                ? '#fde047'
+                : ready
+                  ? (moveDef?.color ?? '#38bdf8')
+                  : '#94a3b8',
             life: 0.25,
             maxLife: 0.25,
           });
         }
+        if (minCharge > 0 && prevT < minCharge && f.specialChargeTime >= minCharge) {
+          this.spawnBurst(f.x, f.y - f.z, moveDef?.color ?? '#38bdf8', 8);
+          this.spawnText(f.x, f.y - f.z - 28, 'READY!', '#38bdf8', 0.85);
+          this.audio.play('ui_dialog_blip', 0.16);
+        }
         if (prevT < MAX_SPECIAL_CHARGE && f.specialChargeTime >= MAX_SPECIAL_CHARGE) {
           this.spawnBurst(f.x, f.y - f.z, '#fde047', 12);
-          this.spawnText(f.x, f.y - f.z - 30, 'MAX CHARGE!', '#fde047', 0.92);
+          this.spawnText(f.x, f.y - f.z - 32, 'MAX CHARGE!', '#fde047', 0.92);
           this.audio.play('switch_pokemon', 0.2);
         }
       }
     } else if (!holdingSpecial && (f.specialChargeTime > 0 || this.input.wasPressed('attack'))) {
       const held = f.specialChargeTime;
+      const paidEn = f.specialChargePaidEn;
       f.specialChargeTime = 0;
+      f.specialChargePaidEn = 0;
       if (!f.castingMove) {
         const specIdx = this.getResolvedSpecialSlot(f.member);
         if (specIdx !== null) {
@@ -2889,20 +2925,30 @@ export class BattleScene {
           const moveId = f.member.equippedMoves[specIdx];
           const moveDef = MOVES[moveId];
           if (moveDef) {
-            const chargeFrac = Math.max(0, Math.min(1, (held - 0.16) / (MAX_SPECIAL_CHARGE - 0.16)));
-            // Quick tap = 0.82x lighter blast; full hold = 1.55x supercharged blast!
-            f.pendingChargeMult = chargeFrac <= 0 ? 0.82 : 0.85 + chargeFrac * 0.7;
-            const fired = this.tryUseMove(f, moveDef, this.enemy, specIdx);
-            if (fired && chargeFrac >= 0.45) {
-              this.spawnText(
-                f.x,
-                f.y - f.z - 32,
-                chargeFrac >= 0.95 ? 'FULL CHARGE!' : 'CHARGED!',
-                '#fde047',
-                chargeFrac >= 0.95 ? 1.05 : 0.9,
-              );
-            } else if (!fired) {
-              f.pendingChargeMult = 1.0;
+            const minCharge = getMinChargeTime(moveDef);
+            if (minCharge > 0 && held < minCharge) {
+              // Released a strong attack before minimum charge — fizzles and spent mana is lost!
+              this.spawnText(f.x, f.y - f.z - 30, 'HOLD LONGER!', '#fb923c', 0.88);
+              this.audio.play('hit_normal', 0.12);
+            } else {
+              // Credit already-committed charge mana into f.member.mp right before tryUseMove deducts full cost
+              f.member.mp = Math.min(f.member.stats.maxMp, f.member.mp + paidEn);
+              const chargeFrac = Math.max(0, Math.min(1, (held - 0.16) / (MAX_SPECIAL_CHARGE - 0.16)));
+              f.pendingChargeMult = chargeFrac <= 0 ? 0.88 : 0.9 + chargeFrac * 0.65;
+              const fired = this.tryUseMove(f, moveDef, this.enemy, specIdx);
+              if (fired && chargeFrac >= 0.45) {
+                this.spawnText(
+                  f.x,
+                  f.y - f.z - 32,
+                  chargeFrac >= 0.95 ? 'FULL CHARGE!' : 'CHARGED!',
+                  '#fde047',
+                  chargeFrac >= 0.95 ? 1.05 : 0.9,
+                );
+              } else if (!fired) {
+                // Failed to fire (e.g. not enough remaining mana) — lose any paid charge mana!
+                f.member.mp = Math.max(0, f.member.mp - paidEn);
+                f.pendingChargeMult = 1.0;
+              }
             }
           }
         }
@@ -4164,7 +4210,21 @@ export class BattleScene {
     const actualDamage = Math.max(0, prevHp - target.member.hp);
     target.hitFlashTimer = 0.14;
     target.invulnTimer = 0.18;
-    target.isCharging = false;
+    const wasCharging =
+      target.isCharging || target.specialChargeTime > 0.08 || target.castingMove !== null;
+    if (wasCharging) {
+      target.isCharging = false;
+      target.specialChargeTime = 0;
+      target.specialChargePaidEn = 0; // Mana already spent while charging is LOST!
+      target.castingMove = null;
+      target.castTimer = 0;
+      target.pendingChargeMult = 1.0;
+      this.spawnText(target.x, target.y - target.z - 42, 'CHARGE BROKEN!', '#f87171', 0.92);
+    } else {
+      target.isCharging = false;
+      target.specialChargeTime = 0;
+      target.specialChargePaidEn = 0;
+    }
 
     // Physics-based knockback scaled by Attacker's Attack vs Defender's Defense
     const offStat = isPhysical ? attacker.member.stats.attack : attacker.member.stats.spAttack;

@@ -177,6 +177,10 @@ function getPokemonSkeletonSheet(speciesId: string): HTMLImageElement | null {
   return null;
 }
 
+export function preloadPokemonSkeleton(speciesId: string): void {
+  getPokemonSkeletonSheet(speciesId);
+}
+
 /**
  * Draws the exact per-Pokémon skeleton sprite in the EXACT same format, pose, shape, and size
  * as drawPokemonSprite (using column 2 side-view frame from public/sprites/skeletons/<id>.png).
@@ -221,68 +225,14 @@ export function preloadFatalitySprites(): void {
     'vfx_water',
     'vfx_grass',
     'vfx_psychic',
-    'vfx_drop_electric',
-    'vfx_orb_electric',
-    'vfx_drop_poison',
-    'vfx_orb_poison',
-    'vfx_drop_water',
-    'vfx_orb_water',
-    'vfx_drop_fire',
-    'vfx_orb_fire',
-    'skeleton_pidgey',
-    'skeleton_rattata',
-    'skeleton_charmander',
-    'skeleton_quadruped',
     'fatality_blood_splatter',
     'fatality_skull',
     'fatality_jaws',
     'fatality_boulder',
     'fatality_gun',
-    'fatality_jaws_anim',
-    'fatality_gun_anim',
-    'fatality_acid_anim',
-    'fatality_lightning_anim',
-    'fatality_explosion_anim',
   ]) {
     getFatalitySprite(id);
   }
-}
-
-function getSkeletonIdForPokemon(species: PokemonSpecies): string {
-  const id = species.id;
-  if (id === 'pidgey' || id === 'pidgeotto' || id === 'pidgeot' || species.types.includes('flying')) {
-    return 'skeleton_pidgey';
-  }
-  if (
-    id === 'rattata' ||
-    id === 'raticate' ||
-    id === 'pikachu' ||
-    id === 'raichu' ||
-    id === 'sandshrew' ||
-    id === 'meowth' ||
-    id === 'persian'
-  ) {
-    return 'skeleton_rattata';
-  }
-  if (
-    id === 'charmander' ||
-    id === 'charmeleon' ||
-    id === 'charizard' ||
-    id === 'squirtle' ||
-    id === 'wartortle' ||
-    id === 'blastoise' ||
-    id === 'abra' ||
-    id === 'kadabra' ||
-    id === 'alakazam' ||
-    id === 'machop' ||
-    id === 'machoke' ||
-    id === 'machamp' ||
-    id === 'mewtwo' ||
-    id === 'mew'
-  ) {
-    return 'skeleton_charmander';
-  }
-  return 'skeleton_quadruped';
 }
 
 function drawCinematicLetterboxAndBanner(
@@ -603,7 +553,6 @@ function renderAnimeInfernoFatality(
   const isBonfire = fc.variant === 'bonfire_roast';
   const infernoPillarImg = getFatalityVfx('fatality_inferno_pillar');
   const infernoBgImg = getFatalityVfx('fatality_inferno_bg');
-  const skeletonImg = getFatalitySprite(getSkeletonIdForPokemon(fc.victim));
 
   ctx.save();
 
@@ -685,13 +634,6 @@ function renderAnimeInfernoFatality(
 
     if (showXray && drawExactPokemonSkeleton(ctx, fc.victim, vicX + convulseX, vicY + convulseY, vicZoom, -1, 'brightness(1.35) drop-shadow(0 0 12px #f97316)')) {
       // Drawn exact per-Pokémon X-ray skeleton aligned 1:1 with victim!
-    } else if (showXray && skeletonImg) {
-      ctx.save();
-      ctx.translate(vicX + convulseX, vicY + convulseY);
-      const skSz = 128;
-      ctx.filter = 'brightness(1.35) drop-shadow(0 0 12px #f97316)';
-      ctx.drawImage(skeletonImg, -skSz / 2, -skSz + 14, skSz, skSz);
-      ctx.restore();
     } else {
       ctx.save();
       ctx.translate(vicX + convulseX, vicY + convulseY);

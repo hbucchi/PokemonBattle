@@ -75,8 +75,9 @@ export interface Fighter {
   castTimer: number;
   castDirX: number;
   castDirY: number;
-  // Hold-to-charge Special Attack state (tap = weaker quick blast, hold & release = stronger charged blast!)
+  // Hold-to-charge Special Attack state (strong moves require minimum hold; getting hit cancels charge & loses spent mana!)
   specialChargeTime: number;
+  specialChargePaidEn: number;
   pendingChargeMult: number;
   // Basic melee cooldown
   basicCooldown: number;
