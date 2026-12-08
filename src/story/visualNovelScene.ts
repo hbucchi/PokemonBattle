@@ -1,0 +1,644 @@
+import type { BattleScene, ObstacleKind } from '../battle/battleScene';
+import type { MartTier } from '../data/items';
+import { POKEMON_SPECIES } from '../data/pokemon';
+import type { AudioManager } from '../engine/audio';
+
+type GymLeaderBattleInfo = Parameters<BattleScene['startGymBattle']>[0];
+import {
+  CHAPTER_1_NODES,
+  type VnBackgroundId,
+  type VnChoiceOption,
+  type VnMusicTrack,
+  type VnNode,
+  type VnStep,
+  type VnTrainerConfig,
+} from './chapter1';
+
+const VN_SAVE_KEY = 'pokemon_battle_vn_node_v1';
+
+export class VisualNovelScene {
+  private rootEl: HTMLElement | null = null;
+  private bgEl: HTMLElement | null = null;
+  private chapterEl: HTMLElement | null = null;
+  private locEl: HTMLElement | null = null;
+  private leftImg: HTMLImageElement | null = null;
+  private centerImg: HTMLImageElement | null = null;
+  private rightImg: HTMLImageElement | null = null;
+  private speakerEl: HTMLElement | null = null;
+  private textEl: HTMLElement | null = null;
+  private nextHintEl: HTMLElement | null = null;
+  private choicesWrapEl: HTMLElement | null = null;
+  private historyModalEl: HTMLElement | null = null;
+  private historyBodyEl: HTMLElement | null = null;
+
+  private currentNodeId = 'ch1_start';
+  private stepIndex = 0;
+  private visible = true;
+
+  // Typewriter state
+  private fullText = '';
+  private revealedChars = 0;
+  private typeTimer = 0;
+  private readonly charsPerSec = 52;
+
+  // Active character slots
+  private leftSprite: string | null = null;
+  private centerSprite: string | null = null;
+  private rightSprite: string | null = null;
+  private activeBg: VnBackgroundId = 'vn_bg_pallet';
+  private activeMusic: VnMusicTrack = 'pallet';
+
+  // Ephemeral override steps (for heal confirmations, starter fanfare, or revenge confrontations)
+  private tempSteps: VnStep[] | null = null;
+  private tempStepIndex = 0;
+  private tempOnDone: (() => void) | null = null;
+
+  // Pending post-battle continuation nodes
+  private pendingWinNode = 'ch1_pallet_hub';
+  private pendingLoseNode = 'ch1_pallet_hub';
+
+  // Ren'Py dialogue history log
+  private historyLog: Array<{ speaker: string; text: string; color?: string }> = [];
+
+  // External callbacks wired by main.ts
+  private onMenuToggle?: (open: boolean) => void;
+  private onHealParty?: () => void;
+  private onOpenMart?: (tier: MartTier, cityName: string) => void;
+  private onStarterPick?: (speciesId: 'bulbasaur' | 'charmander' | 'squirtle') => void;
+  private onTrainerBattle?: (
+    leaderInfo: GymLeaderBattleInfo,
+    roster: Array<{ speciesId: string; level: number }>,
+    randomTeamCount?: number,
+    allowedObstacles?: ObstacleKind[],
+  ) => void;
+  private onWildBattle?: (
+    speciesId: string,
+    level: number,
+    isGymBattle?: boolean,
+    allowedObstacles?: ObstacleKind[],
+  ) => void;
+  private getKilledTrainerSpecies?: (trainerName: string) => string[];
+  private hasStarterCheck?: () => boolean;
+  private hasBadgeCheck?: (badgeName: string) => boolean;
+
+  constructor(private readonly audio: AudioManager) {
+    this.bindDom();
+    this.loadSavedNode();
+  }
+
+  private bindDom(): void {
+    this.rootEl = document.getElementById('vn-overlay');
+    this.bgEl = document.getElementById('vn-bg');
+    this.chapterEl = document.getElementById('vn-chapter-badge');
+    this.locEl = document.getElementById('vn-location-title');
+    this.leftImg = document.getElementById('vn-char-left') as HTMLImageElement | null;
+    this.centerImg = document.getElementById('vn-char-center') as HTMLImageElement | null;
+    this.rightImg = document.getElementById('vn-char-right') as HTMLImageElement | null;
+    this.speakerEl = document.getElementById('vn-speaker');
+    this.textEl = document.getElementById('vn-text');
+    this.nextHintEl = document.getElementById('vn-next-hint');
+    this.choicesWrapEl = document.getElementById('vn-choices');
+    this.historyModalEl = document.getElementById('vn-history-modal');
+    this.historyBodyEl = document.getElementById('vn-history-body');
+
+    const dialogBox = document.getElementById('vn-dialog-box');
+    dialogBox?.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement)?.closest('button')) return;
+      this.advance();
+    });
+
+    document.getElementById('vn-btn-menu')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.play('ui_dialog_blip', 0.14);
+      this.onMenuToggle?.(true);
+    });
+
+    document.getElementById('vn-btn-history')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.play('ui_dialog_blip', 0.14);
+      this.openHistory();
+    });
+
+    document.getElementById('vn-history-close')?.addEventListener('click', () => {
+      this.historyModalEl?.classList.add('hidden');
+    });
+
+    document.getElementById('vn-btn-next')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.advance();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!this.visible) return;
+      if (this.historyModalEl && !this.historyModalEl.classList.contains('hidden')) {
+        if (e.key === 'Escape') this.historyModalEl.classList.add('hidden');
+        return;
+      }
+      // Don't hijack keys when another modal is open
+      const anyModalOpen = Boolean(
+        document.querySelector('.gb-menu:not(.hidden)'),
+      );
+      if (anyModalOpen) return;
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        this.advance();
+      }
+    });
+  }
+
+  public setMenuToggleListener(cb: (open: boolean) => void): void {
+    this.onMenuToggle = cb;
+  }
+  public setHealPartyListener(cb: () => void): void {
+    this.onHealParty = cb;
+  }
+  public setMartListener(cb: (tier: MartTier, cityName: string) => void): void {
+    this.onOpenMart = cb;
+  }
+  public setStarterPickListener(cb: (speciesId: 'bulbasaur' | 'charmander' | 'squirtle') => void): void {
+    this.onStarterPick = cb;
+  }
+  public setGymChallengeListener(
+    cb: (
+      leaderInfo: GymLeaderBattleInfo,
+      roster: Array<{ speciesId: string; level: number }>,
+      randomTeamCount?: number,
+      allowedObstacles?: ObstacleKind[],
+    ) => void,
+  ): void {
+    this.onTrainerBattle = cb;
+  }
+  public setWildEncounterListener(
+    cb: (
+      speciesId: string,
+      level: number,
+      isGymBattle?: boolean,
+      allowedObstacles?: ObstacleKind[],
+    ) => void,
+  ): void {
+    this.onWildBattle = cb;
+  }
+  public setKilledTrainerLookup(cb: (trainerName: string) => string[]): void {
+    this.getKilledTrainerSpecies = cb;
+  }
+  public setProgressChecks(hasStarter: () => boolean, hasBadge: (b: string) => boolean): void {
+    this.hasStarterCheck = hasStarter;
+    this.hasBadgeCheck = hasBadge;
+  }
+
+  public setVisible(show: boolean): void {
+    this.visible = show;
+    if (this.rootEl) {
+      this.rootEl.classList.toggle('hidden', !show);
+    }
+    document.body.classList.toggle('vn-mode', show);
+    if (show) {
+      this.renderCurrentStep();
+    }
+  }
+
+  public getCurrentLocationTitle(): string {
+    return CHAPTER_1_NODES[this.currentNodeId]?.locationTitle ?? 'CHAPTER 1';
+  }
+
+  public getCurrentMapTitle(): string {
+    return this.getCurrentLocationTitle();
+  }
+
+  public getCurrentMapId(): 'pallet_town' | 'route_1' | 'viridian_forest' | 'pewter_city' {
+    if (this.currentNodeId.includes('pewter') || this.currentNodeId === 'ch1_ending') return 'pewter_city';
+    if (this.currentNodeId.includes('forest')) return 'viridian_forest';
+    if (this.currentNodeId.includes('route1')) return 'route_1';
+    return 'pallet_town';
+  }
+
+  public closeMenu(): void {
+    // Menu overlay is managed by main.ts
+  }
+
+  public syncMusic(): void {
+    const node = CHAPTER_1_NODES[this.currentNodeId];
+    const track = node?.music ?? this.activeMusic;
+    this.activeMusic = track;
+    if (track === 'pallet') this.audio.playMusic('bgm_pallet', 0.24);
+    else if (track === 'route1') this.audio.playMusic('bgm_route1', 0.24);
+    else this.audio.playMusic('bgm_pewter', 0.24);
+  }
+
+  public resetToChapter1Start(): void {
+    this.tempSteps = null;
+    this.tempOnDone = null;
+    this.historyLog = [];
+    this.goToNode('ch1_start');
+  }
+
+  public resetToOaksLab(): void {
+    this.tempSteps = null;
+    this.tempOnDone = null;
+    this.goToNode('ch1_oaks_lab');
+  }
+
+  public showStarterChosenDialog(speciesName: string): void {
+    this.audio.play('catch_success', 0.28);
+    this.runTempSequence(
+      [
+        {
+          type: 'say',
+          speaker: 'NARRATOR',
+          bg: 'vn_bg_oaks_lab',
+          left: 'red_victory',
+          right: 'gary_throw',
+          text: `You received ${speciesName.toUpperCase()} from Professor Oak!`,
+        },
+        {
+          type: 'say',
+          speaker: 'PROF. OAK',
+          color: '#f59e0b',
+          left: 'red_victory',
+          right: 'gary_throw',
+          text: `${speciesName.toUpperCase()} is brimming with energy! Treat your new partner well — and watch out for Gary!`,
+        },
+      ],
+      () => this.goToNode('ch1_gary_duel'),
+    );
+  }
+
+  public onBattleVictoryReturn(): void {
+    this.setVisible(true);
+    this.goToNode(this.pendingWinNode || 'ch1_pallet_hub');
+    this.syncMusic();
+  }
+
+  public onBattleDefeatReturn(revertedEvolution?: boolean): void {
+    this.setVisible(true);
+    this.onHealParty?.();
+    const target = this.pendingLoseNode || 'ch1_pallet_hub';
+    this.runTempSequence(
+      [
+        {
+          type: 'say',
+          speaker: 'NARRATOR',
+          left: 'red_defeat',
+          right: null,
+          text: revertedEvolution
+            ? 'Your team collapsed and was rushed back to safety. Recent battle XP and evolution were lost, and your Pokémon have been healed.'
+            : 'Your team was overwhelmed and rushed back to safety. Your Pokémon have been healed and are ready to try again.',
+        },
+      ],
+      () => {
+        this.goToNode(target);
+        this.syncMusic();
+      },
+    );
+  }
+
+  public update(dt: number): void {
+    if (!this.visible) return;
+    if (this.revealedChars < this.fullText.length) {
+      this.typeTimer += dt * this.charsPerSec;
+      const nextCount = Math.min(this.fullText.length, Math.floor(this.typeTimer));
+      if (nextCount !== this.revealedChars) {
+        this.revealedChars = nextCount;
+        if (this.textEl) {
+          this.textEl.textContent = this.fullText.slice(0, this.revealedChars);
+        }
+        if (this.revealedChars >= this.fullText.length && this.nextHintEl) {
+          this.nextHintEl.classList.remove('hidden');
+        }
+      }
+    }
+  }
+
+  private loadSavedNode(): void {
+    try {
+      const saved = localStorage.getItem(VN_SAVE_KEY);
+      if (saved && CHAPTER_1_NODES[saved]) {
+        this.currentNodeId = saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private saveCurrentNode(): void {
+    try {
+      localStorage.setItem(VN_SAVE_KEY, this.currentNodeId);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  public goToNode(nodeId: string): void {
+    const node: VnNode | undefined = CHAPTER_1_NODES[nodeId];
+    if (!node) return;
+    this.currentNodeId = node.id;
+    this.stepIndex = 0;
+    this.tempSteps = null;
+    this.tempOnDone = null;
+    this.activeBg = node.bg;
+    if (node.music !== this.activeMusic) {
+      this.activeMusic = node.music;
+      this.syncMusic();
+    }
+    this.saveCurrentNode();
+    this.renderCurrentStep();
+  }
+
+  private runTempSequence(steps: VnStep[], onDone: () => void): void {
+    this.tempSteps = steps;
+    this.tempStepIndex = 0;
+    this.tempOnDone = onDone;
+    this.renderCurrentStep();
+  }
+
+  private getActiveStep(): VnStep | null {
+    if (this.tempSteps) {
+      return this.tempSteps[this.tempStepIndex] ?? null;
+    }
+    const node = CHAPTER_1_NODES[this.currentNodeId];
+    return node?.steps[this.stepIndex] ?? null;
+  }
+
+  private advance(): void {
+    const step = this.getActiveStep();
+    if (!step) return;
+    if (step.type === 'choice') return; // Wait for player to pick an option
+
+    // If typewriter is still typing, reveal the full line immediately
+    if (this.revealedChars < this.fullText.length) {
+      this.revealedChars = this.fullText.length;
+      if (this.textEl) this.textEl.textContent = this.fullText;
+      this.nextHintEl?.classList.remove('hidden');
+      return;
+    }
+
+    this.audio.play('ui_dialog_blip', 0.12);
+
+    if (this.tempSteps) {
+      this.tempStepIndex += 1;
+      if (this.tempStepIndex >= this.tempSteps.length) {
+        const done = this.tempOnDone;
+        this.tempSteps = null;
+        this.tempOnDone = null;
+        done?.();
+      } else {
+        this.renderCurrentStep();
+      }
+      return;
+    }
+
+    this.stepIndex += 1;
+    this.renderCurrentStep();
+  }
+
+  private applyStageVisuals(step: {
+    bg?: VnBackgroundId;
+    left?: string | null;
+    center?: string | null;
+    right?: string | null;
+  }): void {
+    const node = CHAPTER_1_NODES[this.currentNodeId];
+    if (step.bg) this.activeBg = step.bg;
+    if (this.bgEl) {
+      this.bgEl.style.backgroundImage = `url('./sprites/${this.activeBg}.jpg')`;
+    }
+    if (this.chapterEl && node) this.chapterEl.textContent = node.chapterLabel;
+    if (this.locEl && node) this.locEl.textContent = node.locationTitle;
+
+    if (step.left !== undefined) this.leftSprite = step.left;
+    if (step.center !== undefined) this.centerSprite = step.center;
+    if (step.right !== undefined) this.rightSprite = step.right;
+
+    const updateSlot = (img: HTMLImageElement | null, spriteId: string | null) => {
+      if (!img) return;
+      if (!spriteId) {
+        img.classList.add('hidden');
+        img.removeAttribute('src');
+      } else {
+        img.src = `./sprites/${spriteId}.png`;
+        img.classList.remove('hidden');
+      }
+    };
+    updateSlot(this.leftImg, this.leftSprite);
+    updateSlot(this.centerImg, this.centerSprite);
+    updateSlot(this.rightImg, this.rightSprite);
+  }
+
+  private renderCurrentStep(): void {
+    const step = this.getActiveStep();
+    if (!step) return;
+
+    if (step.type === 'jump') {
+      this.goToNode(step.target);
+      return;
+    }
+
+    this.applyStageVisuals(step);
+
+    if (step.type === 'say') {
+      this.choicesWrapEl?.classList.add('hidden');
+      if (this.choicesWrapEl) this.choicesWrapEl.innerHTML = '';
+
+      if (this.speakerEl) {
+        if (step.speaker) {
+          this.speakerEl.textContent = step.speaker;
+          this.speakerEl.style.color = step.color ?? '#fde047';
+          this.speakerEl.classList.remove('hidden');
+        } else {
+          this.speakerEl.classList.add('hidden');
+        }
+      }
+
+      this.fullText = step.text;
+      this.revealedChars = 0;
+      this.typeTimer = 0;
+      if (this.textEl) this.textEl.textContent = '';
+      this.nextHintEl?.classList.add('hidden');
+
+      this.historyLog.push({
+        speaker: step.speaker ?? 'NARRATOR',
+        text: step.text,
+        color: step.color,
+      });
+      if (this.historyLog.length > 60) this.historyLog.shift();
+      return;
+    }
+
+    if (step.type === 'choice') {
+      if (this.speakerEl) {
+        this.speakerEl.textContent = CHAPTER_1_NODES[this.currentNodeId]?.locationTitle ?? 'CHOOSE';
+        this.speakerEl.style.color = '#93c5fd';
+        this.speakerEl.classList.remove('hidden');
+      }
+      this.fullText = step.prompt;
+      this.revealedChars = step.prompt.length;
+      if (this.textEl) this.textEl.textContent = step.prompt;
+      this.nextHintEl?.classList.add('hidden');
+
+      if (!this.choicesWrapEl) return;
+      this.choicesWrapEl.innerHTML = '';
+      this.choicesWrapEl.classList.remove('hidden');
+
+      for (const opt of step.options) {
+        if (opt.onlyIf === 'has_starter' && !this.hasStarterCheck?.()) continue;
+        if (opt.onlyIf === 'no_starter' && this.hasStarterCheck?.()) continue;
+        if (opt.onlyIf === 'has_boulder_badge' && !this.hasBadgeCheck?.('Boulder Badge')) continue;
+        if (opt.onlyIf === 'no_boulder_badge' && this.hasBadgeCheck?.('Boulder Badge')) continue;
+
+        const killed = opt.revengeTrainerName
+          ? (this.getKilledTrainerSpecies?.(opt.revengeTrainerName) ?? [])
+          : [];
+        const isRevenge = killed.length > 0;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `vn-choice-btn vn-style-${isRevenge ? 'revenge' : (opt.style ?? 'primary')}`;
+        const badgeHtml = isRevenge ? `<span class="vn-revenge-pill">🔥 VENGEANCE</span>` : '';
+        btn.innerHTML = `
+          <span class="vn-choice-label">${opt.label} ${badgeHtml}</span>
+          ${opt.sub ? `<span class="vn-choice-sub">${isRevenge ? 'They remember what you did to their Pokémon! (+3 Lv. Vengeance Battle)' : opt.sub}</span>` : ''}
+        `;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.audio.play('ui_dialog_blip', 0.15);
+          this.executeChoice(opt);
+        });
+        this.choicesWrapEl.appendChild(btn);
+      }
+    }
+  }
+
+  private executeChoice(opt: VnChoiceOption): void {
+    if (!opt.action) {
+      if (opt.next) this.goToNode(opt.next);
+      return;
+    }
+
+    const act = opt.action;
+    if (act.kind === 'pick_starter') {
+      this.onStarterPick?.(act.speciesId);
+      return;
+    }
+
+    if (act.kind === 'heal') {
+      this.onHealParty?.();
+      this.audio.play('catch_success', 0.28);
+      this.runTempSequence(
+        [
+          {
+            type: 'say',
+            speaker: 'HEAL',
+            color: '#4ade80',
+            text: act.message,
+          },
+        ],
+        () => this.goToNode(act.next),
+      );
+      return;
+    }
+
+    if (act.kind === 'mart') {
+      this.onOpenMart?.(act.tier, act.cityName);
+      return;
+    }
+
+    if (act.kind === 'wild_battle') {
+      const pick = act.pool[Math.floor(Math.random() * act.pool.length)] ?? act.pool[0];
+      const lv = pick.minLv + Math.floor(Math.random() * (pick.maxLv - pick.minLv + 1));
+      this.pendingWinNode = act.returnNode;
+      this.pendingLoseNode = act.returnNode;
+      this.setVisible(false);
+      this.onWildBattle?.(pick.speciesId, lv, false, act.allowedObstacles);
+      return;
+    }
+
+    if (act.kind === 'trainer_battle') {
+      const t = act.trainer;
+      const killed = !t.isGym ? (this.getKilledTrainerSpecies?.(t.leaderName) ?? []) : [];
+      const launch = () => {
+        this.pendingWinNode = act.onWin;
+        this.pendingLoseNode = act.onLose;
+        this.setVisible(false);
+        this.onTrainerBattle?.(
+          {
+            leaderName: t.leaderName,
+            leaderSpriteId: t.leaderSpriteId,
+            badgeName: t.badgeName,
+            isGym: Boolean(t.isGym),
+            keepExactLevels: t.keepExactLevels,
+            voiceGroup: t.voiceGroup,
+            posePrefix: t.posePrefix,
+            powerTier: t.powerTier,
+            prizeMoney: t.prizeMoney,
+            victoryLines: t.victoryLines,
+          },
+          t.roster,
+          undefined,
+          t.allowedObstacles,
+        );
+      };
+
+      const poseSprite = t.posePrefix ? `${t.posePrefix}_throw` : null;
+      if (killed.length > 0) {
+        const killedNames = killed
+          .slice(0, 3)
+          .map((id) => POKEMON_SPECIES[id]?.name.toUpperCase() ?? id.toUpperCase())
+          .join(' & ');
+        this.runTempSequence(
+          [
+            {
+              type: 'say',
+              speaker: t.leaderName.toUpperCase(),
+              color: '#f87171',
+              left: 'red_victory',
+              right: poseSprite,
+              text: `YOU!! You murdered my ${killedNames}!! I've trained day and night for this — I WILL AVENGE THEM!!`,
+            },
+          ],
+          launch,
+        );
+      } else {
+        this.runTempSequence(
+          [
+            {
+              type: 'say',
+              speaker: t.leaderName.toUpperCase(),
+              color: '#fde047',
+              left: 'red_victory',
+              right: poseSprite,
+              text: this.getDefaultPreBattleLine(t),
+            },
+          ],
+          launch,
+        );
+      }
+    }
+  }
+
+  private getDefaultPreBattleLine(t: VnTrainerConfig): string {
+    if (t.isGym) {
+      return `So you've come to challenge ${t.leaderName.toUpperCase()}! Show me the strength of your Pokémon!`;
+    }
+    return `Our eyes met! Ready to take on my team in the Arena?!`;
+  }
+
+  private openHistory(): void {
+    if (!this.historyModalEl || !this.historyBodyEl) return;
+    if (this.historyLog.length === 0) {
+      this.historyBodyEl.innerHTML = `<div class="vn-history-empty">No dialogue recorded yet.</div>`;
+    } else {
+      this.historyBodyEl.innerHTML = this.historyLog
+        .map(
+          (entry) => `
+            <div class="vn-history-row">
+              <div class="vn-history-speaker" style="color:${entry.color ?? '#fde047'}">${entry.speaker}</div>
+              <div class="vn-history-text">${entry.text}</div>
+            </div>
+          `,
+        )
+        .join('');
+    }
+    this.historyModalEl.classList.remove('hidden');
+    this.historyBodyEl.scrollTop = this.historyBodyEl.scrollHeight;
+  }
+}

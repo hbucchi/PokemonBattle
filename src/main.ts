@@ -9,7 +9,7 @@ import { TYPE_COLORS } from './data/types';
 import { AudioManager } from './engine/audio';
 import { ActionName, InputManager } from './engine/input';
 import { getNextFireRedObjective, KANTO_TOWN_MAP_NODES } from './story/kantoData';
-import { StoryScene } from './story/storyScene';
+import { VisualNovelScene } from './story/visualNovelScene';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d');
@@ -21,9 +21,9 @@ if (!ctx) {
 const input = new InputManager(canvas);
 const audio = new AudioManager();
 const scene = new BattleScene(input, audio);
-const storyScene = new StoryScene(input, audio);
+const storyScene = new VisualNovelScene(audio);
 let activeMode: 'story' | 'battle' = 'story';
-storyScene.resetToPalletTown();
+storyScene.setVisible(false);
 
 // Fullscreen toggle button
 const fsBtn = document.getElementById('btn-fullscreen') as HTMLButtonElement | null;
@@ -326,7 +326,9 @@ function renderSaveSlotsModal(): void {
       draftModal?.classList.add('hidden');
       closeActiveMenu();
       activeMode = 'story';
-      storyScene.resetToOaksLab();
+      storyScene.setVisible(true);
+      storyScene.resetToChapter1Start();
+      storyScene.syncMusic();
       canvas.focus();
     });
   });
@@ -341,11 +343,13 @@ function renderSaveSlotsModal(): void {
       draftModal?.classList.add('hidden');
       closeActiveMenu();
       activeMode = 'story';
+      storyScene.setVisible(true);
       if (!scene.hasStarterChosen()) {
         storyScene.resetToOaksLab();
       } else {
-        storyScene.resetToPalletTown();
+        storyScene.goToNode('ch1_pallet_hub');
       }
+      storyScene.syncMusic();
       canvas.focus();
     });
   });
@@ -556,6 +560,7 @@ draftStoryBtn?.addEventListener('click', () => {
   scene.enterStoryMode();
   activeMode = 'story';
   storyScene.closeMenu();
+  storyScene.setVisible(true);
   storyScene.syncMusic();
   canvas.focus();
 });
@@ -577,6 +582,7 @@ draftRandomBtn?.addEventListener('click', () => {
 draftStartBtn?.addEventListener('click', () => {
   if (selectedDraftIds.length !== 3) return;
   draftModal?.classList.add('hidden');
+  storyScene.setVisible(false);
   activeMode = 'battle';
   scene.startArenaWithTeam(selectedDraftIds);
   canvas.focus();
@@ -1263,13 +1269,13 @@ scene.setStoryBattleListeners(
     }
     scene.saveStoryState();
     activeMode = 'story';
-    storyScene.syncMusic();
+    storyScene.onBattleVictoryReturn();
     canvas.focus();
   },
   (revertedEvolution) => {
     wildChoiceModal?.classList.add('hidden');
     activeMode = 'story';
-    storyScene.respawnAtSafePoint(revertedEvolution);
+    storyScene.onBattleDefeatReturn(revertedEvolution);
     canvas.focus();
   },
 );
@@ -1345,40 +1351,32 @@ wildBtnFatality?.addEventListener('click', () => {
 scene.setMenuToggleListener(handleMenuToggle);
 storyScene.setMenuToggleListener(handleMenuToggle);
 storyScene.setHealPartyListener(() => scene.healPartyFull());
-storyScene.setBadgeChecker((badgeName) => scene.hasBadge(badgeName));
 storyScene.setKilledTrainerLookup((trainerName) => scene.getKilledTrainerSpecies(trainerName));
-storyScene.setFireRedProgressHooks({
-  getBadgeCount: () => scene.getBadges().length,
-  hasKeyItem: (id) => scene.hasKeyItem(id),
-  grantKeyItem: (id) => scene.grantKeyItem(id),
-  hasStoryFlag: (flag) => scene.hasStoryFlag(flag),
-  setStoryFlag: (flag) => scene.setStoryFlag(flag),
-  addItem: (itemId, qty) => scene.addItem(itemId, qty),
-  onOpenMart: (tier, cityName) => {
-    activeMartTier = tier;
-    activeMartTitle = cityName;
-    currentMenuView = 'mart';
-    bagFeedback = '';
-    menuEl?.classList.remove('hidden');
-    renderMenu();
-  },
+storyScene.setProgressChecks(
+  () => scene.hasStarterChosen(),
+  (badgeName) => scene.hasBadge(badgeName),
+);
+storyScene.setMartListener((tier, cityName) => {
+  activeMartTier = tier;
+  activeMartTitle = cityName;
+  currentMenuView = 'mart';
+  bagFeedback = '';
+  menuEl?.classList.remove('hidden');
+  renderMenu();
 });
-storyScene.setStarterStateProvider(() => ({
-  hasStarter: scene.hasStarterChosen(),
-  starterSpeciesId: scene.getStarterSpeciesId(),
-  leadMember: scene.getStoryLeadMember(),
-}));
 storyScene.setStarterPickListener((speciesId) => {
   openStarterPickModal(speciesId);
 });
 storyScene.setGymChallengeListener((leaderInfo, roster, randomTeamCount, allowedObstacles) => {
   wildChoiceModal?.classList.add('hidden');
+  storyScene.setVisible(false);
   activeMode = 'battle';
   scene.startGymBattle(leaderInfo, roster, randomTeamCount, allowedObstacles);
   canvas.focus();
 });
 storyScene.setWildEncounterListener((speciesId, level, isGymBattle, allowedObstacles) => {
   wildChoiceModal?.classList.add('hidden');
+  storyScene.setVisible(false);
   activeMode = 'battle';
   scene.startWildStoryBattle(speciesId, level, isGymBattle, allowedObstacles);
   canvas.focus();
@@ -1397,7 +1395,6 @@ menuClose?.addEventListener('click', () => {
   closeActiveMenu();
 });
 
-// Start directly in Story Mode (Pallet Town)!
 canvas.focus();
 
 let lastTime = performance.now();
@@ -1413,10 +1410,6 @@ function loop(now: number): void {
   try {
     if (activeMode === 'story') {
       storyScene.update(dt);
-      storyScene.render(ctx!, canvas.width, canvas.height);
-      if (basicSub) basicSub.textContent = storyScene.hasActiveDialog() ? 'Next ▼' : 'Talk/Read';
-      if (atkSub) atkSub.textContent = storyScene.hasActiveDialog() ? 'Next ▼' : 'Interact';
-      if (dashSub) dashSub.textContent = 'Dash';
     } else {
       scene.update(dt);
       scene.render(ctx!, canvas.width, canvas.height);

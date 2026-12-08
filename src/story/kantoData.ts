@@ -1,5 +1,6 @@
 import type { VoiceGroup } from '../battle/battleScene';
-import type { StoryMapId } from './palletTownMaps';
+
+export type StoryMapId = string;
 
 export interface WildPoolDef {
   minLevel: number;

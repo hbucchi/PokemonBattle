@@ -193,6 +193,53 @@
             <div id="fatality-select-body" class="gb-menu-body"></div>
           </div>
         </div>
+
+        <!-- Ren'Py-Style Visual Novel Overlay (Chapter 1 Story Mode) -->
+        <div id="vn-overlay" class="vn-overlay hidden" role="region" aria-label="Visual Novel Story">
+          <div id="vn-bg" class="vn-bg"></div>
+          <div class="vn-vignette"></div>
+
+          <div class="vn-top-bar">
+            <div class="vn-top-left">
+              <span id="vn-chapter-badge" class="vn-chapter-badge">CHAPTER 1</span>
+              <span id="vn-location-title" class="vn-location-title">PALLET TOWN</span>
+            </div>
+            <div class="vn-top-actions">
+              <button type="button" id="vn-btn-history" class="vn-pill-btn">📜 History</button>
+              <button type="button" id="vn-btn-menu" class="vn-pill-btn">🎒 Menu</button>
+            </div>
+          </div>
+
+          <div class="vn-chars">
+            <img id="vn-char-left" class="vn-char vn-char-left hidden" alt="" />
+            <img id="vn-char-center" class="vn-char vn-char-center hidden" alt="" />
+            <img id="vn-char-right" class="vn-char vn-char-right hidden" alt="" />
+          </div>
+
+          <div id="vn-choices" class="vn-choices hidden"></div>
+
+          <div id="vn-dialog-box" class="vn-dialog-box">
+            <div id="vn-speaker" class="vn-speaker hidden">RED</div>
+            <div id="vn-text" class="vn-text"></div>
+            <div class="vn-dialog-footer">
+              <span id="vn-next-hint" class="vn-next-hint hidden">Click or press Space ▼</span>
+              <button type="button" id="vn-btn-next" class="vn-next-btn">Next ▶</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ren'Py Dialogue History Backlog Modal -->
+        <div id="vn-history-modal" class="gb-menu hidden" role="dialog" aria-label="Dialogue History">
+          <div class="gb-menu-window">
+            <div class="gb-menu-header">
+              <span>📜 DIALOGUE HISTORY</span>
+              <div class="gb-menu-header-actions">
+                <button type="button" id="vn-history-close" class="gb-menu-small">✕ CLOSE</button>
+              </div>
+            </div>
+            <div id="vn-history-body" class="gb-menu-body vn-history-body"></div>
+          </div>
+        </div>
       </main>
     </div>
     <script type="module" src="/src/main.ts"></script>
