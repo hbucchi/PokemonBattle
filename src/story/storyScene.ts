@@ -192,6 +192,7 @@ export class StoryScene {
 
   // Quick GBA black fade warp transition
   private pendingWarp: WarpDef | null = null;
+  private sharedInteriorReturn: { toMap: StoryMapId; toX: number; toY: number } | null = null;
   private fadeAlpha = 0;
   private fadeDir: 'none' | 'out' | 'in' = 'none';
   private warpCooldown = 0;
@@ -897,7 +898,29 @@ export class StoryScene {
         this.isMoving = false;
         this.autoWalkPath = [];
         this.audio.play('sfx_room_door', 0.16);
-        this.pendingWarp = warp;
+
+        const isSharedInterior = (mId: StoryMapId) =>
+          mId === 'pewter_pokecenter' || mId === 'viridian_mart' || mId === 'route1_house';
+
+        let resolvedWarp: WarpDef = warp;
+        if (map.isOutdoor && isSharedInterior(warp.toMap)) {
+          this.sharedInteriorReturn = {
+            toMap: map.id,
+            toX: tx,
+            toY: Math.min(map.height - 2, ty + 1),
+          };
+        } else if (isSharedInterior(map.id) && this.sharedInteriorReturn) {
+          resolvedWarp = {
+            ...warp,
+            toMap: this.sharedInteriorReturn.toMap,
+            toX: this.sharedInteriorReturn.toX,
+            toY: this.sharedInteriorReturn.toY,
+            facing: 'down',
+          };
+          this.sharedInteriorReturn = null;
+        }
+
+        this.pendingWarp = resolvedWarp;
         this.fadeDir = 'out';
         return true;
       }
@@ -1100,12 +1123,20 @@ export class StoryScene {
         return true;
       }
       if (npc.id === 'nurse_joy') {
-        this.lastSafePoint = {
-          mapId: 'pewter_city',
-          x: 18,
-          y: 16,
-          label: 'the PEWTER POKéMON CENTER',
-        };
+        const ret = this.sharedInteriorReturn;
+        this.lastSafePoint = ret
+          ? {
+              mapId: ret.toMap,
+              x: ret.toX,
+              y: ret.toY,
+              label: `the ${ret.toMap.replace(/_/g, ' ').toUpperCase()} POKéMON CENTER`,
+            }
+          : {
+              mapId: 'pewter_city',
+              x: 18,
+              y: 16,
+              label: 'the PEWTER POKéMON CENTER',
+            };
         this.onHealParty?.();
         this.audio.play('catch_success', 0.25);
         this.openDialog(npc.lines);

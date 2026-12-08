@@ -398,6 +398,33 @@ function buildCityMap(opts: {
         toY: b.toY,
         facing: 'up',
       });
+    } else if (spriteId === 'bldg_pokecenter') {
+      warps.push({
+        x: b.x + b.doorX,
+        y: b.y + b.h - 1,
+        toMap: 'pewter_pokecenter',
+        toX: 6,
+        toY: 9,
+        facing: 'up',
+      });
+    } else if (spriteId === 'bldg_pokemart') {
+      warps.push({
+        x: b.x + b.doorX,
+        y: b.y + b.h - 1,
+        toMap: 'viridian_mart',
+        toX: 5,
+        toY: 7,
+        facing: 'up',
+      });
+    } else if (spriteId.startsWith('bldg_house')) {
+      warps.push({
+        x: b.x + b.doorX,
+        y: b.y + b.h - 1,
+        toMap: 'route1_house',
+        toX: 4,
+        toY: 7,
+        facing: 'up',
+      });
     }
   }
 
@@ -406,22 +433,18 @@ function buildCityMap(opts: {
   const canPlacePlot = (px: number, py: number, pw: number, ph: number): boolean => {
     if (px < 2 || py < 2 || px + pw > w - 2 || py + ph > h - 2) return false;
     if (opts.waterSouth && py + ph > h - 3) return false;
-    // Never overlap existing buildings (with 1-tile horizontal breathing room on same row)
     for (const r of placedRects) {
       if (px < r.x + r.w && px + pw > r.x && py < r.y + r.h && py + ph > r.y) return false;
     }
-    // Never overlap any NPC or warp tile
     for (const n of opts.npcs) {
       if (n.x >= px && n.x < px + pw && n.y >= py && n.y < py + ph) return false;
     }
     for (const wp of warps) {
       if (wp.x >= px && wp.x < px + pw && wp.y >= py && wp.y < py + ph) return false;
     }
-    // Never block the main north-south avenue (x=11..12) or east-west avenue (y=10..11) or sign (10,9)
     if (px < 13 && px + pw > 11) return false;
     if (py < 12 && py + ph > 10) return false;
     if (10 >= px && 10 < px + pw && 9 >= py && 9 < py + ph) return false;
-    // Never overwrite water
     for (let yy = py; yy < py + ph; yy++) {
       for (let xx = px; xx < px + pw; xx++) {
         if (g[yy][xx] === 'water') return false;
@@ -442,6 +465,21 @@ function buildCityMap(opts: {
     drawHouse(g, px, py, pw, ph, doorX, spriteId === 'bldg_landmark' || spriteId === 'bldg_gym');
     buildings.push({ spriteId, x: px, y: py, w: pw, h: ph });
     placedRects.push({ x: px, y: py, w: pw, h: ph });
+    // Connect every auto-placed Pokémon Center, Poké Mart, and Town House door to a real interior!
+    const dest =
+      spriteId === 'bldg_pokecenter'
+        ? { toMap: 'pewter_pokecenter' as StoryMapId, toX: 6, toY: 9 }
+        : spriteId === 'bldg_pokemart'
+          ? { toMap: 'viridian_mart' as StoryMapId, toX: 5, toY: 7 }
+          : { toMap: 'route1_house' as StoryMapId, toX: 4, toY: 7 };
+    warps.push({
+      x: px + doorX,
+      y: py + ph - 1,
+      toMap: dest.toMap,
+      toX: dest.toX,
+      toY: dest.toY,
+      facing: 'up',
+    });
     return true;
   };
 
@@ -487,6 +525,22 @@ function buildCityMap(opts: {
     tryPlaceCityBuilding(hp.x, hp.y, hp.w, hp.h, hp.sprite);
   }
 
+  // Never let an NPC stand directly on the tile immediately in front of a building door!
+  const doorFronts = new Set(
+    warps
+      .filter((wp) => g[wp.y]?.[wp.x] === 'door')
+      .map((wp) => `${wp.x},${wp.y + 1}`),
+  );
+  const adjustedNpcs = opts.npcs.map((n) => {
+    if (!doorFronts.has(`${n.x},${n.y}`)) return n;
+    // Nudge 1 tile left or right beside the doorway so the door is 100% clear to walk into!
+    const leftOk = n.x - 1 >= 1 && g[n.y]?.[n.x - 1] !== 'tree' && g[n.y]?.[n.x - 1] !== 'water' && !doorFronts.has(`${n.x - 1},${n.y}`);
+    const rightOk = n.x + 1 < w - 1 && g[n.y]?.[n.x + 1] !== 'tree' && g[n.y]?.[n.x + 1] !== 'water' && !doorFronts.has(`${n.x + 1},${n.y}`);
+    if (leftOk) return { ...n, x: n.x - 1 };
+    if (rightOk) return { ...n, x: n.x + 1 };
+    return n;
+  });
+
   g[9][10] = 'sign';
   return {
     id: opts.id,
@@ -497,7 +551,7 @@ function buildCityMap(opts: {
     tiles: g,
     warps,
     interactables: opts.interactables ?? [{ x: 10, y: 9, lines: [opts.title] }],
-    npcs: opts.npcs,
+    npcs: adjustedNpcs,
     buildings,
   };
 }
