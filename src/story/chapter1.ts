@@ -281,7 +281,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
         type: 'say',
         speaker: 'RED',
         color: '#ef4444',
-        left: 'red_victory',
+        left: 'vn_char_red',
         text: 'Everything starts today. Professor Oak said he has three rare Pokémon waiting at his laboratory.',
       },
       {
@@ -307,23 +307,23 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
         type: 'say',
         speaker: 'PROF. OAK',
         color: '#f59e0b',
-        left: 'red_victory',
-        right: 'gary_throw',
+        left: 'vn_char_red',
+        right: 'vn_char_oak',
         text: 'Welcome, Red! Right on time. On the table before you sit three Poké Balls — Bulbasaur, Charmander, and Squirtle.',
       },
       {
         type: 'say',
         speaker: 'GARY',
         color: '#38bdf8',
-        left: 'red_victory',
-        right: 'gary_throw',
+        left: 'vn_char_red',
+        right: 'vn_char_gary',
         text: 'Heh, finally showed up, Red? Pick whoever you want — my partner is still going to wipe the floor with yours!',
       },
       {
         type: 'choice',
         prompt: 'Choose your first Pokémon partner from Professor Oak\'s table:',
-        left: 'red_victory',
-        right: 'gary_throw',
+        left: 'vn_char_red',
+        right: 'vn_char_oak',
         options: [
           {
             label: '🌿 Choose BULBASAUR (Grass / Poison)',
@@ -359,15 +359,15 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
         type: 'say',
         speaker: 'GARY',
         color: '#38bdf8',
-        left: 'red_victory',
-        right: 'gary_throw',
+        left: 'vn_char_red',
+        right: 'vn_char_gary',
         text: 'Alright! Let\'s test our new partners right here, right now — no holding back!',
       },
       {
         type: 'choice',
         prompt: 'Gary challenges you to your first real-time Arena Battle!',
-        left: 'red_victory',
-        right: 'gary_throw',
+        left: 'vn_char_red',
+        right: 'vn_char_gary',
         options: [
           {
             label: '⚔️ Accept Gary\'s Challenge!',
@@ -403,7 +403,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
         type: 'say',
         speaker: 'GARY',
         color: '#38bdf8',
-        left: 'red_victory',
+        left: 'vn_char_red',
         right: 'gary_defeat',
         text: 'Tch... alright, you got me this time, Red. Don\'t let it go to your head — I\'m heading straight for Pewter Gym!',
       },
@@ -411,7 +411,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
         type: 'say',
         speaker: 'PROF. OAK',
         color: '#f59e0b',
-        left: 'red_victory',
+        left: 'vn_char_red',
         right: null,
         text: 'Splendid battle! Head out into Pallet Square, train along Route 1 and Viridian Forest, and earn the Boulder Badge from Brock in Pewter City!',
       },
@@ -454,7 +454,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
       {
         type: 'choice',
         prompt: 'Pallet Town Square — The breeze smells of fresh grass and adventure. What will you do next?',
-        left: 'red_victory',
+        left: 'vn_char_red',
         options: [
           {
             label: '🧢 Battle Youngster Joey',
@@ -529,7 +529,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
       {
         type: 'choice',
         prompt: 'Route 1 — Wild Pokémon stir in the tall grass, and trainers await along the oasis. Choose your next move:',
-        left: 'red_victory',
+        left: 'vn_char_red',
         options: [
           {
             label: '🌿 Search the Tall Grass (Wild Battle)',
@@ -616,7 +616,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
       {
         type: 'choice',
         prompt: 'Viridian Forest — The path splits deeper into the woods toward Pewter City. What do you do?',
-        left: 'red_victory',
+        left: 'vn_char_red',
         options: [
           {
             label: '🌿 Hunt in the Deep Forest Grass (Wild Battle)',
@@ -703,7 +703,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
       {
         type: 'choice',
         prompt: 'Pewter City — The Pokémon Center glows warm to the left, and Brock\'s Gym looms ahead. Choose your next move:',
-        left: 'red_victory',
+        left: 'vn_char_red',
         options: [
           {
             label: '🏥 Visit Pewter Pokémon Center (Heal)',

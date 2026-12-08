@@ -246,16 +246,16 @@ export class VisualNovelScene {
           type: 'say',
           speaker: 'NARRATOR',
           bg: 'vn_bg_oaks_lab',
-          left: 'red_victory',
-          right: 'gary_throw',
+          left: 'vn_char_red',
+          right: 'vn_char_oak',
           text: `You received ${speciesName.toUpperCase()} from Professor Oak!`,
         },
         {
           type: 'say',
           speaker: 'PROF. OAK',
           color: '#f59e0b',
-          left: 'red_victory',
-          right: 'gary_throw',
+          left: 'vn_char_red',
+          right: 'vn_char_oak',
           text: `${speciesName.toUpperCase()} is brimming with energy! Treat your new partner well — and watch out for Gary!`,
         },
       ],
@@ -578,7 +578,18 @@ export class VisualNovelScene {
         );
       };
 
-      const poseSprite = t.posePrefix ? `${t.posePrefix}_throw` : null;
+      const vnPortraitMap: Record<string, string> = {
+        gary: 'vn_char_gary',
+        youngster: 'vn_char_joey',
+        dancer: 'vn_char_carmen',
+        charming: 'vn_char_charming',
+        aria: 'vn_char_aria',
+        bugcatcher: 'vn_char_bugcatcher',
+        hiker: 'vn_char_hiker',
+        camper: 'vn_char_camper',
+        brock: 'vn_char_brock',
+      };
+      const poseSprite = t.posePrefix ? (vnPortraitMap[t.posePrefix] ?? `${t.posePrefix}_throw`) : null;
       if (killed.length > 0) {
         const killedNames = killed
           .slice(0, 3)
@@ -590,7 +601,7 @@ export class VisualNovelScene {
               type: 'say',
               speaker: t.leaderName.toUpperCase(),
               color: '#f87171',
-              left: 'red_victory',
+              left: 'vn_char_red',
               right: poseSprite,
               text: `YOU!! You murdered my ${killedNames}!! I've trained day and night for this — I WILL AVENGE THEM!!`,
             },
@@ -604,7 +615,7 @@ export class VisualNovelScene {
               type: 'say',
               speaker: t.leaderName.toUpperCase(),
               color: '#fde047',
-              left: 'red_victory',
+              left: 'vn_char_red',
               right: poseSprite,
               text: this.getDefaultPreBattleLine(t),
             },
