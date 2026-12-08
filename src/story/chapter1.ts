@@ -38,6 +38,8 @@ export interface VnChoiceOption {
     | { kind: 'trainer_battle'; trainer: VnTrainerConfig; onWin: string; onLose: string };
   /** Show a crimson badge if this trainer has murdered Pokémon to avenge */
   revengeTrainerName?: string;
+  /** Optional interactive clickable hotspot pin directly on the HD background scene */
+  hotspot?: { xPct: number; yPct: number; badge: string };
   /** Optional accent style */
   style?: 'primary' | 'danger' | 'heal' | 'travel';
   /** Optional condition evaluated at render time */
@@ -207,6 +209,25 @@ const TRAINER_RICK: VnTrainerConfig = {
   allowedObstacles: ['tree', 'bush'],
 };
 
+const TRAINER_CHLOE: VnTrainerConfig = {
+  leaderName: 'Forest Trainer Chloe',
+  leaderSpriteId: 'npc_trainer_female',
+  isGym: false,
+  voiceGroup: 'charming_young',
+  posePrefix: 'chloe',
+  powerTier: 'weak',
+  prizeMoney: 360,
+  victoryLines: [
+    'CHLOE: Hehe, wow! You really held your own under the canopy!',
+    'CHLOE: Come find me in Viridian Forest anytime you want another match!',
+  ],
+  roster: [
+    { speciesId: 'oddish', level: 6 },
+    { speciesId: 'nidoran-f', level: 6 },
+  ],
+  allowedObstacles: ['tree', 'bush'],
+};
+
 const TRAINER_BRUNO: VnTrainerConfig = {
   leaderName: 'Hiker Bruno',
   leaderSpriteId: 'npc_hiker',
@@ -321,7 +342,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
       },
       {
         type: 'choice',
-        prompt: 'Choose your first Pokémon partner from Professor Oak\'s table:',
+        prompt: 'Click a Poké Ball on Professor Oak\'s table — or choose below — to pick your first partner:',
         left: 'vn_char_red',
         right: 'vn_char_oak',
         options: [
@@ -329,18 +350,21 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
             label: '🌿 Choose BULBASAUR (Grass / Poison)',
             sub: 'Resilient vines, Razor Leaf & toxic control',
             action: { kind: 'pick_starter', speciesId: 'bulbasaur', next: 'ch1_gary_duel' },
+            hotspot: { xPct: 47, yPct: 68, badge: '🌿 Bulbasaur' },
             style: 'primary',
           },
           {
             label: '🔥 Choose CHARMANDER (Fire)',
             sub: 'Blazing Ember, Flamethrower & ferocious speed',
             action: { kind: 'pick_starter', speciesId: 'charmander', next: 'ch1_gary_duel' },
+            hotspot: { xPct: 53, yPct: 66, badge: '🔥 Charmander' },
             style: 'danger',
           },
           {
             label: '💧 Choose SQUIRTLE (Water)',
             sub: 'Pressurized Water Gun, Hydro blasts & iron shell',
             action: { kind: 'pick_starter', speciesId: 'squirtle', next: 'ch1_gary_duel' },
+            hotspot: { xPct: 59, yPct: 64, badge: '💧 Squirtle' },
             style: 'travel',
           },
         ],
@@ -412,7 +436,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
         speaker: 'PROF. OAK',
         color: '#f59e0b',
         left: 'vn_char_red',
-        right: null,
+        right: 'vn_char_oak',
         text: 'Splendid battle! Head out into Pallet Square, train along Route 1 and Viridian Forest, and earn the Boulder Badge from Brock in Pewter City!',
       },
       {
@@ -453,8 +477,9 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
     steps: [
       {
         type: 'choice',
-        prompt: 'Pallet Town Square — The breeze smells of fresh grass and adventure. What will you do next?',
-        left: 'vn_char_red',
+        prompt: 'Pallet Town Square — Click a landmark or trainer on the scene, or pick an option:',
+        left: null,
+        right: null,
         options: [
           {
             label: '🧢 Battle Youngster Joey',
@@ -466,6 +491,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               onLose: 'ch1_pallet_hub',
             },
             revengeTrainerName: 'Youngster Joey',
+            hotspot: { xPct: 38, yPct: 57, badge: 'Youngster Joey' },
             style: 'primary',
           },
           {
@@ -478,6 +504,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               onLose: 'ch1_pallet_hub',
             },
             revengeTrainerName: 'Dancer Carmen',
+            hotspot: { xPct: 79, yPct: 50, badge: 'Dancer Carmen' },
             style: 'primary',
           },
           {
@@ -488,12 +515,14 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               message: 'MOM: Welcome home, Red! You and your Pokémon look so much stronger already. All rested and healed!',
               next: 'ch1_pallet_hub',
             },
+            hotspot: { xPct: 17, yPct: 48, badge: '🏡 Rest at Home' },
             style: 'heal',
           },
           {
             label: '🌲 Travel North to Route 1 →',
             sub: 'Head up the sunlit trail toward Viridian Forest',
             next: 'ch1_route1_intro',
+            hotspot: { xPct: 60, yPct: 44, badge: '🌲 Route 1 →' },
             style: 'travel',
           },
         ],
@@ -528,8 +557,9 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
     steps: [
       {
         type: 'choice',
-        prompt: 'Route 1 — Wild Pokémon stir in the tall grass, and trainers await along the oasis. Choose your next move:',
-        left: 'vn_char_red',
+        prompt: 'Route 1 — Click the Tall Grass, Oasis Pond, Trainers, or Path ahead:',
+        left: null,
+        right: null,
         options: [
           {
             label: '🌿 Search the Tall Grass (Wild Battle)',
@@ -545,6 +575,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               allowedObstacles: ['tree', 'bush', 'lake'],
               returnNode: 'ch1_route1_hub',
             },
+            hotspot: { xPct: 20, yPct: 58, badge: '🌿 Tall Grass' },
             style: 'primary',
           },
           {
@@ -557,6 +588,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               onLose: 'ch1_route1_hub',
             },
             revengeTrainerName: 'Mrs. Charming',
+            hotspot: { xPct: 77, yPct: 60, badge: 'Mrs. Charming' },
             style: 'primary',
           },
           {
@@ -569,18 +601,21 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               onLose: 'ch1_route1_hub',
             },
             revengeTrainerName: 'Ace Aria',
+            hotspot: { xPct: 48, yPct: 50, badge: 'Ace Aria' },
             style: 'danger',
           },
           {
             label: '🌲 Enter Viridian Forest →',
             sub: 'Venture beneath the towering emerald canopy',
             next: 'ch1_forest_intro',
+            hotspot: { xPct: 56, yPct: 34, badge: '🌲 Viridian Forest →' },
             style: 'travel',
           },
           {
             label: '⬅️ Return to Pallet Town',
             sub: 'Head back south to rest or rematch locals',
             next: 'ch1_pallet_hub',
+            hotspot: { xPct: 37, yPct: 68, badge: '⬅️ Pallet Town' },
             style: 'travel',
           },
         ],
@@ -615,8 +650,9 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
     steps: [
       {
         type: 'choice',
-        prompt: 'Viridian Forest — The path splits deeper into the woods toward Pewter City. What do you do?',
-        left: 'vn_char_red',
+        prompt: 'Viridian Forest — Click the Forest Grass, Bug Catchers, or Sunlit Exit ahead:',
+        left: null,
+        right: null,
         options: [
           {
             label: '🌿 Hunt in the Deep Forest Grass (Wild Battle)',
@@ -632,6 +668,20 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               allowedObstacles: ['tree', 'bush'],
               returnNode: 'ch1_forest_hub',
             },
+            hotspot: { xPct: 22, yPct: 62, badge: '🌿 Forest Grass' },
+            style: 'primary',
+          },
+          {
+            label: '🧢 Battle Forest Trainer Chloe',
+            sub: 'Confident forest trainer • Lv.6 squad',
+            action: {
+              kind: 'trainer_battle',
+              trainer: TRAINER_CHLOE,
+              onWin: 'ch1_forest_hub',
+              onLose: 'ch1_forest_hub',
+            },
+            revengeTrainerName: 'Forest Trainer Chloe',
+            hotspot: { xPct: 55, yPct: 54, badge: 'Trainer Chloe' },
             style: 'primary',
           },
           {
@@ -644,6 +694,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               onLose: 'ch1_forest_hub',
             },
             revengeTrainerName: 'Bug Catcher Sammy',
+            hotspot: { xPct: 36, yPct: 48, badge: 'Bug Catcher Sammy' },
             style: 'primary',
           },
           {
@@ -656,18 +707,21 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               onLose: 'ch1_forest_hub',
             },
             revengeTrainerName: 'Bug Catcher Rick',
+            hotspot: { xPct: 72, yPct: 50, badge: 'Bug Catcher Rick' },
             style: 'primary',
           },
           {
             label: '⛰️ Emerge into Pewter City →',
             sub: 'Step out of the woods into the stone city of Brock\'s Gym',
             next: 'ch1_pewter_intro',
+            hotspot: { xPct: 52, yPct: 36, badge: '⛰️ Pewter City →' },
             style: 'travel',
           },
           {
             label: '⬅️ Back to Route 1',
             sub: 'Retreat south to the sunlit trail',
             next: 'ch1_route1_hub',
+            hotspot: { xPct: 49, yPct: 69, badge: '⬅️ Route 1' },
             style: 'travel',
           },
         ],
@@ -702,8 +756,9 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
     steps: [
       {
         type: 'choice',
-        prompt: 'Pewter City — The Pokémon Center glows warm to the left, and Brock\'s Gym looms ahead. Choose your next move:',
-        left: 'vn_char_red',
+        prompt: 'Pewter City — Click the Pokémon Center, Poké Mart, Trainers, or Pewter Gym:',
+        left: null,
+        right: null,
         options: [
           {
             label: '🏥 Visit Pewter Pokémon Center (Heal)',
@@ -713,6 +768,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               message: 'NURSE JOY: Welcome to the Pewter Pokémon Center! Your team is completely healed and fighting fit!',
               next: 'ch1_pewter_hub',
             },
+            hotspot: { xPct: 18, yPct: 50, badge: '🏥 Poké Center' },
             style: 'heal',
           },
           {
@@ -724,6 +780,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               cityName: 'PEWTER CITY',
               next: 'ch1_pewter_hub',
             },
+            hotspot: { xPct: 43, yPct: 42, badge: '🛒 Poké Mart' },
             style: 'travel',
           },
           {
@@ -736,6 +793,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               onLose: 'ch1_pewter_hub',
             },
             revengeTrainerName: 'Hiker Bruno',
+            hotspot: { xPct: 33, yPct: 62, badge: 'Hiker Bruno' },
             style: 'primary',
           },
           {
@@ -748,6 +806,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               onLose: 'ch1_pewter_hub',
             },
             revengeTrainerName: 'Camper Leo',
+            hotspot: { xPct: 55, yPct: 60, badge: 'Camper Leo' },
             style: 'primary',
           },
           {
@@ -759,12 +818,14 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
               onWin: 'ch1_ending',
               onLose: 'ch1_pewter_hub',
             },
+            hotspot: { xPct: 79, yPct: 46, badge: '🪨 BROCK (GYM)' },
             style: 'danger',
           },
           {
             label: '⬅️ Return to Viridian Forest',
             sub: 'Train in the woods before facing Brock',
             next: 'ch1_forest_hub',
+            hotspot: { xPct: 46, yPct: 70, badge: '⬅️ Viridian Forest' },
             style: 'travel',
           },
         ],

@@ -27,6 +27,7 @@ export class VisualNovelScene {
   private speakerEl: HTMLElement | null = null;
   private textEl: HTMLElement | null = null;
   private nextHintEl: HTMLElement | null = null;
+  private hotspotsWrapEl: HTMLElement | null = null;
   private choicesWrapEl: HTMLElement | null = null;
   private historyModalEl: HTMLElement | null = null;
   private historyBodyEl: HTMLElement | null = null;
@@ -97,6 +98,7 @@ export class VisualNovelScene {
     this.speakerEl = document.getElementById('vn-speaker');
     this.textEl = document.getElementById('vn-text');
     this.nextHintEl = document.getElementById('vn-next-hint');
+    this.hotspotsWrapEl = document.getElementById('vn-hotspots');
     this.choicesWrapEl = document.getElementById('vn-choices');
     this.historyModalEl = document.getElementById('vn-history-modal');
     this.historyBodyEl = document.getElementById('vn-history-body');
@@ -424,6 +426,23 @@ export class VisualNovelScene {
     updateSlot(this.rightImg, this.rightSprite);
   }
 
+  private getTrainerPortraitId(posePrefix?: string): string | null {
+    if (!posePrefix) return null;
+    const map: Record<string, string> = {
+      gary: 'vn_char_gary',
+      youngster: 'vn_char_joey',
+      dancer: 'vn_char_carmen',
+      charming: 'vn_char_charming',
+      aria: 'vn_char_aria',
+      chloe: 'vn_char_chloe',
+      bugcatcher: 'vn_char_bugcatcher',
+      hiker: 'vn_char_hiker',
+      camper: 'vn_char_camper',
+      brock: 'vn_char_brock',
+    };
+    return map[posePrefix] ?? `${posePrefix}_throw`;
+  }
+
   private renderCurrentStep(): void {
     const step = this.getActiveStep();
     if (!step) return;
@@ -438,6 +457,8 @@ export class VisualNovelScene {
     if (step.type === 'say') {
       this.choicesWrapEl?.classList.add('hidden');
       if (this.choicesWrapEl) this.choicesWrapEl.innerHTML = '';
+      this.hotspotsWrapEl?.classList.add('hidden');
+      if (this.hotspotsWrapEl) this.hotspotsWrapEl.innerHTML = '';
 
       if (this.speakerEl) {
         if (step.speaker) {
@@ -479,6 +500,13 @@ export class VisualNovelScene {
       this.choicesWrapEl.innerHTML = '';
       this.choicesWrapEl.classList.remove('hidden');
 
+      const hasHotspots = step.options.some((o) => Boolean(o.hotspot));
+      this.choicesWrapEl.classList.toggle('vn-choices-docked', hasHotspots);
+      if (this.hotspotsWrapEl) {
+        this.hotspotsWrapEl.innerHTML = '';
+        this.hotspotsWrapEl.classList.toggle('hidden', !hasHotspots);
+      }
+
       for (const opt of step.options) {
         if (opt.onlyIf === 'has_starter' && !this.hasStarterCheck?.()) continue;
         if (opt.onlyIf === 'no_starter' && this.hasStarterCheck?.()) continue;
@@ -489,14 +517,25 @@ export class VisualNovelScene {
           ? (this.getKilledTrainerSpecies?.(opt.revengeTrainerName) ?? [])
           : [];
         const isRevenge = killed.length > 0;
+        const bustId =
+          opt.action?.kind === 'trainer_battle'
+            ? this.getTrainerPortraitId(opt.action.trainer.posePrefix)
+            : null;
 
+        // 1. Choice card with crisp circular Trainer Bust portrait on battle options!
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `vn-choice-btn vn-style-${isRevenge ? 'revenge' : (opt.style ?? 'primary')}`;
         const badgeHtml = isRevenge ? `<span class="vn-revenge-pill">🔥 VENGEANCE</span>` : '';
+        const bustHtml = bustId
+          ? `<img class="vn-choice-bust ${isRevenge ? 'vn-bust-revenge' : ''}" src="./sprites/${bustId}.png" alt="" />`
+          : '';
         btn.innerHTML = `
-          <span class="vn-choice-label">${opt.label} ${badgeHtml}</span>
-          ${opt.sub ? `<span class="vn-choice-sub">${isRevenge ? 'They remember what you did to their Pokémon! (+3 Lv. Vengeance Battle)' : opt.sub}</span>` : ''}
+          ${bustHtml}
+          <span class="vn-choice-body">
+            <span class="vn-choice-label">${opt.label} ${badgeHtml}</span>
+            ${opt.sub ? `<span class="vn-choice-sub">${isRevenge ? 'They remember what you did! (+3 Lv. Vengeance Battle)' : opt.sub}</span>` : ''}
+          </span>
         `;
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -504,6 +543,24 @@ export class VisualNovelScene {
           this.executeChoice(opt);
         });
         this.choicesWrapEl.appendChild(btn);
+
+        // 2. Interactive clickable Hotspot Pin directly on the HD background scene!
+        if (opt.hotspot && this.hotspotsWrapEl) {
+          const pin = document.createElement('button');
+          pin.type = 'button';
+          pin.className = `vn-hotspot vn-hs-${isRevenge ? 'revenge' : (opt.style ?? 'primary')}`;
+          pin.style.left = `${opt.hotspot.xPct}%`;
+          pin.style.top = `${opt.hotspot.yPct}%`;
+          pin.innerHTML = bustId
+            ? `<img class="vn-hotspot-bust" src="./sprites/${bustId}.png" alt="" /><span class="vn-hotspot-label">${isRevenge ? '🔥 ' : ''}${opt.hotspot.badge}</span>`
+            : `<span class="vn-hotspot-dot"></span><span class="vn-hotspot-label">${opt.hotspot.badge}</span>`;
+          pin.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.audio.play('ui_dialog_blip', 0.15);
+            this.executeChoice(opt);
+          });
+          this.hotspotsWrapEl.appendChild(pin);
+        }
       }
     }
   }
@@ -578,18 +635,7 @@ export class VisualNovelScene {
         );
       };
 
-      const vnPortraitMap: Record<string, string> = {
-        gary: 'vn_char_gary',
-        youngster: 'vn_char_joey',
-        dancer: 'vn_char_carmen',
-        charming: 'vn_char_charming',
-        aria: 'vn_char_aria',
-        bugcatcher: 'vn_char_bugcatcher',
-        hiker: 'vn_char_hiker',
-        camper: 'vn_char_camper',
-        brock: 'vn_char_brock',
-      };
-      const poseSprite = t.posePrefix ? (vnPortraitMap[t.posePrefix] ?? `${t.posePrefix}_throw`) : null;
+      const poseSprite = this.getTrainerPortraitId(t.posePrefix);
       if (killed.length > 0) {
         const killedNames = killed
           .slice(0, 3)

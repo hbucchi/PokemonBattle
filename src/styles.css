@@ -1473,3 +1473,153 @@ body.vn-mode .gb-actions {
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }
 }
+
+/* ================= CLICKABLE SCENE HOTSPOTS & TRAINER BUSTS ================= */
+.vn-hotspots {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.vn-hotspots.hidden {
+  display: none;
+}
+
+.vn-hotspot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  border: 2px solid rgba(250, 204, 21, 0.85);
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65), 0 0 12px rgba(250, 204, 21, 0.35);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+  animation: vnHotspotFloat 2.4s ease-in-out infinite;
+}
+
+.vn-hotspot:hover {
+  transform: translate(-50%, -50%) scale(1.1);
+  border-color: #ffffff;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.8), 0 0 18px rgba(250, 204, 21, 0.75);
+  z-index: 8;
+}
+
+.vn-hotspot.vn-hs-revenge {
+  border-color: #ef4444;
+  background: rgba(127, 29, 29, 0.92);
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.75);
+}
+
+.vn-hotspot.vn-hs-danger {
+  border-color: #f87171;
+  background: rgba(69, 10, 10, 0.9);
+}
+
+.vn-hotspot.vn-hs-heal {
+  border-color: #4ade80;
+  background: rgba(6, 78, 59, 0.9);
+}
+
+.vn-hotspot.vn-hs-travel {
+  border-color: #60a5fa;
+  background: rgba(15, 23, 42, 0.88);
+}
+
+.vn-hotspot-bust {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top center;
+  border: 2px solid #fde047;
+  background: #0f172a;
+}
+
+.vn-hotspot-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fde047;
+  margin-left: 4px;
+  box-shadow: 0 0 8px #fde047;
+}
+
+.vn-hotspot-label {
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.vn-choice-btn {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.vn-choice-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vn-choice-bust {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top center;
+  border: 2px solid rgba(250, 204, 21, 0.8);
+  background: rgba(15, 23, 42, 0.9);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+.vn-choice-bust.vn-bust-revenge {
+  border-color: #ef4444;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.85);
+}
+
+.vn-choices.vn-choices-docked {
+  position: absolute;
+  right: 12px;
+  top: 48px;
+  bottom: 126px;
+  width: min(260px, 40%);
+  max-height: none;
+  margin: 0;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+.vn-choices.vn-choices-docked .vn-choice-btn {
+  padding: 6px 10px;
+}
+
+.vn-choices.vn-choices-docked .vn-choice-bust {
+  width: 34px;
+  height: 34px;
+}
+
+.vn-choices.vn-choices-docked .vn-choice-label {
+  font-size: 11.5px;
+}
+
+.vn-choices.vn-choices-docked .vn-choice-sub {
+  font-size: 9.5px;
+}
+
+@keyframes vnHotspotFloat {
+  0%, 100% { margin-top: 0px; }
+  50% { margin-top: -3px; }
+}
