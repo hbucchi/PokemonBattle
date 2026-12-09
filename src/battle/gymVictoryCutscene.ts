@@ -1,7 +1,6 @@
 import {
   drawComicPanel,
-  getComicPanelImage,
-  mapTrainerIdToComicPanel,
+  getComicPanelImageForPose,
 } from './comicPanelHelper';
 
 export interface GymVictoryCutsceneState {
@@ -89,7 +88,8 @@ export function renderGymVictoryCutscene(
   ctx.ellipse(cx + 175, pedestalY + 4, 52, 13, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const redComic = getComicPanelImage('vn_comic_red');
+  const redRes = getComicPanelImageForPose('red', 'victory');
+  const redComic = redRes.img;
   const redImg = getLeaderSprite('red_victory');
   const panelW = 176;
   const panelH = 228;
@@ -114,8 +114,11 @@ export function renderGymVictoryCutscene(
     ctx.drawImage(redImg, cx - 175 - drawW / 2, pedestalY - drawH + 8 + bounce, drawW, drawH);
   }
 
-  const leaderComicId = mapTrainerIdToComicPanel(gv.leaderSpriteId) ?? mapTrainerIdToComicPanel(gv.leaderName);
-  const leaderComic = leaderComicId ? getComicPanelImage(leaderComicId) : null;
+  const leaderRes =
+    getComicPanelImageForPose(gv.leaderSpriteId, 'defeat').img
+      ? getComicPanelImageForPose(gv.leaderSpriteId, 'defeat')
+      : getComicPanelImageForPose(gv.leaderName, 'defeat');
+  const leaderComic = leaderRes.img;
   const leaderImg = getLeaderSprite(gv.leaderSpriteId);
   if (leaderComic) {
     drawComicPanel(ctx, leaderComic, {
@@ -124,7 +127,7 @@ export function renderGymVictoryCutscene(
       w: panelW,
       h: panelH,
       tiltRad: 0.025,
-      mood: 'defeat',
+      mood: leaderRes.hasDedicatedPose ? 'normal' : 'defeat',
       caption: 'DEFEATED',
       captionBg: '#f87171',
     });

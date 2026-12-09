@@ -42,16 +42,39 @@ export function getComicPanelImage(panelId: string): HTMLImageElement | null {
   return null;
 }
 
+/**
+ * Resolves a trainer's dedicated `_victory` or `_defeat` HD comic panel if available,
+ * seamlessly falling back to their base `vn_comic_<name>.jpg` panel.
+ */
+export function getComicPanelImageForPose(
+  spriteId: string | null | undefined,
+  pose: 'normal' | 'victory' | 'defeat',
+): { img: HTMLImageElement | null; hasDedicatedPose: boolean } {
+  const baseId = mapTrainerIdToComicPanel(spriteId);
+  if (!baseId) return { img: null, hasDedicatedPose: false };
+  if (pose !== 'normal') {
+    const poseId = `${baseId}_${pose}`;
+    const poseImg = getComicPanelImage(poseId);
+    if (poseImg) return { img: poseImg, hasDedicatedPose: true };
+  }
+  return { img: getComicPanelImage(baseId), hasDedicatedPose: false };
+}
+
 export function preloadAllComicPanels(): void {
   for (const id of [
     'vn_comic_red',
+    'vn_comic_red_victory',
+    'vn_comic_red_defeat',
     'vn_comic_gary',
+    'vn_comic_gary_victory',
+    'vn_comic_gary_defeat',
     'vn_comic_oak',
     'vn_comic_mom',
     'vn_comic_nurse',
     'vn_comic_scientist',
     'vn_comic_joey',
     'vn_comic_carmen',
+    'vn_comic_carmen_defeat',
     'vn_comic_charming',
     'vn_comic_aria',
     'vn_comic_chloe',
@@ -59,6 +82,8 @@ export function preloadAllComicPanels(): void {
     'vn_comic_hiker',
     'vn_comic_camper',
     'vn_comic_brock',
+    'vn_comic_brock_victory',
+    'vn_comic_brock_defeat',
     'vn_comic_misty',
   ]) {
     getComicPanelImage(id);

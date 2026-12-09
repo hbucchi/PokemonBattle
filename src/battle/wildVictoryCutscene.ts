@@ -3,8 +3,7 @@ import { computePokemonScale } from '../data/scale';
 import { drawPokemonSprite } from '../sprites/spriteRenderer';
 import {
   drawComicPanel,
-  getComicPanelImage,
-  mapTrainerIdToComicPanel,
+  getComicPanelImageForPose,
   preloadAllComicPanels,
 } from './comicPanelHelper';
 
@@ -167,9 +166,10 @@ export function renderWildVictoryCutscene(
   const maxMeters = Math.max(PLAYER_HEIGHT_M, pokeHeightM);
   const pxPerMeter = Math.min(108, 206 / maxMeters);
 
-  // Red HD Comic Panel on the left!
+  // Red HD Comic Panel (dedicated Victory pose!) on the left!
   const hasDefeatedTrainer = Boolean(cs.opponentSpriteId);
-  const redComic = getComicPanelImage('vn_comic_red');
+  const redRes = getComicPanelImageForPose('red', 'victory');
+  const redComic = redRes.img;
   const redImg = getVictorySprite('red_victory');
   const panelW = hasDefeatedTrainer ? 168 : 196;
   const panelH = 224;
@@ -222,10 +222,10 @@ export function renderWildVictoryCutscene(
   });
   ctx.restore();
 
-  // If this was a Trainer battle, show the defeated Trainer's HD Comic Panel (desaturated defeat mood) on the right!
+  // If this was a Trainer battle, show the defeated Trainer's dedicated Defeat HD Comic Panel on the right!
   if (cs.opponentSpriteId) {
-    const oppComicId = mapTrainerIdToComicPanel(cs.opponentSpriteId);
-    const oppComic = oppComicId ? getComicPanelImage(oppComicId) : null;
+    const oppRes = getComicPanelImageForPose(cs.opponentSpriteId, 'defeat');
+    const oppComic = oppRes.img;
     const oppImg = getVictorySprite(cs.opponentSpriteId);
     if (oppComic) {
       drawComicPanel(ctx, oppComic, {
@@ -234,7 +234,7 @@ export function renderWildVictoryCutscene(
         w: panelW,
         h: panelH,
         tiltRad: 0.025,
-        mood: 'defeat',
+        mood: oppRes.hasDedicatedPose ? 'normal' : 'defeat',
         caption: 'DEFEATED',
         captionBg: '#f87171',
       });
@@ -321,8 +321,8 @@ export function renderWildVictoryCutscene(
 
 /**
  * Dramatic 5-second Defeat Screen:
- * Shows Red in his defeated/downcast pose on the left beside the opponent Trainer/Gym Leader
- * in their triumphant victory/power pose on the right!
+ * Shows Red in his dedicated defeated pose on the left beside the opponent Trainer/Gym Leader
+ * in their triumphant victory pose on the right!
  */
 export function renderDefeatCutscene(
   ctx: CanvasRenderingContext2D,
@@ -346,8 +346,9 @@ export function renderDefeatCutscene(
   const panelH = 248;
   const panelY = 122;
 
-  // Player Red HD Comic Panel (desaturated rain defeat mood)
-  const redComic = getComicPanelImage('vn_comic_red');
+  // Player Red HD Comic Panel (dedicated Defeat pose!)
+  const redRes = getComicPanelImageForPose('red', 'defeat');
+  const redComic = redRes.img;
   const redDefeat = getVictorySprite('red_defeat');
   const hasOpp = Boolean(opponentVictorySpriteId || opponentName);
   if (redComic) {
@@ -357,7 +358,7 @@ export function renderDefeatCutscene(
       w: panelW,
       h: panelH,
       tiltRad: hasOpp ? -0.03 : 0,
-      mood: 'defeat',
+      mood: redRes.hasDedicatedPose ? 'normal' : 'defeat',
       caption: 'DEFEATED',
       captionBg: '#f87171',
     });
@@ -370,11 +371,13 @@ export function renderDefeatCutscene(
     ctx.drawImage(redDefeat, redX - drawW / 2, height * 0.67 - drawH + 8, drawW, drawH);
   }
 
-  // Opponent Trainer / Gym Leader HD Comic Panel (triumphant mood!)
+  // Opponent Trainer / Gym Leader HD Comic Panel (dedicated Victory pose!)
   if (hasOpp) {
-    const oppComicId =
-      mapTrainerIdToComicPanel(opponentVictorySpriteId) ?? mapTrainerIdToComicPanel(opponentName);
-    const oppComic = oppComicId ? getComicPanelImage(oppComicId) : null;
+    const oppRes =
+      getComicPanelImageForPose(opponentVictorySpriteId, 'victory').img
+        ? getComicPanelImageForPose(opponentVictorySpriteId, 'victory')
+        : getComicPanelImageForPose(opponentName, 'victory');
+    const oppComic = oppRes.img;
     const oppWin = opponentVictorySpriteId ? getVictorySprite(opponentVictorySpriteId) : null;
     if (oppComic) {
       drawComicPanel(ctx, oppComic, {

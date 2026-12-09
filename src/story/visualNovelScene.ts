@@ -399,13 +399,18 @@ export class VisualNovelScene {
     const s = spriteId.toLowerCase();
     if (s.startsWith('vn_comic_')) return `./sprites/${s}.jpg`;
     if (s.startsWith('vn_bg_')) return `./sprites/${s}.jpg`;
+    if (s === 'red_defeat') return './sprites/vn_comic_red_defeat.jpg';
+    if (s === 'red_victory') return './sprites/vn_comic_red_victory.jpg';
     if (s.includes('red')) return './sprites/vn_comic_red.jpg';
+    if (s === 'gary_defeat') return './sprites/vn_comic_gary_defeat.jpg';
+    if (s === 'gary_victory') return './sprites/vn_comic_gary_victory.jpg';
     if (s.includes('gary') || s.includes('blue')) return './sprites/vn_comic_gary.jpg';
     if (s.includes('oak')) return './sprites/vn_comic_oak.jpg';
     if (s.includes('mom')) return './sprites/vn_comic_mom.jpg';
     if (s.includes('nurse') || s.includes('joy')) return './sprites/vn_comic_nurse.jpg';
     if (s.includes('scientist')) return './sprites/vn_comic_scientist.jpg';
     if (s.includes('joey') || s.includes('youngster')) return './sprites/vn_comic_joey.jpg';
+    if (s === 'carmen_defeat' || s === 'dancer_defeat') return './sprites/vn_comic_carmen_defeat.jpg';
     if (s.includes('carmen') || s.includes('dancer')) return './sprites/vn_comic_carmen.jpg';
     if (s.includes('charming')) return './sprites/vn_comic_charming.jpg';
     if (s.includes('aria') || s.includes('trainer_female')) return './sprites/vn_comic_aria.jpg';
@@ -413,6 +418,8 @@ export class VisualNovelScene {
     if (s.includes('bugcatcher') || s.includes('bug')) return './sprites/vn_comic_bugcatcher.jpg';
     if (s.includes('hiker')) return './sprites/vn_comic_hiker.jpg';
     if (s.includes('camper')) return './sprites/vn_comic_camper.jpg';
+    if (s === 'brock_defeat') return './sprites/vn_comic_brock_defeat.jpg';
+    if (s === 'brock_victory') return './sprites/vn_comic_brock_victory.jpg';
     if (s.includes('brock')) return './sprites/vn_comic_brock.jpg';
     if (s.includes('misty')) return './sprites/vn_comic_misty.jpg';
     return `./sprites/${spriteId}.png`;
@@ -451,10 +458,10 @@ export class VisualNovelScene {
       return;
     }
 
-    // Build dynamic 2-panel or 3-panel comic collage!
-    // - 1 character -> 2 panels: [Location Establishing Shot] + [Character Panel]
-    // - 2 characters -> 3 panels: [Left Character] + [Location Establishing Shot] + [Right Character]
-    // - 3 characters -> 3 panels: [Left] + [Center] + [Right]
+    // Build comic collage: mostly 2 boxes (3 boxes only as rare 3-character exceptions!)
+    // - 1 character  -> 2 panels: [Location Establishing Shot] + [Character Panel]
+    // - 2 characters -> 2 panels: [Left Character] + [Right Character]
+    // - 3 characters -> 3 panels (exception): [Left] + [Center] + [Right]
     const panels: Array<{ url: string; isLoc: boolean }> = [];
     const locUrl = `./sprites/${this.activeBg}.jpg`;
     if (activeChars.length === 1) {
@@ -462,7 +469,6 @@ export class VisualNovelScene {
       panels.push({ url: this.resolveComicImageUrl(activeChars[0]), isLoc: false });
     } else if (activeChars.length === 2) {
       panels.push({ url: this.resolveComicImageUrl(activeChars[0]), isLoc: false });
-      panels.push({ url: locUrl, isLoc: true });
       panels.push({ url: this.resolveComicImageUrl(activeChars[1]), isLoc: false });
     } else {
       for (const ch of activeChars.slice(0, 3)) {
