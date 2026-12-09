@@ -1,3 +1,9 @@
+import {
+  drawComicPanel,
+  getComicPanelImage,
+  mapTrainerIdToComicPanel,
+} from './comicPanelHelper';
+
 export interface GymVictoryCutsceneState {
   leaderName: string;
   leaderSpriteId: string;
@@ -83,18 +89,48 @@ export function renderGymVictoryCutscene(
   ctx.ellipse(cx + 175, pedestalY + 4, 52, 13, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  const redComic = getComicPanelImage('vn_comic_red');
   const redImg = getLeaderSprite('red_victory');
-  if (redImg) {
+  const panelW = 176;
+  const panelH = 228;
+  const panelY = 78;
+  const bounce = Math.sin(t * 4.2) * 2;
+  if (redComic) {
+    drawComicPanel(ctx, redComic, {
+      x: 36,
+      y: panelY + bounce,
+      w: panelW,
+      h: panelH,
+      tiltRad: -0.025,
+      mood: 'victory',
+      caption: 'CHAMPION!',
+      captionBg: '#fde047',
+    });
+  } else if (redImg) {
     const drawH = 186;
     const drawW = Math.round((redImg.width / Math.max(1, redImg.height)) * drawH);
-    const bounce = Math.sin(t * 5.2) * 3;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(redImg, cx - 175 - drawW / 2, pedestalY - drawH + 8 + bounce, drawW, drawH);
   }
 
+  const leaderComicId = mapTrainerIdToComicPanel(gv.leaderSpriteId) ?? mapTrainerIdToComicPanel(gv.leaderName);
+  const leaderComic = leaderComicId ? getComicPanelImage(leaderComicId) : null;
   const leaderImg = getLeaderSprite(gv.leaderSpriteId);
-  if (leaderImg) {
-    ctx.imageSmoothingEnabled = false;
+  if (leaderComic) {
+    drawComicPanel(ctx, leaderComic, {
+      x: width - panelW - 36,
+      y: panelY + 4,
+      w: panelW,
+      h: panelH,
+      tiltRad: 0.025,
+      mood: 'defeat',
+      caption: 'DEFEATED',
+      captionBg: '#f87171',
+    });
+  } else if (leaderImg) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     const isLyingFlat = leaderImg.width > leaderImg.height * 1.4;
     const maxW = isLyingFlat ? 210 : 165;
     const maxH = isLyingFlat ? 110 : 148;

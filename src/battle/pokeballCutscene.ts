@@ -1,5 +1,11 @@
 import { PokemonSpecies } from '../data/pokemon';
 import { drawPokemonSprite } from '../sprites/spriteRenderer';
+import {
+  drawComicPanel,
+  getComicPanelImage,
+  mapTrainerIdToComicPanel,
+  preloadAllComicPanels,
+} from './comicPanelHelper';
 
 export interface PokeballCutsceneState {
   species: PokemonSpecies;
@@ -31,6 +37,7 @@ function getThrowSprite(id: string): HTMLImageElement | null {
 }
 
 export function preloadTrainerBattleSprites(): void {
+  preloadAllComicPanels();
   for (const id of [
     'red_throw_back',
     'red_defeat',
@@ -148,37 +155,51 @@ export function renderPokeballCutscene(
   }
   ctx.restore();
 
-  // 1B. Trainer Poké Ball Throwing Pose (slides in, throws, then slides smoothly off to the side!)
+  // 1B. Trainer Poké Ball Throwing Cut-in — crisp HD Comic-Book Panel!
   const trainerId = cs.trainerSpriteId ?? (cs.isEnemy ? 'brock_throw' : 'red_throw_back');
-  const trainerImg = getThrowSprite(trainerId);
+  const comicId = mapTrainerIdToComicPanel(trainerId);
+  const comicImg = comicId ? getComicPanelImage(comicId) : null;
+  const trainerImg = comicImg ?? getThrowSprite(trainerId);
   const throwStart = 0.24;
   const slideDone = 0.50;
   if (trainerImg && trainerImg.naturalWidth > 0 && trainerImg.naturalHeight > 0 && t < slideDone) {
-    // Match Red & Dancer Carmen's exact visual scale (240px tall, capped at 225px wide)
-    const scaleFit = Math.min(240 / Math.max(1, trainerImg.height), 225 / Math.max(1, trainerImg.width));
-    const drawH = Math.round(trainerImg.height * scaleFit);
-    const drawW = Math.round(trainerImg.width * scaleFit);
     const enterP = Math.min(1, t / 0.12);
     const slideOutP = t > throwStart ? Math.min(1, (t - throwStart) / (slideDone - throwStart)) : 0;
     const easeIn = 1 - Math.pow(1 - enterP, 2);
     const easeOut = slideOutP * slideOutP;
 
+    const panelW = 196;
+    const panelH = 248;
     let tx: number;
     if (cs.isEnemy) {
-      // Enemy trainer stands on the RIGHT, throws left, then slides off to the RIGHT!
       const restX = width * 0.72;
-      tx = restX + (1 - easeIn) * 220 + easeOut * 340;
+      tx = restX + (1 - easeIn) * 240 + easeOut * 360;
     } else {
-      // Player Red (back view) stands on the LEFT, throws right, then slides off to the LEFT!
       const restX = width * 0.26;
-      tx = restX - (1 - easeIn) * 220 - easeOut * 340;
+      tx = restX - (1 - easeIn) * 240 - easeOut * 360;
     }
-    const ty = height - drawH - 22;
+    const ty = height - panelH - 36;
 
     ctx.save();
     ctx.globalAlpha = fadeOut * (1 - easeOut * 0.85);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(trainerImg, tx - drawW / 2, ty, drawW, drawH);
+    if (comicImg) {
+      drawComicPanel(ctx, comicImg, {
+        x: tx - panelW / 2,
+        y: ty,
+        w: panelW,
+        h: panelH,
+        tiltRad: cs.isEnemy ? 0.035 : -0.035,
+        caption: cs.ownerLabel ? cs.ownerLabel.toUpperCase() : cs.isEnemy ? 'CHALLENGER' : 'RED',
+        captionBg: cs.isEnemy ? '#f87171' : '#fde047',
+      });
+    } else {
+      const scaleFit = Math.min(240 / Math.max(1, trainerImg.height), 225 / Math.max(1, trainerImg.width));
+      const drawH = Math.round(trainerImg.height * scaleFit);
+      const drawW = Math.round(trainerImg.width * scaleFit);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(trainerImg, tx - drawW / 2, height - drawH - 22, drawW, drawH);
+    }
     ctx.restore();
   }
 

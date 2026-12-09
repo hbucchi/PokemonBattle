@@ -258,8 +258,10 @@ export class InputManager {
         return;
       }
       const rect = canvas.getBoundingClientRect();
-      this.canvasTap.x = ((e.clientX - rect.left) * canvas.width) / rect.width;
-      this.canvasTap.y = ((e.clientY - rect.top) * canvas.height) / rect.height;
+      const logicalW = Number(canvas.dataset.logicalWidth) || canvas.width;
+      const logicalH = Number(canvas.dataset.logicalHeight) || canvas.height;
+      this.canvasTap.x = ((e.clientX - rect.left) * logicalW) / rect.width;
+      this.canvasTap.y = ((e.clientY - rect.top) * logicalH) / rect.height;
       this.canvasTap.pending = true;
     });
   }

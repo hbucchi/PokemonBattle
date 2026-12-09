@@ -21,9 +21,8 @@ export class VisualNovelScene {
   private bgEl: HTMLElement | null = null;
   private chapterEl: HTMLElement | null = null;
   private locEl: HTMLElement | null = null;
-  private leftImg: HTMLImageElement | null = null;
-  private centerImg: HTMLImageElement | null = null;
-  private rightImg: HTMLImageElement | null = null;
+  private comicStageEl: HTMLElement | null = null;
+  private panelEls: Array<{ wrap: HTMLElement | null; img: HTMLImageElement | null }> = [];
   private speakerEl: HTMLElement | null = null;
   private textEl: HTMLElement | null = null;
   private nextHintEl: HTMLElement | null = null;
@@ -89,12 +88,15 @@ export class VisualNovelScene {
 
   private bindDom(): void {
     this.rootEl = document.getElementById('vn-overlay');
+    this.rootEl?.classList.add('vn-comic-page');
     this.bgEl = document.getElementById('vn-bg');
     this.chapterEl = document.getElementById('vn-chapter-badge');
     this.locEl = document.getElementById('vn-location-title');
-    this.leftImg = document.getElementById('vn-char-left') as HTMLImageElement | null;
-    this.centerImg = document.getElementById('vn-char-center') as HTMLImageElement | null;
-    this.rightImg = document.getElementById('vn-char-right') as HTMLImageElement | null;
+    this.comicStageEl = document.getElementById('vn-comic-stage');
+    this.panelEls = [1, 2, 3].map((n) => ({
+      wrap: document.getElementById(`vn-panel-${n}`),
+      img: document.getElementById(`vn-panel-img-${n}`) as HTMLImageElement | null,
+    }));
     this.speakerEl = document.getElementById('vn-speaker');
     this.textEl = document.getElementById('vn-text');
     this.nextHintEl = document.getElementById('vn-next-hint');
@@ -393,6 +395,29 @@ export class VisualNovelScene {
     this.renderCurrentStep();
   }
 
+  private resolveComicImageUrl(spriteId: string): string {
+    const s = spriteId.toLowerCase();
+    if (s.startsWith('vn_comic_')) return `./sprites/${s}.jpg`;
+    if (s.startsWith('vn_bg_')) return `./sprites/${s}.jpg`;
+    if (s.includes('red')) return './sprites/vn_comic_red.jpg';
+    if (s.includes('gary') || s.includes('blue')) return './sprites/vn_comic_gary.jpg';
+    if (s.includes('oak')) return './sprites/vn_comic_oak.jpg';
+    if (s.includes('mom')) return './sprites/vn_comic_mom.jpg';
+    if (s.includes('nurse') || s.includes('joy')) return './sprites/vn_comic_nurse.jpg';
+    if (s.includes('scientist')) return './sprites/vn_comic_scientist.jpg';
+    if (s.includes('joey') || s.includes('youngster')) return './sprites/vn_comic_joey.jpg';
+    if (s.includes('carmen') || s.includes('dancer')) return './sprites/vn_comic_carmen.jpg';
+    if (s.includes('charming')) return './sprites/vn_comic_charming.jpg';
+    if (s.includes('aria') || s.includes('trainer_female')) return './sprites/vn_comic_aria.jpg';
+    if (s.includes('chloe')) return './sprites/vn_comic_chloe.jpg';
+    if (s.includes('bugcatcher') || s.includes('bug')) return './sprites/vn_comic_bugcatcher.jpg';
+    if (s.includes('hiker')) return './sprites/vn_comic_hiker.jpg';
+    if (s.includes('camper')) return './sprites/vn_comic_camper.jpg';
+    if (s.includes('brock')) return './sprites/vn_comic_brock.jpg';
+    if (s.includes('misty')) return './sprites/vn_comic_misty.jpg';
+    return `./sprites/${spriteId}.png`;
+  }
+
   private applyStageVisuals(step: {
     bg?: VnBackgroundId;
     left?: string | null;
@@ -411,34 +436,73 @@ export class VisualNovelScene {
     if (step.center !== undefined) this.centerSprite = step.center;
     if (step.right !== undefined) this.rightSprite = step.right;
 
-    const updateSlot = (img: HTMLImageElement | null, spriteId: string | null) => {
-      if (!img) return;
-      if (!spriteId) {
-        img.classList.add('hidden');
-        img.removeAttribute('src');
-      } else {
-        img.src = `./sprites/${spriteId}.png`;
-        img.classList.remove('hidden');
+    // Collect active character panels (preserving left -> center -> right order)
+    const activeChars = [this.leftSprite, this.centerSprite, this.rightSprite].filter(
+      (id): id is string => Boolean(id),
+    );
+
+    if (activeChars.length === 0) {
+      // Pure location / map-hotspot screen: show single thick-bordered location panel
+      this.rootEl?.classList.remove('vn-has-panels');
+      this.comicStageEl?.classList.add('hidden');
+      for (const p of this.panelEls) {
+        p.wrap?.classList.add('hidden');
       }
-    };
-    updateSlot(this.leftImg, this.leftSprite);
-    updateSlot(this.centerImg, this.centerSprite);
-    updateSlot(this.rightImg, this.rightSprite);
+      return;
+    }
+
+    // Build dynamic 2-panel or 3-panel comic collage!
+    // - 1 character -> 2 panels: [Location Establishing Shot] + [Character Panel]
+    // - 2 characters -> 3 panels: [Left Character] + [Location Establishing Shot] + [Right Character]
+    // - 3 characters -> 3 panels: [Left] + [Center] + [Right]
+    const panels: Array<{ url: string; isLoc: boolean }> = [];
+    const locUrl = `./sprites/${this.activeBg}.jpg`;
+    if (activeChars.length === 1) {
+      panels.push({ url: locUrl, isLoc: true });
+      panels.push({ url: this.resolveComicImageUrl(activeChars[0]), isLoc: false });
+    } else if (activeChars.length === 2) {
+      panels.push({ url: this.resolveComicImageUrl(activeChars[0]), isLoc: false });
+      panels.push({ url: locUrl, isLoc: true });
+      panels.push({ url: this.resolveComicImageUrl(activeChars[1]), isLoc: false });
+    } else {
+      for (const ch of activeChars.slice(0, 3)) {
+        panels.push({ url: this.resolveComicImageUrl(ch), isLoc: false });
+      }
+    }
+
+    this.rootEl?.classList.add('vn-has-panels');
+    if (this.comicStageEl) {
+      this.comicStageEl.dataset.panels = String(panels.length);
+      this.comicStageEl.classList.remove('hidden');
+    }
+    this.panelEls.forEach((slot, idx) => {
+      const data = panels[idx];
+      if (!slot.wrap || !slot.img) return;
+      if (!data) {
+        slot.wrap.classList.add('hidden');
+        slot.img.removeAttribute('src');
+      } else {
+        slot.wrap.classList.toggle('vn-panel-loc', data.isLoc);
+        slot.img.src = data.url;
+        slot.wrap.classList.remove('hidden');
+      }
+    });
   }
 
   private getTrainerPortraitId(posePrefix?: string): string | null {
     if (!posePrefix) return null;
     const map: Record<string, string> = {
-      gary: 'vn_char_gary',
-      youngster: 'vn_char_joey',
-      dancer: 'vn_char_carmen',
-      charming: 'vn_char_charming',
-      aria: 'vn_char_aria',
-      chloe: 'vn_char_chloe',
-      bugcatcher: 'vn_char_bugcatcher',
-      hiker: 'vn_char_hiker',
-      camper: 'vn_char_camper',
-      brock: 'vn_char_brock',
+      gary: 'vn_comic_gary',
+      youngster: 'vn_comic_joey',
+      dancer: 'vn_comic_carmen',
+      charming: 'vn_comic_charming',
+      aria: 'vn_comic_aria',
+      chloe: 'vn_comic_chloe',
+      bugcatcher: 'vn_comic_bugcatcher',
+      hiker: 'vn_comic_hiker',
+      camper: 'vn_comic_camper',
+      brock: 'vn_comic_brock',
+      misty: 'vn_comic_misty',
     };
     return map[posePrefix] ?? `${posePrefix}_throw`;
   }
@@ -522,13 +586,15 @@ export class VisualNovelScene {
             ? this.getTrainerPortraitId(opt.action.trainer.posePrefix)
             : null;
 
+        const bustUrl = bustId ? this.resolveComicImageUrl(bustId) : null;
+
         // 1. Choice card with crisp circular Trainer Bust portrait on battle options!
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `vn-choice-btn vn-style-${isRevenge ? 'revenge' : (opt.style ?? 'primary')}`;
         const badgeHtml = isRevenge ? `<span class="vn-revenge-pill">🔥 VENGEANCE</span>` : '';
-        const bustHtml = bustId
-          ? `<img class="vn-choice-bust ${isRevenge ? 'vn-bust-revenge' : ''}" src="./sprites/${bustId}.png" alt="" />`
+        const bustHtml = bustUrl
+          ? `<img class="vn-choice-bust ${isRevenge ? 'vn-bust-revenge' : ''}" src="${bustUrl}" alt="" />`
           : '';
         btn.innerHTML = `
           ${bustHtml}
@@ -551,8 +617,8 @@ export class VisualNovelScene {
           pin.className = `vn-hotspot vn-hs-${isRevenge ? 'revenge' : (opt.style ?? 'primary')}`;
           pin.style.left = `${opt.hotspot.xPct}%`;
           pin.style.top = `${opt.hotspot.yPct}%`;
-          pin.innerHTML = bustId
-            ? `<img class="vn-hotspot-bust" src="./sprites/${bustId}.png" alt="" /><span class="vn-hotspot-label">${isRevenge ? '🔥 ' : ''}${opt.hotspot.badge}</span>`
+          pin.innerHTML = bustUrl
+            ? `<img class="vn-hotspot-bust" src="${bustUrl}" alt="" /><span class="vn-hotspot-label">${isRevenge ? '🔥 ' : ''}${opt.hotspot.badge}</span>`
             : `<span class="vn-hotspot-dot"></span><span class="vn-hotspot-label">${opt.hotspot.badge}</span>`;
           pin.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -580,12 +646,16 @@ export class VisualNovelScene {
     if (act.kind === 'heal') {
       this.onHealParty?.();
       this.audio.play('catch_success', 0.28);
+      const isPalletHome = this.currentNodeId.includes('pallet');
       this.runTempSequence(
         [
           {
             type: 'say',
-            speaker: 'HEAL',
+            speaker: isPalletHome ? 'MOM' : 'NURSE JOY',
             color: '#4ade80',
+            left: 'vn_comic_red',
+            center: null,
+            right: isPalletHome ? 'vn_comic_mom' : 'vn_comic_nurse',
             text: act.message,
           },
         ],

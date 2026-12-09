@@ -11,7 +11,15 @@ import { ActionName, InputManager } from './engine/input';
 import { getNextFireRedObjective, KANTO_TOWN_MAP_NODES } from './story/kantoData';
 import { VisualNovelScene } from './story/visualNovelScene';
 
+const LOGICAL_WIDTH = 720;
+const LOGICAL_HEIGHT = 480;
+const CANVAS_DPR = 2;
+
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+canvas.width = LOGICAL_WIDTH * CANVAS_DPR;
+canvas.height = LOGICAL_HEIGHT * CANVAS_DPR;
+canvas.dataset.logicalWidth = String(LOGICAL_WIDTH);
+canvas.dataset.logicalHeight = String(LOGICAL_HEIGHT);
 const ctx = canvas.getContext('2d');
 
 if (!ctx) {
@@ -1412,7 +1420,10 @@ function loop(now: number): void {
       storyScene.update(dt);
     } else {
       scene.update(dt);
-      scene.render(ctx!, canvas.width, canvas.height);
+      ctx!.setTransform(CANVAS_DPR, 0, 0, CANVAS_DPR, 0, 0);
+      ctx!.imageSmoothingEnabled = true;
+      ctx!.imageSmoothingQuality = 'high';
+      scene.render(ctx!, LOGICAL_WIDTH, LOGICAL_HEIGHT);
       const ui = scene.getUiSnapshot();
       if (basicSub) basicSub.textContent = ui.canAdvance ? 'Next ▶' : ui.basicMoveName;
       if (atkSub) atkSub.textContent = ui.canAdvance ? 'Next ▶' : ui.selectedMoveName;

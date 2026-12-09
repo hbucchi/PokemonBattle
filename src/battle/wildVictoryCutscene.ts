@@ -1,6 +1,12 @@
 import { PokemonSpecies } from '../data/pokemon';
 import { computePokemonScale } from '../data/scale';
 import { drawPokemonSprite } from '../sprites/spriteRenderer';
+import {
+  drawComicPanel,
+  getComicPanelImage,
+  mapTrainerIdToComicPanel,
+  preloadAllComicPanels,
+} from './comicPanelHelper';
 
 const PLAYER_HEIGHT_M = 1.6;
 
@@ -33,6 +39,7 @@ function getVictorySprite(id: string): HTMLImageElement | null {
 }
 
 export function preloadVictoryCutsceneSprites(): void {
+  preloadAllComicPanels();
   for (const id of [
     'red_victory',
     'red_defeat',
@@ -160,23 +167,40 @@ export function renderWildVictoryCutscene(
   const maxMeters = Math.max(PLAYER_HEIGHT_M, pokeHeightM);
   const pxPerMeter = Math.min(108, 206 / maxMeters);
 
-  // Red raising arm in two-finger Victory Pose (1.6m reference height)!
-  const redImg = getVictorySprite('red_victory');
+  // Red HD Comic Panel on the left!
   const hasDefeatedTrainer = Boolean(cs.opponentSpriteId);
-  const redX = hasDefeatedTrainer ? width * 0.32 : width * 0.41;
-  const bounce = Math.sin(cs.elapsed * 5.2) * 2.5;
-  const redDrawH = Math.max(34, Math.round(PLAYER_HEIGHT_M * pxPerMeter));
-  if (redImg) {
+  const redComic = getComicPanelImage('vn_comic_red');
+  const redImg = getVictorySprite('red_victory');
+  const panelW = hasDefeatedTrainer ? 168 : 196;
+  const panelH = 224;
+  const panelTopY = 82;
+  const bounce = Math.sin(cs.elapsed * 4.2) * 2;
+  if (redComic) {
+    const rx = hasDefeatedTrainer ? 34 : width * 0.16;
+    drawComicPanel(ctx, redComic, {
+      x: rx,
+      y: panelTopY + bounce,
+      w: panelW,
+      h: panelH,
+      tiltRad: -0.025,
+      mood: 'victory',
+      caption: 'VICTORY!',
+      captionBg: '#fde047',
+    });
+  } else if (redImg) {
+    const redX = hasDefeatedTrainer ? width * 0.24 : width * 0.34;
+    const redDrawH = Math.max(34, Math.round(PLAYER_HEIGHT_M * pxPerMeter));
     const redDrawW = Math.round((redImg.width / Math.max(1, redImg.height)) * redDrawH);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(redImg, redX - redDrawW / 2, podiumY - redDrawH + 8 + bounce, redDrawW, redDrawH);
   }
 
-  // Winning Pokémon celebrating right next to Red at exact relative height!
+  // Winning Pokémon celebrating right beside Red!
   const metrics = computePokemonScale(cs.winnerSpecies.heightM, cs.winnerSpecies.widthRatio);
-  const pokeTargetH = Math.max(22, pokeHeightM * pxPerMeter);
+  const pokeTargetH = Math.max(48, Math.min(155, pokeHeightM * pxPerMeter));
   const pokeScale = pokeTargetH / Math.max(1, metrics.drawHeight);
-  const pokeX = hasDefeatedTrainer ? width * 0.50 : width * 0.61;
+  const pokeX = hasDefeatedTrainer ? width * 0.50 : width * 0.65;
   const pokeAnchorY = podiumY - metrics.hitboxRadius * 0.85 * pokeScale + 4;
   ctx.save();
   ctx.translate(pokeX, pokeAnchorY);
@@ -198,11 +222,23 @@ export function renderWildVictoryCutscene(
   });
   ctx.restore();
 
-  // If this was a Trainer battle, show the defeated Trainer on the ground (kneeling, crouched, or lying flat) on the right!
+  // If this was a Trainer battle, show the defeated Trainer's HD Comic Panel (desaturated defeat mood) on the right!
   if (cs.opponentSpriteId) {
+    const oppComicId = mapTrainerIdToComicPanel(cs.opponentSpriteId);
+    const oppComic = oppComicId ? getComicPanelImage(oppComicId) : null;
     const oppImg = getVictorySprite(cs.opponentSpriteId);
-    if (oppImg) {
-      // Crouched/kneeling trainers are ~1.05m tall on the ground; lying-flat poses span ~1.65m horizontally!
+    if (oppComic) {
+      drawComicPanel(ctx, oppComic, {
+        x: width - panelW - 34,
+        y: panelTopY + 4,
+        w: panelW,
+        h: panelH,
+        tiltRad: 0.025,
+        mood: 'defeat',
+        caption: 'DEFEATED',
+        captionBg: '#f87171',
+      });
+    } else if (oppImg) {
       const isLyingFlat = oppImg.width > oppImg.height * 1.4;
       const targetMaxH = Math.max(26, Math.round((isLyingFlat ? 0.62 : 1.06) * pxPerMeter));
       const targetMaxW = Math.max(40, Math.round((isLyingFlat ? 1.68 : 1.35) * pxPerMeter));
@@ -211,8 +247,9 @@ export function renderWildVictoryCutscene(
       const oppDrawH = Math.max(16, Math.round(oppImg.height * fit));
       ctx.save();
       ctx.globalAlpha = fadeIn * 0.96;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(oppImg, width * 0.74 - oppDrawW / 2, podiumY - oppDrawH + 8, oppDrawW, oppDrawH);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(oppImg, width * 0.78 - oppDrawW / 2, podiumY - oppDrawH + 8, oppDrawW, oppDrawH);
       ctx.restore();
     }
   }
@@ -296,47 +333,84 @@ export function renderDefeatCutscene(
   opponentName: string | null,
 ): void {
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-  ctx.fillRect(0, 76, width, height - 142);
 
-  const podiumY = height * 0.67;
+  // Sombre dark full-screen defeat backdrop
+  const bg = ctx.createLinearGradient(0, 0, 0, height);
+  bg.addColorStop(0, 'rgba(9, 10, 16, 0.94)');
+  bg.addColorStop(0.5, 'rgba(17, 19, 28, 0.92)');
+  bg.addColorStop(1, 'rgba(6, 7, 12, 0.96)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
 
-  // Player Red kneeling on the ground in defeat (cap pulled low over eyes)
+  const panelW = 192;
+  const panelH = 248;
+  const panelY = 122;
+
+  // Player Red HD Comic Panel (desaturated rain defeat mood)
+  const redComic = getComicPanelImage('vn_comic_red');
   const redDefeat = getVictorySprite('red_defeat');
-  const redX = opponentVictorySpriteId ? width * 0.34 : width * 0.5;
-  if (redDefeat) {
-    const drawH = 134;
+  const hasOpp = Boolean(opponentVictorySpriteId || opponentName);
+  if (redComic) {
+    drawComicPanel(ctx, redComic, {
+      x: hasOpp ? width * 0.5 - panelW - 22 : width * 0.5 - panelW / 2,
+      y: panelY,
+      w: panelW,
+      h: panelH,
+      tiltRad: hasOpp ? -0.03 : 0,
+      mood: 'defeat',
+      caption: 'DEFEATED',
+      captionBg: '#f87171',
+    });
+  } else if (redDefeat) {
+    const redX = hasOpp ? width * 0.34 : width * 0.5;
+    const drawH = 156;
     const drawW = Math.round((redDefeat.width / Math.max(1, redDefeat.height)) * drawH);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(redDefeat, redX - drawW / 2, podiumY - drawH + 8, drawW, drawH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(redDefeat, redX - drawW / 2, height * 0.67 - drawH + 8, drawW, drawH);
   }
 
-  // Opponent Trainer / Gym Leader in triumphant Victory / Power Pose!
-  if (opponentVictorySpriteId) {
-    const oppWin = getVictorySprite(opponentVictorySpriteId);
-    if (oppWin) {
+  // Opponent Trainer / Gym Leader HD Comic Panel (triumphant mood!)
+  if (hasOpp) {
+    const oppComicId =
+      mapTrainerIdToComicPanel(opponentVictorySpriteId) ?? mapTrainerIdToComicPanel(opponentName);
+    const oppComic = oppComicId ? getComicPanelImage(oppComicId) : null;
+    const oppWin = opponentVictorySpriteId ? getVictorySprite(opponentVictorySpriteId) : null;
+    if (oppComic) {
+      drawComicPanel(ctx, oppComic, {
+        x: width * 0.5 + 22,
+        y: panelY,
+        w: panelW,
+        h: panelH,
+        tiltRad: 0.03,
+        mood: 'victory',
+        caption: `${(opponentName || 'WINNER').toUpperCase()} WINS!`,
+        captionBg: '#fde047',
+      });
+    } else if (oppWin) {
       const drawH = 192;
       const drawW = Math.round((oppWin.width / Math.max(1, oppWin.height)) * drawH);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(oppWin, width * 0.66 - drawW / 2, podiumY - drawH + 8, drawW, drawH);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(oppWin, width * 0.66 - drawW / 2, height * 0.67 - drawH + 8, drawW, drawH);
     }
   }
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f87171';
-  ctx.font = 'bold 26px ui-monospace, monospace';
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 4;
+  ctx.font = '900 28px "Arial Black", Impact, system-ui, sans-serif';
+  ctx.strokeStyle = '#090a0f';
+  ctx.lineWidth = 5;
   const heading = opponentName ? `${opponentName.toUpperCase()} WINS!` : 'ALL POKéMON FAINTED!';
-  ctx.strokeText(heading, width / 2, 118);
-  ctx.fillText(heading, width / 2, 118);
+  ctx.strokeText(heading, width / 2, 74);
+  ctx.fillText(heading, width / 2, 74);
 
   ctx.fillStyle = '#e2e8f0';
-  ctx.font = 'bold 13px ui-monospace, monospace';
+  ctx.font = 'bold 14px system-ui, -apple-system, sans-serif';
   ctx.fillText(
     `Returning to Pokémon Center in ${Math.ceil(remainingSec)}s...`,
     width / 2,
-    height - 84,
+    height - 46,
   );
   ctx.restore();
 }

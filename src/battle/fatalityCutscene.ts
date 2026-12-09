@@ -235,6 +235,64 @@ export function preloadFatalitySprites(): void {
   }
 }
 
+/**
+ * Unified sombre dark stage for ALL fatalities:
+ * Deep obsidian/charcoal backdrop + muted dark grey floor so every finisher shares
+ * the same heavy, moody Mortal Kombat atmosphere.
+ */
+function drawSombreFatalityStage(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  floorY: number,
+): void {
+  // Deep sombre charcoal-black backdrop
+  const skyGrad = ctx.createLinearGradient(0, -30, 0, floorY + 12);
+  skyGrad.addColorStop(0, '#050608');
+  skyGrad.addColorStop(0.55, '#0c0d12');
+  skyGrad.addColorStop(1, '#161820');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(-30, -30, width + 60, height + 60);
+
+  // Subtle sombre mist glow near center horizon
+  const mist = ctx.createRadialGradient(width * 0.5, floorY - 24, 10, width * 0.5, floorY - 24, width * 0.65);
+  mist.addColorStop(0, 'rgba(64, 68, 82, 0.22)');
+  mist.addColorStop(0.65, 'rgba(20, 22, 28, 0.08)');
+  mist.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = mist;
+  ctx.fillRect(-30, -30, width + 60, floorY + 40);
+
+  // Matte dark grey floor
+  const floorGrad = ctx.createLinearGradient(0, floorY - 22, 0, height + 30);
+  floorGrad.addColorStop(0, '#2c2f38');
+  floorGrad.addColorStop(0.35, '#22242c');
+  floorGrad.addColorStop(1, '#14161b');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(-30, floorY - 22, width + 60, height - floorY + 56);
+
+  // Crisp dark horizon seam + subtle perspective floor lines
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-30, floorY - 22);
+  ctx.lineTo(width + 30, floorY - 22);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-30, floorY - 20);
+  ctx.lineTo(width + 30, floorY - 20);
+  ctx.stroke();
+
+  // Sombre edge vignette
+  const vig = ctx.createRadialGradient(width * 0.5, height * 0.5, width * 0.25, width * 0.5, height * 0.5, width * 0.75);
+  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vig.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(-30, -30, width + 60, height + 60);
+}
+
 function drawCinematicLetterboxAndBanner(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -285,7 +343,6 @@ function renderAnimeBisectFatality(
 ): void {
   const t = fc.elapsed;
   const slashArcImg = getFatalityVfx('fatality_slash_arc');
-  const slashBgImg = getFatalityVfx('fatality_slash_bg');
 
   ctx.save();
 
@@ -298,21 +355,8 @@ function renderAnimeBisectFatality(
     ctx.translate(Math.sin(t * 135) * mag, Math.cos(t * 110) * mag * 0.7);
   }
 
-  // Dark base + Gemini crimson anime speed-lines backdrop
-  ctx.fillStyle = '#0b0408';
-  ctx.fillRect(-24, -24, width + 48, height + 48);
-  if (slashBgImg) {
-    const bgAlpha = t < 1.55 ? Math.min(0.65, (t / 1.55) * 0.65) : t < 3.5 ? 0.94 : Math.max(0.48, 0.94 - (t - 3.5) * 0.14);
-    const pulse = 1.03 + Math.sin(t * 10) * 0.035;
-    ctx.save();
-    ctx.globalAlpha = bgAlpha;
-    ctx.drawImage(slashBgImg, (width * (1 - pulse)) / 2, (height * (1 - pulse)) / 2, width * pulse, height * pulse);
-    ctx.restore();
-  }
-
-  // Subtle dark ground plane so fighters stay grounded without hiding the anime backdrop
-  ctx.fillStyle = 'rgba(10, 6, 12, 0.52)';
-  ctx.fillRect(-20, height * 0.68, width + 40, height * 0.34);
+  // Unified sombre dark stage + dark grey floor
+  drawSombreFatalityStage(ctx, width, height, height * 0.68);
 
   const vicX = width * 0.56;
   const vicY = height * 0.66;
@@ -552,7 +596,6 @@ function renderAnimeInfernoFatality(
   const t = fc.elapsed;
   const isBonfire = fc.variant === 'bonfire_roast';
   const infernoPillarImg = getFatalityVfx('fatality_inferno_pillar');
-  const infernoBgImg = getFatalityVfx('fatality_inferno_bg');
 
   ctx.save();
 
@@ -562,20 +605,8 @@ function renderAnimeInfernoFatality(
     ctx.translate(Math.sin(t * 130) * mag, Math.cos(t * 105) * mag * 0.7);
   }
 
-  // Dark base + Gemini blazing inferno speed-lines backdrop
-  ctx.fillStyle = '#0d0402';
-  ctx.fillRect(-24, -24, width + 48, height + 48);
-  if (infernoBgImg) {
-    const bgAlpha = t < 1.4 ? Math.min(0.62, (t / 1.4) * 0.62) : t < 4.7 ? 0.94 : Math.max(0.45, 0.94 - (t - 4.7) * 0.18);
-    const pulse = 1.03 + Math.sin(t * 9) * 0.035;
-    ctx.save();
-    ctx.globalAlpha = bgAlpha;
-    ctx.drawImage(infernoBgImg, (width * (1 - pulse)) / 2, (height * (1 - pulse)) / 2, width * pulse, height * pulse);
-    ctx.restore();
-  }
-
-  ctx.fillStyle = 'rgba(18, 8, 4, 0.56)';
-  ctx.fillRect(-20, height * 0.68, width + 40, height * 0.34);
+  // Unified sombre dark stage + dark grey floor
+  drawSombreFatalityStage(ctx, width, height, height * 0.68);
 
   const winX = width * 0.23;
   const winY = height * 0.66;
@@ -823,13 +854,8 @@ function renderAnimeElectrocuteFatality(
     ctx.translate((Math.random() - 0.5) * amp * 2, (Math.random() - 0.5) * amp * 2);
   }
 
-  // 1. Stormy Anime Backdrop + radial speedlines
-  const bg = ctx.createRadialGradient(vicX, stageY - 70, 30, width * 0.5, height * 0.5, width * 0.85);
-  bg.addColorStop(0, isPsychic ? '#3b0764' : '#0c4a6e');
-  bg.addColorStop(0.55, '#09090f');
-  bg.addColorStop(1, '#020205');
-  ctx.fillStyle = bg;
-  ctx.fillRect(-30, -30, width + 60, height + 60);
+  // 1. Unified sombre dark stage + dark grey floor
+  drawSombreFatalityStage(ctx, width, height, stageY);
 
   // Anime radial speedlines during climax
   if (t >= 1.55 && t <= 3.6) {
@@ -1000,13 +1026,8 @@ function renderAnimeGunExecuteFatality(
     ctx.translate((Math.random() - 0.5) * shake * 2, (Math.random() - 0.5) * shake * 2);
   }
 
-  // 1. Noir Crimson Spotlight Stage
-  const bg = ctx.createRadialGradient(vicX, stageY - 60, 40, width * 0.5, height * 0.5, width * 0.85);
-  bg.addColorStop(0, shotsFired > 0 ? '#450a0a' : '#1f1024');
-  bg.addColorStop(0.6, '#09070c');
-  bg.addColorStop(1, '#020204');
-  ctx.fillStyle = bg;
-  ctx.fillRect(-30, -30, width + 60, height + 60);
+  // 1. Unified sombre dark stage + dark grey floor
+  drawSombreFatalityStage(ctx, width, height, stageY);
 
   // Expanding crimson blood pool under victim after shots
   if (shotsFired > 0) {
@@ -1142,13 +1163,8 @@ function renderAnimeHydroFatality(
     ctx.translate((Math.random() - 0.5) * amp * 2, (Math.random() - 0.5) * amp * 2);
   }
 
-  // 1. Deep Abyssal / Toxic Backdrop
-  const bg = ctx.createRadialGradient(vicX, stageY - 50, 30, width * 0.5, height * 0.5, width * 0.85);
-  bg.addColorStop(0, isAcid ? '#1a2e05' : '#082f49');
-  bg.addColorStop(0.6, '#050b14');
-  bg.addColorStop(1, '#010308');
-  ctx.fillStyle = bg;
-  ctx.fillRect(-30, -30, width + 60, height + 60);
+  // 1. Unified sombre dark stage + dark grey floor
+  drawSombreFatalityStage(ctx, width, height, stageY);
 
   if (t >= 1.55) {
     for (let r = 0; r < 5; r++) {
@@ -1267,13 +1283,8 @@ function renderAnimeBoulderCrushFatality(
     ctx.translate((Math.random() - 0.5) * amp * 2, (Math.random() - 0.5) * amp * 2);
   }
 
-  // 1. Canyon-Crimson Stage
-  const bg = ctx.createRadialGradient(vicX, stageY - 40, 30, width * 0.5, height * 0.5, width * 0.85);
-  bg.addColorStop(0, '#451a03');
-  bg.addColorStop(0.55, '#120906');
-  bg.addColorStop(1, '#040202');
-  ctx.fillStyle = bg;
-  ctx.fillRect(-30, -30, width + 60, height + 60);
+  // 1. Unified sombre dark stage + dark grey floor
+  drawSombreFatalityStage(ctx, width, height, stageY);
 
   const shadowP = Math.min(1, t / 1.6);
   ctx.fillStyle = `rgba(0, 0, 0, ${0.35 + shadowP * 0.55})`;
@@ -1362,13 +1373,8 @@ function renderAnimeDevourFatality(
     ctx.translate((Math.random() - 0.5) * amp * 2, (Math.random() - 0.5) * amp * 2);
   }
 
-  // 1. Dark Crimson Predator Backdrop
-  const bg = ctx.createRadialGradient(vicX, stageY - 50, 30, width * 0.5, height * 0.5, width * 0.85);
-  bg.addColorStop(0, '#4c0519');
-  bg.addColorStop(0.55, '#13050a');
-  bg.addColorStop(1, '#030102');
-  ctx.fillStyle = bg;
-  ctx.fillRect(-30, -30, width + 60, height + 60);
+  // 1. Unified sombre dark stage + dark grey floor
+  drawSombreFatalityStage(ctx, width, height, stageY);
 
   // Blood splatter pool left behind after devouring
   if (t >= 1.6) {
