@@ -230,9 +230,43 @@ export function preloadFatalitySprites(): void {
     'fatality_jaws',
     'fatality_boulder',
     'fatality_gun',
+    'fatality_aftermath_ashes',
+    'fatality_aftermath_acid',
+    'fatality_aftermath_crater',
+    'fatality_aftermath_scorch',
+    'fatality_aftermath_puddle',
+    'fatality_aftermath_crimson',
   ]) {
     getFatalitySprite(id);
   }
+}
+
+/**
+ * Draws a high-resolution fatality aftermath prop (smoldering ashes, bubbling acid pool,
+ * scorched lightning crater, shattered rock crater, abyssal water puddle, or crimson slash floor)
+ * anchored cleanly onto the dark grey fatality floor.
+ */
+function drawAftermathProp(
+  ctx: CanvasRenderingContext2D,
+  spriteId: string,
+  cx: number,
+  groundY: number,
+  targetW: number,
+  alpha = 1,
+): boolean {
+  const img = getFatalitySprite(spriteId);
+  if (!img || img.naturalWidth === 0 || img.naturalHeight === 0) return false;
+  const aspect = img.naturalHeight / Math.max(1, img.naturalWidth);
+  const drawW = targetW;
+  const drawH = drawW * aspect;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  // Anchor bottom ~78% of sprite onto groundY so perspective floor sits naturally under feet
+  ctx.drawImage(img, cx - drawW * 0.5, groundY - drawH * 0.66, drawW, drawH);
+  ctx.restore();
+  return true;
 }
 
 /**
@@ -360,6 +394,10 @@ function renderAnimeBisectFatality(
 
   const vicX = width * 0.56;
   const vicY = height * 0.66;
+  if (t >= 3.05) {
+    const aftA = Math.min(1, (t - 3.05) / 0.45);
+    drawAftermathProp(ctx, 'fatality_aftermath_crimson', vicX, vicY + 12, 230, aftA * 0.96);
+  }
   const winZoom = Math.min(2.1, Math.max(1.25, 98 / Math.max(32, fc.winner.radius * 3.0)));
   const vicZoom = Math.min(2.0, Math.max(1.2, 92 / Math.max(32, fc.victim.radius * 3.0)));
   const vicMetrics = computePokemonScale(fc.victim.heightM, fc.victim.widthRatio);
@@ -683,6 +721,7 @@ function renderAnimeInfernoFatality(
   } else {
     // Burnt Pokemon body completely incinerated into a smoldering pile of BURNING ASHES!
     const ashAge = t - 4.55;
+    const ashIn = Math.min(1, Math.max(0, ashAge / 0.35));
     const pulse = 0.7 + 0.3 * Math.sin(t * 7.5);
     ctx.save();
     // Base scorched ash ring
@@ -690,41 +729,22 @@ function renderAnimeInfernoFatality(
     ctx.beginPath();
     ctx.ellipse(vicX, vicY + 12, 86, 22, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Layered burning ash mound
-    const moundGrad = ctx.createRadialGradient(vicX, vicY - 2, 8, vicX, vicY + 8, 74);
-    moundGrad.addColorStop(0, '#57534e');
-    moundGrad.addColorStop(0.55, '#292524');
-    moundGrad.addColorStop(1, '#0c0a09');
-    ctx.fillStyle = moundGrad;
-    ctx.beginPath();
-    ctx.moveTo(vicX - 72, vicY + 14);
-    ctx.quadraticCurveTo(vicX - 38, vicY - 28, vicX - 6, vicY - 32);
-    ctx.quadraticCurveTo(vicX + 32, vicY - 26, vicX + 74, vicY + 14);
-    ctx.closePath();
-    ctx.fill();
-    // Glowing molten ember fissures inside the ash pile
-    const embers: Array<[number, number, number]> = [
-      [-28, 4, 8], [-12, -8, 10], [8, -10, 9], [26, 2, 7], [0, 6, 11], [-42, 8, 5], [40, 8, 6],
-    ];
-    for (let i = 0; i < embers.length; i++) {
-      const [ex, ey, er] = embers[i];
-      const ep = 0.55 + 0.45 * Math.sin(t * 6 + i * 1.4);
-      ctx.fillStyle = `rgba(249, 115, 22, ${(0.78 * ep).toFixed(2)})`;
+    // High-resolution smoldering burning ashes aftermath sprite!
+    if (!drawAftermathProp(ctx, 'fatality_aftermath_ashes', vicX, vicY + 8, 224, ashIn)) {
+      const moundGrad = ctx.createRadialGradient(vicX, vicY - 2, 8, vicX, vicY + 8, 74);
+      moundGrad.addColorStop(0, '#57534e');
+      moundGrad.addColorStop(0.55, '#292524');
+      moundGrad.addColorStop(1, '#0c0a09');
+      ctx.fillStyle = moundGrad;
       ctx.beginPath();
-      ctx.ellipse(vicX + ex, vicY + ey, er * 1.3, er * 0.55, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = `rgba(254, 240, 138, ${(0.7 * ep * pulse).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.ellipse(vicX + ex, vicY + ey, er * 0.65, er * 0.28, 0, 0, Math.PI * 2);
+      ctx.ellipse(vicX, vicY + 6, 72, 22, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Small charred bone fragment poking out of the burning ashes
-    ctx.strokeStyle = '#d6d3d1';
-    ctx.lineWidth = 4;
+    // Subtle pulsing ember glow over the smoldering ashes
+    ctx.fillStyle = `rgba(249, 115, 22, ${(0.22 * pulse).toFixed(2)})`;
     ctx.beginPath();
-    ctx.moveTo(vicX + 14, vicY - 12);
-    ctx.lineTo(vicX + 34, vicY - 26);
-    ctx.stroke();
+    ctx.ellipse(vicX, vicY + 2, 54, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 
     // Rising dark smoke plumes, drifting gray ash flakes & glowing orange sparks
@@ -872,11 +892,16 @@ function renderAnimeElectrocuteFatality(
     ctx.restore();
   }
 
-  // Ground scorch crater
-  ctx.fillStyle = 'rgba(0,0,0,0.65)';
-  ctx.beginPath();
-  ctx.ellipse(vicX, stageY + 14, t >= 1.6 ? 135 : 75, t >= 1.6 ? 30 : 18, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // High-resolution lightning scorch crater aftermath
+  if (t >= 1.65) {
+    const scorchA = Math.min(1, (t - 1.65) / 0.45);
+    drawAftermathProp(ctx, 'fatality_aftermath_scorch', vicX, stageY + 14, 240, scorchA * 0.96);
+  } else {
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(vicX, stageY + 14, 75, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // 2. Attacker charging on the left
   const winGlow = t >= 0.4 && t <= 3.2 ? 0.5 + 0.5 * Math.sin(t * 24) : 0;
@@ -1029,13 +1054,10 @@ function renderAnimeGunExecuteFatality(
   // 1. Unified sombre dark stage + dark grey floor
   drawSombreFatalityStage(ctx, width, height, stageY);
 
-  // Expanding crimson blood pool under victim after shots
+  // Expanding HD crimson aftermath under victim after shots
   if (shotsFired > 0) {
-    const poolR = Math.min(135, shotsFired * 26 + (t - 1.65) * 14);
-    ctx.fillStyle = 'rgba(153, 27, 27, 0.85)';
-    ctx.beginPath();
-    ctx.ellipse(vicX + 12, stageY + 14, poolR, poolR * 0.24, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const aftScale = Math.min(1, 0.45 + shotsFired * 0.16);
+    drawAftermathProp(ctx, 'fatality_aftermath_crimson', vicX + 6, stageY + 14, 236 * aftScale, Math.min(0.96, 0.4 + shotsFired * 0.18));
   }
 
   // 2. Attacker + weapon silhouette recoil
@@ -1167,14 +1189,23 @@ function renderAnimeHydroFatality(
   drawSombreFatalityStage(ctx, width, height, stageY);
 
   if (t >= 1.55) {
-    for (let r = 0; r < 5; r++) {
-      const rr = ((t * 110 + r * 34) % 165) + 20;
+    const aftA = Math.min(1, (t - 1.55) / 0.55);
+    drawAftermathProp(
+      ctx,
+      isAcid ? 'fatality_aftermath_acid' : 'fatality_aftermath_puddle',
+      vicX,
+      stageY + 14,
+      244,
+      aftA * 0.96,
+    );
+    for (let r = 0; r < 4; r++) {
+      const rr = ((t * 110 + r * 38) % 155) + 24;
       ctx.strokeStyle = isAcid
-        ? `rgba(132, 204, 22, ${1 - rr / 185})`
-        : `rgba(56, 189, 248, ${1 - rr / 185})`;
-      ctx.lineWidth = 4;
+        ? `rgba(132, 204, 22, ${(1 - rr / 180) * 0.55})`
+        : `rgba(56, 189, 248, ${(1 - rr / 180) * 0.55})`;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(vicX, stageY + 12, rr, rr * 0.26, 0, 0, Math.PI * 2);
+      ctx.ellipse(vicX, stageY + 12, rr, rr * 0.25, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
@@ -1299,11 +1330,8 @@ function renderAnimeBoulderCrushFatality(
   if (t < 1.64) {
     drawAnimeActor(ctx, fc.victim, vicX + Math.sin(t * 40) * 4, stageY - 12, 2.3, -1, t * 2, true);
   } else {
-    const splatP = Math.min(1, (t - 1.6) / 0.45);
-    ctx.fillStyle = 'rgba(185, 28, 28, 0.9)';
-    ctx.beginPath();
-    ctx.ellipse(vicX, stageY + 18, 125 * splatP + 25, 30 * splatP + 6, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const splatP = Math.min(1, (t - 1.6) / 0.38);
+    drawAftermathProp(ctx, 'fatality_aftermath_crater', vicX, stageY + 16, 260 * (0.75 + 0.25 * splatP), splatP * 0.98);
   }
 
   // Colossal shaded boulder falling (1.15s–1.60s) and resting on crushed crater (1.60s+)
@@ -1376,13 +1404,10 @@ function renderAnimeDevourFatality(
   // 1. Unified sombre dark stage + dark grey floor
   drawSombreFatalityStage(ctx, width, height, stageY);
 
-  // Blood splatter pool left behind after devouring
+  // High-resolution crimson aftermath left behind after devouring
   if (t >= 1.6) {
-    const poolP = Math.min(1, (t - 1.6) / 0.65);
-    ctx.fillStyle = 'rgba(153, 27, 27, 0.88)';
-    ctx.beginPath();
-    ctx.ellipse(vicX, stageY + 14, 42 + poolP * 92, 12 + poolP * 22, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const poolP = Math.min(1, (t - 1.6) / 0.55);
+    drawAftermathProp(ctx, 'fatality_aftermath_crimson', vicX, stageY + 14, 232 * (0.65 + 0.35 * poolP), poolP * 0.96);
   }
 
   // 2. Attacker lunging forward to devour
