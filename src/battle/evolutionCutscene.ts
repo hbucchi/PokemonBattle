@@ -136,20 +136,6 @@ export function renderEvolutionCutscene(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Expanding golden-white radiant aura behind the evolving Pokémon
-  if (t >= 0.4) {
-    const auraR = 64 + Math.min(1, t / 2.8) * 165 + Math.sin(t * 14) * 12;
-    const aura = ctx.createRadialGradient(cx, cy - 30, 10, cx, cy - 30, auraR);
-    aura.addColorStop(0, `rgba(255, 255, 255, ${0.35 + brightBoost * 0.55})`);
-    aura.addColorStop(0.45, `rgba(254, 240, 138, ${0.22 + brightBoost * 0.35})`);
-    aura.addColorStop(0.75, `rgba(56, 189, 248, ${0.12 + brightBoost * 0.2})`);
-    aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = aura;
-    ctx.beginPath();
-    ctx.arc(cx, cy - 30, auraR, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
   // Spiraling light starburst sprites (using vfx_psychic frame 3 in additive glow mode!)
   if (starSheet && t >= 0.25 && t < 3.85) {
     ctx.save();

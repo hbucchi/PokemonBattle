@@ -151,15 +151,8 @@ export function renderWildVictoryCutscene(
   ctx.font = 'bold 13px ui-monospace, monospace';
   ctx.fillText(cs.subtitle, width / 2, 68);
 
-  // Glowing Victory Podium
+  // Victory ground anchor (no ring around Pokémon)
   const podiumY = height * 0.65;
-  ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
-  ctx.beginPath();
-  ctx.ellipse(width * 0.5, podiumY, 170, 28, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
 
   // True-to-life height scaling: Player (Red) is 1.6m tall; Pokémon uses its official heightM!
   const pokeHeightM = Math.max(0.2, cs.winnerSpecies.heightM);

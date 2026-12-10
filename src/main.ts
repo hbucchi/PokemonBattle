@@ -787,7 +787,7 @@ function renderMenu(): void {
         const card = document.createElement('div');
         card.style.cssText = `display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;border:1px solid ${caught ? 'rgba(74,222,128,0.55)' : seen ? 'rgba(148,163,184,0.35)' : 'rgba(51,65,85,0.4)'};background:${caught ? 'rgba(22,101,52,0.25)' : 'rgba(15,23,42,0.65)'};font-size:11px;`;
         card.innerHTML = `
-          <img src="${getSpriteThumbUrl(sp.id)}" alt="" style="width:30px;height:30px;image-rendering:pixelated;${seen ? '' : 'filter:brightness(0) opacity(0.35);'}" />
+          <div class="poke-thumb pokedex-thumb" style="background-image:url('${getSpriteThumbUrl(sp.id)}');${seen ? '' : 'filter:brightness(0) opacity(0.35);'}"></div>
           <div style="min-width:0;flex:1;">
             <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">#${num} ${seen ? sp.name : '?????'}</div>
             <div style="font-size:10px;opacity:0.75;">${caught ? '● CAUGHT' : seen ? '○ SEEN' : '— UNSEEN'}</div>

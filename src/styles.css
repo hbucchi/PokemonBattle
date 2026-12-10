@@ -462,9 +462,15 @@ body {
   width: 48px;
   height: 48px;
   background-repeat: no-repeat;
-  background-size: 144px 48px;
+  background-size: 300% 100%;
   background-position: 0 0;
   image-rendering: pixelated;
+}
+
+.pokedex-thumb {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
 }
 
 .poke-card-name {

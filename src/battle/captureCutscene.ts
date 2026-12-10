@@ -56,13 +56,8 @@ export function renderCaptureCutscene(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Arena spotlight ring on ground
   const targetBaseX = width * 0.64;
   const targetBaseY = height * 0.62;
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
-  ctx.beginPath();
-  ctx.ellipse(targetBaseX, targetBaseY + 14, 118, 28, 0, 0, Math.PI * 2);
-  ctx.fill();
 
   // Compute Pokémon position, visibility, and red-absorption effect
   const metrics = computePokemonScale(cs.species.heightM, cs.species.widthRatio);

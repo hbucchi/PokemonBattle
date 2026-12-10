@@ -73,7 +73,7 @@ export function preloadPokemonSprites(speciesIds: string[]): void {
  * Pokédex height (m) and width ratio.
  */
 export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawParams): void {
-  const { species, x, y, z, facingX, facingY, animTime, isMoving, isCharging, isCasting, castColor, hitFlashTimer, invulnTimer } = p;
+  const { species, x, y, z, facingX, facingY, animTime, isMoving, isCharging, hitFlashTimer, invulnTimer } = p;
   const metrics = computePokemonScale(species.heightM, species.widthRatio);
   const r = metrics.hitboxRadius;
 
@@ -85,7 +85,7 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
 
   // Ground shadow scaled to official height/width and shrinks slightly when jumping
   const shadowScale = Math.max(0.55, 1 - z / 110);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
   ctx.beginPath();
   ctx.ellipse(
     x,
@@ -98,24 +98,7 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
   );
   ctx.fill();
 
-  // Team ring on the ground
-  ctx.strokeStyle = p.isEnemy ? 'rgba(239, 68, 68, 0.5)' : 'rgba(56, 189, 248, 0.6)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(x, y + r * 0.85, metrics.shadowRadiusX * 1.15, metrics.shadowRadiusY * 1.2, 0, 0, Math.PI * 2);
-  ctx.stroke();
-
   const liftedY = y - z;
-
-  // Casting charge aura
-  if (isCasting) {
-    const pulse = 1 + Math.sin(animTime * 30) * 0.14;
-    ctx.strokeStyle = castColor ?? '#fde047';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(x, liftedY - 4, r * 1.45 * pulse, 0, Math.PI * 2);
-    ctx.stroke();
-  }
 
   const sheet = getSpriteSheet(species.id);
   const bob = z > 1 ? 0 : isMoving ? Math.abs(Math.sin(animTime * 12)) * -4.5 : Math.sin(animTime * 4) * 1.2;

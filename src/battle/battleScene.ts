@@ -4882,14 +4882,7 @@ export class BattleScene {
             const cFrac = Math.min(1, (f.specialChargeTime - 0.14) / 0.86);
             const isMax = cFrac >= 0.99;
             ctx.save();
-            // Pulsing elemental focus ring
-            ctx.strokeStyle = isMax ? '#fde047' : '#38bdf8';
-            ctx.lineWidth = isMax ? 3 : 2;
-            ctx.globalAlpha = 0.55 + Math.sin(f.animTime * 22) * 0.25;
-            ctx.beginPath();
-            ctx.ellipse(f.x, f.y + 8, 22 + cFrac * 10, 10 + cFrac * 5, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            // Compact charge gauge right beneath the Pokémon
+            // Compact charge gauge right beneath the Pokémon (no ring around sprite)
             const bw = 38;
             const bh = 5;
             const bx = f.x - bw / 2;

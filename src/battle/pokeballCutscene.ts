@@ -317,18 +317,6 @@ export function renderPokeballCutscene(
     const revP = Math.min(1, (t - revealStart) / 0.25);
     const popScale = 0.55 + Math.sin(Math.min(1, revP) * Math.PI * 0.68) * 1.15;
 
-    // Bright red-white burst ring behind Pokémon
-    if (revP < 0.9) {
-      ctx.save();
-      ctx.globalAlpha = fadeOut * (1 - revP) * 0.85;
-      ctx.strokeStyle = '#fca5a5';
-      ctx.lineWidth = 8 * (1 - revP) + 2;
-      ctx.beginPath();
-      ctx.arc(pokeX, pokeY - 24, 30 + revP * 115, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
     // Draw the incoming Pokémon heroically scaled up!
     ctx.save();
     ctx.translate(pokeX, pokeY);
