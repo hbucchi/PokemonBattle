@@ -733,33 +733,20 @@ body {
   display: none;
 }
 
-/* Maturity Stage Pills (Learning / Wary / Mature) */
-.stage-pill {
+/* Numeric Level Pill */
+.level-pill {
   display: inline-block;
-  padding: 1px 6px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.4px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
   vertical-align: middle;
-}
-
-.stage-learning {
-  background: #dbeafe;
-  color: #1d4ed8;
-  border: 1px solid #93c5fd;
-}
-
-.stage-wary {
-  background: #fef3c7;
-  color: #b45309;
-  border: 1px solid #fcd34d;
-}
-
-.stage-mature {
-  background: #f3e8ff;
-  color: #7e22ce;
-  border: 1px solid #c084fc;
+  background: linear-gradient(135deg, #1d4ed8, #0284c7);
+  color: #f8fafc;
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35);
 }
 
 /* Pokémon Detail & Move Selector View */

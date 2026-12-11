@@ -4,7 +4,6 @@ import { FATALITY_CATALOG, FatalityVariant } from './battle/fatalityCutscene';
 import { FIRERED_ITEMS, ItemPocket, KANTO_BADGES, MART_INVENTORIES, MartTier } from './data/items';
 import { getLearnableMovesForSpecies, getUnlockedMovesForSpecies, MOVES } from './data/moves';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from './data/pokemon';
-import { STAGE_SHORT_LABELS } from './data/stats';
 import { TYPE_COLORS } from './data/types';
 import { AudioManager } from './engine/audio';
 import { ActionName, InputManager } from './engine/input';
@@ -288,11 +287,11 @@ function renderSaveSlotsModal(): void {
       const thumbHtml = s.leadSpeciesId
         ? `<div class="poke-thumb save-slot-thumb" style="background-image:url('${getSpriteThumbUrl(s.leadSpeciesId)}')"></div>`
         : `<div class="save-slot-icon lab-icon">🧪</div>`;
-      const stageBadge = s.leadStage
-        ? `<span class="stage-pill stage-${s.leadStage}">${STAGE_SHORT_LABELS[s.leadStage]}</span>`
+      const levelBadge = s.leadLevel
+        ? `<span class="level-pill">Lv.${s.leadLevel}</span>`
         : '';
       const leadLine = s.starterChosen && s.leadName
-        ? `${s.leadName} ${stageBadge}`
+        ? `${s.leadName} ${levelBadge}`
         : `In Prof. Oak's Lab (Choose Starter)`;
       const timeStr = formatSavedTime(s.savedAt);
       const isConfirmingDel = confirmDeleteSlot === s.slot;
@@ -911,7 +910,7 @@ function renderMenu(): void {
       const q = query.trim().toLowerCase();
       party.forEach((m, idx) => {
         if (q) {
-          const hay = `${m.species.dexNumber} #${String(m.species.dexNumber).padStart(3, '0')} ${m.species.name} ${m.species.types.join(' ')} ${m.stage}`.toLowerCase();
+          const hay = `${m.species.dexNumber} #${String(m.species.dexNumber).padStart(3, '0')} ${m.species.name} ${m.species.types.join(' ')} lv${m.level} lv.${m.level}`.toLowerCase();
           if (!hay.includes(q)) return;
         }
         const maxHp = scene.getMemberMaxHp(m);
@@ -923,7 +922,7 @@ function renderMenu(): void {
         card.innerHTML = `
           <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(m.species.id)}')"></div>
           <div class="poke-card-name">${m.species.name} ${genderIcon}</div>
-          <div class="poke-card-meta"><span class="stage-pill stage-${m.stage}">${STAGE_SHORT_LABELS[m.stage]}</span> • ${m.species.types.join('/').toUpperCase()}</div>
+          <div class="poke-card-meta"><span class="level-pill">Lv.${m.level}</span> • ${m.species.types.join('/').toUpperCase()}</div>
           <div class="poke-hp-track"><div class="poke-hp-fill" style="width:${pct}%"></div></div>
           <div class="poke-card-meta">${idx === activeIdx ? '★ LEAD • TAP FOR MOVES' : `HP ${m.hp}/${maxHp} • TAP`}</div>
         `;
@@ -1016,7 +1015,7 @@ function renderMenu(): void {
           <div class="poke-detail-info">
             <div class="poke-detail-title">
               ${member.species.name} ${genderIcon}
-              <span class="stage-pill stage-${member.stage}">${STAGE_SHORT_LABELS[member.stage]}</span>
+              <span class="level-pill">Lv.${member.level}</span>
             </div>
             <div class="poke-detail-stats">
               HP ${member.hp}/${maxHp} • ATK ${st.attack} • DEF ${st.defense} • SP.A ${st.spAttack} • SP.D ${st.spDefense} • SPD ${st.speed} (${st.moveSpeed}px/s)

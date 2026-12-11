@@ -1,136 +1,16 @@
-import { EVOLUTIONS } from './evolutions';
 import { BaseStats, GEN1_BASE_STATS } from './gen1BaseStats';
-import { ALL_SPECIES_SORTED } from './pokemon';
-
-export type PokemonStage = 'learning' | 'wary' | 'mature';
-
-export const STAGE_LABELS: Record<PokemonStage, string> = {
-  learning: 'Learning',
-  wary: 'Wary',
-  mature: 'Mature',
-};
-
-export const STAGE_SHORT_LABELS: Record<PokemonStage, string> = {
-  learning: 'LEARNING',
-  wary: 'WARY',
-  mature: 'MATURE',
-};
-
-export interface StageConfig {
-  statMult: number;
-  hpMult: number;
-  energyBase: number;
-  accuracy: number;
-  maxDeviationDeg: number;
-  moveSpeedMult: number;
-  jumpMult: number;
-  gravityMult: number;
-  critBonus: number;
-  cdBonus: number;
-  chargeRate: number;
-}
-
-const STAGE_CONFIGS: Record<PokemonStage, StageConfig> = {
-  learning: {
-    statMult: 0.8,
-    hpMult: 0.8,
-    energyBase: 95,
-    accuracy: 74,
-    maxDeviationDeg: 9.5,
-    moveSpeedMult: 0.8,
-    jumpMult: 0.88,
-    gravityMult: 1.06,
-    critBonus: 0.0,
-    cdBonus: 0.0,
-    chargeRate: 16,
-  },
-  wary: {
-    statMult: 1.0,
-    hpMult: 1.0,
-    energyBase: 115,
-    accuracy: 88,
-    maxDeviationDeg: 4.0,
-    moveSpeedMult: 1.0,
-    jumpMult: 1.0,
-    gravityMult: 1.0,
-    critBonus: 0.02,
-    cdBonus: 0.18,
-    chargeRate: 22,
-  },
-  mature: {
-    statMult: 1.25,
-    hpMult: 1.25,
-    energyBase: 145,
-    accuracy: 98,
-    maxDeviationDeg: 1.0,
-    moveSpeedMult: 1.25,
-    jumpMult: 1.15,
-    gravityMult: 0.92,
-    critBonus: 0.05,
-    cdBonus: 0.36,
-    chargeRate: 28,
-  },
-};
-
-// Precompute evolution level windows [startLv, endLv) per dexNumber so each evolution
-// phase is divided into 3 equal blocks: Learning -> Wary -> Mature.
-const DEX_TIER_WINDOWS = new Map<number, { startLv: number; endLv: number; waryLevel: number; matureLevel: number }>();
-
-function ensureTierWindows(): void {
-  if (DEX_TIER_WINDOWS.size > 0) return;
-  const prevEvoLevel = new Map<string, number>();
-  for (const rule of Object.values(EVOLUTIONS)) {
-    prevEvoLevel.set(rule.evolvesTo, rule.level);
-  }
-  prevEvoLevel.set('vaporeon', 26);
-  prevEvoLevel.set('jolteon', 26);
-  prevEvoLevel.set('flareon', 26);
-
-  for (const sp of ALL_SPECIES_SORTED) {
-    const startLv = prevEvoLevel.get(sp.id) ?? 1;
-    const nextRule = EVOLUTIONS[sp.id];
-    const endLv = nextRule ? nextRule.level : startLv + 15;
-    const span = Math.max(3, endLv - startLv);
-    const waryLevel = startLv + Math.max(1, Math.round(span / 3));
-    const matureLevel = startLv + Math.max(2, Math.round((span * 2) / 3));
-    DEX_TIER_WINDOWS.set(sp.dexNumber, { startLv, endLv, waryLevel, matureLevel });
-  }
-}
-
-export function getStageThresholds(dexNumber: number): { waryLevel: number; matureLevel: number } {
-  ensureTierWindows();
-  const win = DEX_TIER_WINDOWS.get(dexNumber);
-  if (win) return { waryLevel: win.waryLevel, matureLevel: win.matureLevel };
-  return { waryLevel: 6, matureLevel: 11 };
-}
 
 /**
- * Maps a Pokémon's hidden internal level to one of the 3 maturity stages within its
- * current evolution window [startLv, nextEvoLv) divided into 3 equal blocks:
- * - Learning -> Wary -> Mature
- * Upon evolving, the Pokémon resets to Learning of its new evolution window!
+ * Level-scaled energy charge rate (Lv.1: 16 EN/sec -> Lv.50+: 30 EN/sec).
  */
-export function getPokemonStage(
-  levelOrStage: number | PokemonStage,
-  dexNumber?: number,
-): PokemonStage {
-  if (typeof levelOrStage === 'string') return levelOrStage;
-  const { waryLevel, matureLevel } =
-    dexNumber !== undefined ? getStageThresholds(dexNumber) : { waryLevel: 6, matureLevel: 11 };
-  if (levelOrStage >= matureLevel) return 'mature';
-  if (levelOrStage >= waryLevel) return 'wary';
-  return 'learning';
-}
-
-export function getStageChargeMpPerSec(
-  levelOrStage: number | PokemonStage,
-  dexNumber?: number,
-): number {
-  return STAGE_CONFIGS[getPokemonStage(levelOrStage, dexNumber)].chargeRate;
+export function getLevelChargeMpPerSec(level: number): number {
+  const lv = Math.max(1, Math.min(100, level));
+  const t = Math.min(1, (lv - 1) / 49);
+  return Math.round(16 + t * 14);
 }
 
 export interface ComputedStats {
-  stage: PokemonStage;
+  level: number;
   maxHp: number;
   maxMp: number;
   maxStamina: number;
@@ -139,8 +19,8 @@ export interface ComputedStats {
   spAttack: number;
   spDefense: number;
   speed: number;
-  accuracy: number; // 74 (Learning), 88 (Wary), 98 (Mature)
-  maxDeviationDeg: number;
+  accuracy: number; // 78 at Lv.1 -> 99 at Lv.50+
+  maxDeviationDeg: number; // 7.5° at Lv.1 -> 1.0° at Lv.50+
   moveSpeed: number; // pixels/sec
   jumpVelocity: number;
   jumpGravity: number;
@@ -248,19 +128,19 @@ function compressBaseStat(base: number): number {
 }
 
 /**
- * Stage-based battle stat computation:
- * - Stats ONLY change based on maturity stage (Learning / Wary / Mature: +25% per tier)
- *   and evolution stage (+45% per evolution).
- * - Raw level does NOT alter stats (level is only for unlocking moves & triggering evolutions).
+ * Level-driven battle stat computation:
+ * - Every level up smoothly increases HP, ATK, DEF, SP.A, SP.D, SPD, Energy, Stamina,
+ *   accuracy, movement speed, jump power, crit chance, and cooldown recovery!
  */
 export function computeBattleStats(
   dexNumber: number,
-  levelOrStage: number | PokemonStage,
+  level: number,
   weightKg = 20,
 ): ComputedStats {
   const b = getBaseStats(dexNumber);
-  const stage = getPokemonStage(levelOrStage, dexNumber);
-  const cfg = STAGE_CONFIGS[stage];
+  const lv = Math.max(1, Math.min(100, Math.round(level)));
+  const lvProgress = Math.min(1, (lv - 1) / 49); // 0 at Lv.1 -> 1 at Lv.50+
+  const lvMult = 0.78 + lvProgress * 0.62 + Math.max(0, lv - 50) * 0.008;
   const evoMult = getEvolutionStageMultiplier(dexNumber);
 
   const effHp = compressBaseStat(b.hp) * evoMult;
@@ -270,37 +150,40 @@ export function computeBattleStats(
   const effSpD = compressBaseStat(b.spDefense) * evoMult;
   const effSpd = compressBaseStat(b.speed) * evoMult;
 
-  const maxHp = Math.round(effHp * cfg.hpMult * 3.1);
-  const attack = Math.round(effAtk * cfg.statMult);
-  const defense = Math.round(effDef * cfg.statMult);
-  const spAttack = Math.round(effSpA * cfg.statMult);
-  const spDefense = Math.round(effSpD * cfg.statMult);
-  const speed = Math.round(effSpd * cfg.statMult);
+  const maxHp = Math.round(effHp * lvMult * 3.1);
+  const attack = Math.round(effAtk * lvMult);
+  const defense = Math.round(effDef * lvMult);
+  const spAttack = Math.round(effSpA * lvMult);
+  const spDefense = Math.round(effSpD * lvMult);
+  const speed = Math.round(effSpd * lvMult);
 
-  // Max Energy (Special) & Max Stamina (Physical/Jump) depend only on stage + compressed stats
-  const maxMp = Math.round(cfg.energyBase + compressBaseStat(b.spAttack) * 0.65 * Math.sqrt(evoMult));
-  const maxStamina = Math.round(cfg.energyBase + compressBaseStat(b.attack) * 0.65 * Math.sqrt(evoMult));
+  const energyBase = 95 + lvProgress * 55;
+  const maxMp = Math.round(energyBase + compressBaseStat(b.spAttack) * 0.65 * Math.sqrt(evoMult));
+  const maxStamina = Math.round(energyBase + compressBaseStat(b.attack) * 0.65 * Math.sqrt(evoMult));
 
-  // Speed scales +25% per tier and also gets an evolution agility boost!
+  const accuracy = Math.round(78 + lvProgress * 21);
+  const maxDeviationDeg = Number((7.5 - lvProgress * 6.5).toFixed(2));
+
   const t = Math.max(0, Math.min(1, (b.speed - MIN_BASE_SPEED) / (MAX_BASE_SPEED - MIN_BASE_SPEED)));
   const speedCurve = 0.65 + 1.45 * Math.pow(t, 1.75);
   const weightFactor = getWeightSpeedFactor(weightKg);
   const evoSpeedBoost = Math.pow(evoMult, 0.38);
-  const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedCurve * weightFactor * cfg.moveSpeedMult * evoSpeedBoost);
+  const lvSpeedMult = 0.88 + lvProgress * 0.32;
+  const moveSpeed = Math.round(BASELINE_MOVE_SPEED * speedCurve * weightFactor * lvSpeedMult * evoSpeedBoost);
 
-  // Jump velocity & gravity scaled by stage + speed
   const jumpScale = 0.85 + t * 0.28;
   const jumpWeight = Math.max(0.92, Math.min(1.04, weightFactor));
-  const jumpVelocity = Math.round(235 * cfg.jumpMult * jumpScale * jumpWeight);
-  const jumpGravity = Math.round(920 * cfg.gravityMult * (0.94 + t * 0.12));
+  const jumpMult = 0.92 + lvProgress * 0.22;
+  const gravityMult = 1.04 - lvProgress * 0.12;
+  const jumpVelocity = Math.round(235 * jumpMult * jumpScale * jumpWeight);
+  const jumpGravity = Math.round(920 * gravityMult * (0.94 + t * 0.12));
 
-  const critChance = Number((0.04 + t * 0.08 + cfg.critBonus).toFixed(3));
-  const cooldownRecoveryRate = Number((0.68 + t * 0.44 + cfg.cdBonus).toFixed(2));
-  // 1 to 5 consecutive dashes scaled by Speed (slow tanks: 1, starters: 2, fast: 3-4, Electrode/Jolteon: 5)
+  const critChance = Number((0.04 + t * 0.08 + lvProgress * 0.06).toFixed(3));
+  const cooldownRecoveryRate = Number((0.72 + t * 0.44 + lvProgress * 0.36).toFixed(2));
   const maxDashCharges = Math.max(1, Math.min(5, Math.floor(t * 5) + 1));
 
   return {
-    stage,
+    level: lv,
     maxHp,
     maxMp,
     maxStamina,
@@ -309,8 +192,8 @@ export function computeBattleStats(
     spAttack,
     spDefense,
     speed,
-    accuracy: cfg.accuracy,
-    maxDeviationDeg: cfg.maxDeviationDeg,
+    accuracy,
+    maxDeviationDeg,
     moveSpeed,
     jumpVelocity,
     jumpGravity,
@@ -321,15 +204,17 @@ export function computeBattleStats(
 }
 
 /**
- * Deviates an aimed 360-degree direction vector by a random angle based on maturity stage
- * (Learning: ±9.5°, Wary: ±4.0°, Mature: ±1.0°).
+ * Deviates an aimed 360-degree direction vector by a small angle scaled by Pokémon level
+ * (Lv.1: ±7.5° -> Lv.50+: ±1.0°).
  */
 export function applyAccuracyDeviation(
   dirX: number,
   dirY: number,
-  levelOrStage: number | PokemonStage,
+  level: number,
 ): { x: number; y: number } {
-  const maxDevDeg = STAGE_CONFIGS[getPokemonStage(levelOrStage)].maxDeviationDeg;
+  const lv = Math.max(1, Math.min(100, level));
+  const lvProgress = Math.min(1, (lv - 1) / 49);
+  const maxDevDeg = 7.5 - lvProgress * 6.5;
   const offsetDeg = (Math.random() * 2 - 1) * maxDevDeg;
   const baseAngle = Math.atan2(dirY, dirX);
   const finalAngle = baseAngle + (offsetDeg * Math.PI) / 180;

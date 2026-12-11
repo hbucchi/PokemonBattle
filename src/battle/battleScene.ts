@@ -13,10 +13,7 @@ import {
   calcBattleXpReward,
   calculateDamage,
   computeBattleStats,
-  getPokemonStage,
-  getStageChargeMpPerSec,
-  PokemonStage,
-  STAGE_SHORT_LABELS,
+  getLevelChargeMpPerSec,
   xpRequiredForLevel,
 } from '../data/stats';
 import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
@@ -96,7 +93,6 @@ export interface SaveSlotSummary {
   leadSpeciesId?: string;
   leadName?: string;
   leadLevel?: number;
-  leadStage?: PokemonStage;
   partyCount: number;
   badgeCount: number;
   caughtCount: number;
@@ -147,10 +143,10 @@ const FLY_REGEN_PER_SEC = 1.0;
 const FLY_HOVER_Z = 42;
 
 /**
- * Stage-scaled energy charge rate (Learning: 14, Wary: 19, Mature: 25 EN/sec).
+ * Level-scaled energy charge rate (Lv.1: 16 EN/sec -> Lv.50+: 30 EN/sec).
  */
 function getChargeMpPerSec(level: number): number {
-  return getStageChargeMpPerSec(level);
+  return getLevelChargeMpPerSec(level);
 }
 
 export type ObstacleKind = 'tree' | 'lake' | 'bush' | 'fence' | 'house' | 'block' | 'tower';
@@ -326,7 +322,7 @@ export class BattleScene {
   private mistyKoVoiceBag: string[] = [];
   private mistyWinVoiceBag: string[] = [];
   private mistyLoseVoiceBag: string[] = [];
-  private activeGymRoster: Array<{ speciesId: string; level: number; forcedStage?: PokemonStage }> = [];
+  private activeGymRoster: Array<{ speciesId: string; level: number }> = [];
   private activeGymInfo: {
     leaderName: string;
     leaderSpriteId: string;
@@ -343,7 +339,6 @@ export class BattleScene {
   } | null = null;
   private preBattlePartySnapshot: Array<{
     species: PokemonSpecies;
-    stage: PokemonStage;
     equippedMoves: [string, string, string, string];
     level: number;
     xp: number;
@@ -581,7 +576,6 @@ export class BattleScene {
           leadSpeciesId: leadSp?.id,
           leadName: leadSp?.name,
           leadLevel: lead?.level,
-          leadStage: lead ? getPokemonStage(lead.level || 5, leadSp?.dexNumber) : undefined,
           partyCount: partyArr.length,
           badgeCount: Array.isArray(data.badges) ? data.badges.length : 0,
           caughtCount: Array.isArray(data.caughtNames) ? data.caughtNames.length : 0,
@@ -1393,19 +1387,16 @@ export class BattleScene {
       }
     }
 
-    const stageOrder: PokemonStage[] = ['learning', 'wary', 'mature'];
     const effectiveTier = this.isRevengeBattle ? 'strong' : powerTier;
-    const tierDelta = effectiveTier === 'weak' ? -1 : effectiveTier === 'strong' ? 1 : 0;
+    const levelDelta =
+      effectiveTier === 'weak' ? -2 : effectiveTier === 'strong' ? (this.isRevengeBattle ? 4 : 2) : 0;
 
-    const finalRoster: Array<{ speciesId: string; level: number; forcedStage: PokemonStage }> =
+    const finalRoster: Array<{ speciesId: string; level: number }> =
       speciesSequence.map((speciesId, idx) => {
         const pm = this.storyParty[idx] ?? this.storyParty[0];
-        const curIdx = stageOrder.indexOf(pm.stage);
-        const shiftedStage = stageOrder[Math.max(0, Math.min(2, curIdx + tierDelta))];
         return {
           speciesId,
-          level: Math.min(100, pm.level + (this.isRevengeBattle ? 3 : 0)),
-          forcedStage: shiftedStage,
+          level: Math.max(2, Math.min(100, pm.level + levelDelta)),
         };
       });
 
@@ -1414,7 +1405,7 @@ export class BattleScene {
     this.activeGymInfo = leaderInfo;
     this.activeGymRoster = finalRoster.slice(1);
     const first = finalRoster[0];
-    this.startWildStoryBattle(first.speciesId, first.level, true, allowedObstacles, first.forcedStage);
+    this.startWildStoryBattle(first.speciesId, first.level, true, allowedObstacles);
 
     // Play actor-matched Revenge Intro voice if trainer is avenging a murdered Pokémon, else normal intro!
     if (this.isRevengeBattle) {
@@ -1456,7 +1447,6 @@ export class BattleScene {
     level = 5,
     isGymBattle = false,
     allowedObstacles?: ObstacleKind[],
-    forcedStage?: PokemonStage,
   ): void {
     preloadPokemonSkeleton(speciesId);
     this.battleMode = 'story_wild';
@@ -1523,7 +1513,7 @@ export class BattleScene {
     this.generateBattleObstacles(effectiveAllowed);
     this.battleCamInitialized = false;
     this.player = this.makeFighter(activeMember, false, 156, 240, 1, 0);
-    this.enemy = this.makeFighter(createPartyMember(wildSpecies, level, forcedStage), true, 564, 240, -1, 0);
+    this.enemy = this.makeFighter(createPartyMember(wildSpecies, level), true, 564, 240, -1, 0);
     this.attacks = [];
     this.pokeballs = [];
     this.particles = [];
@@ -1565,7 +1555,6 @@ export class BattleScene {
   private snapshotPartyBeforeBattle(): void {
     this.preBattlePartySnapshot = this.party.map((m) => ({
       species: m.species,
-      stage: m.stage,
       equippedMoves: [...m.equippedMoves] as [string, string, string, string],
       level: m.level,
       xp: m.xp,
@@ -1583,7 +1572,6 @@ export class BattleScene {
           revertedEvolution = true;
         }
         m.species = snap.species;
-        m.stage = snap.stage;
         m.equippedMoves = [...snap.equippedMoves] as [string, string, string, string];
         m.level = snap.level;
         m.xp = snap.xp;
@@ -1799,7 +1787,7 @@ export class BattleScene {
       );
       this.enemyXpGrantedSoFar = 0;
       this.enemy = this.makeFighter(
-        createPartyMember(nextSpecies, nextEntry.level, nextEntry.forcedStage),
+        createPartyMember(nextSpecies, nextEntry.level),
         true,
         564,
         240,
@@ -4528,26 +4516,25 @@ export class BattleScene {
           this.spawnBurst(this.player.x, this.player.y, '#fde047', 30);
           this.spawnText(this.player.x, this.player.y - 56, 'EVOLVED!', '#fde047', 1.3);
           this.triggerEvolutionCutscene(res.evolvedFromSpecies, res.evolvedToSpecies);
-        } else if (res.stageUp) {
-          this.spawnBurst(this.player.x, this.player.y, '#a855f7', 24);
+        } else if (res.leveledUp) {
+          this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 22);
           this.spawnText(
             this.player.x,
             this.player.y - 56,
-            `STAGE UP! ${STAGE_SHORT_LABELS[res.stageUp]}`,
+            `LEVEL UP! Lv.${this.player.member.level}`,
             '#fde047',
-            1.25,
+            1.22,
           );
-          this.audio.play('catch_success', 0.26);
-        } else if (res.leveledUp && res.learnedMoves.length > 0) {
-          this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 18);
-          this.spawnText(
-            this.player.x,
-            this.player.y - 54,
-            `NEW MOVE: ${res.learnedMoves[0]}!`,
-            '#38bdf8',
-            1.1,
-          );
-          this.audio.play('catch_success', 0.22);
+          this.audio.play('catch_success', 0.24);
+          if (res.learnedMoves.length > 0) {
+            this.spawnText(
+              this.player.x,
+              this.player.y - 72,
+              `NEW MOVE: ${res.learnedMoves[0]}!`,
+              '#38bdf8',
+              1.05,
+            );
+          }
         }
       }
     }
@@ -4657,20 +4644,19 @@ export class BattleScene {
           this.spawnText(this.player.x, this.player.y - 56, 'EVOLVED!', '#fde047', 1.3);
           this.triggerEvolutionCutscene(res.evolvedFromSpecies, res.evolvedToSpecies);
         }
-      } else if (res.stageUp && idx === this.activePartyIndex) {
-        notes.push(`${m.species.name} reached ${STAGE_SHORT_LABELS[res.stageUp]} stage!`);
-        this.spawnBurst(this.player.x, this.player.y, '#a855f7', 24);
+      } else if (res.leveledUp && idx === this.activePartyIndex) {
+        notes.push(`${m.species.name} grew to Lv.${m.level}!`);
+        if (res.learnedMoves.length > 0) {
+          notes.push(`${m.species.name} learned ${res.learnedMoves.join(', ')}!`);
+        }
+        this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 22);
         this.spawnText(
           this.player.x,
           this.player.y - 56,
-          `STAGE UP! ${STAGE_SHORT_LABELS[res.stageUp]}`,
+          `LEVEL UP! Lv.${m.level}`,
           '#fde047',
-          1.25,
+          1.22,
         );
-      } else if (res.leveledUp && res.learnedMoves.length > 0 && idx === this.activePartyIndex) {
-        notes.push(`${m.species.name} learned ${res.learnedMoves.join(', ')}!`);
-        this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 18);
-        this.spawnText(this.player.x, this.player.y - 54, `NEW MOVE!`, '#38bdf8', 1.15);
       }
     });
 
@@ -4721,7 +4707,6 @@ export class BattleScene {
     xpGain: number,
   ): {
     leveledUp: boolean;
-    stageUp?: PokemonStage;
     learnedMoves: string[];
     evolvedFrom?: string;
     evolvedTo?: string;
@@ -4730,7 +4715,6 @@ export class BattleScene {
   } {
     member.xp += xpGain;
     let leveledUp = false;
-    let stageUp: PokemonStage | undefined;
     const learnedMoves: string[] = [];
     let evolvedFrom: string | undefined;
     let evolvedTo: string | undefined;
@@ -4755,17 +4739,12 @@ export class BattleScene {
         }
       }
 
-      // Stats ONLY change when maturity stage changes (Learning -> Wary -> Mature)
-      const nextStage = getPokemonStage(member.level, member.species.dexNumber);
-      if (nextStage !== member.stage) {
-        const oldMaxHp = member.stats.maxHp;
-        const oldMaxMp = member.stats.maxMp;
-        member.stage = nextStage;
-        stageUp = nextStage;
-        member.stats = computeBattleStats(member.species.dexNumber, member.stage, member.species.weightKg);
-        member.hp = Math.min(member.stats.maxHp, member.hp + Math.max(0, member.stats.maxHp - oldMaxHp));
-        member.mp = Math.min(member.stats.maxMp, member.mp + Math.max(0, member.stats.maxMp - oldMaxMp));
-      }
+      // Recompute battle stats on every level up!
+      const oldMaxHp = member.stats.maxHp;
+      const oldMaxMp = member.stats.maxMp;
+      member.stats = computeBattleStats(member.species.dexNumber, member.level, member.species.weightKg);
+      member.hp = Math.min(member.stats.maxHp, member.hp + Math.max(0, member.stats.maxHp - oldMaxHp));
+      member.mp = Math.min(member.stats.maxMp, member.mp + Math.max(0, member.stats.maxMp - oldMaxMp));
 
       const nextSpecies = checkEvolution(member.species.id, member.level);
       if (nextSpecies) {
@@ -4776,9 +4755,7 @@ export class BattleScene {
         const preEvoMaxHp = member.stats.maxHp;
         const preEvoMaxMp = member.stats.maxMp;
         member.species = nextSpecies;
-        // Upon evolving, tier restarts at Learning of the new evolution window!
-        member.stage = getPokemonStage(member.level, nextSpecies.dexNumber);
-        member.stats = computeBattleStats(nextSpecies.dexNumber, member.stage, nextSpecies.weightKg);
+        member.stats = computeBattleStats(nextSpecies.dexNumber, member.level, nextSpecies.weightKg);
         member.hp = Math.min(member.stats.maxHp, member.hp + Math.max(0, member.stats.maxHp - preEvoMaxHp));
         member.mp = Math.min(member.stats.maxMp, member.mp + Math.max(0, member.stats.maxMp - preEvoMaxMp));
         evolvedTo = nextSpecies.name;
@@ -4786,7 +4763,7 @@ export class BattleScene {
       }
     }
 
-    return { leveledUp, stageUp, learnedMoves, evolvedFrom, evolvedTo, evolvedFromSpecies, evolvedToSpecies };
+    return { leveledUp, learnedMoves, evolvedFrom, evolvedTo, evolvedFromSpecies, evolvedToSpecies };
   }
 
   private switchParty(delta: number): void {
@@ -5610,19 +5587,19 @@ export class BattleScene {
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 13px sans-serif';
       ctx.fillText(
-        `#${String(pSp.dexNumber).padStart(3, '0')} ${pSp.name} [${STAGE_SHORT_LABELS[this.player.member.stage]}]  vs  #${String(eSp.dexNumber).padStart(3, '0')} ${eSp.name} [${STAGE_SHORT_LABELS[this.enemy.member.stage]}]`,
+        `#${String(pSp.dexNumber).padStart(3, '0')} ${pSp.name} [Lv.${this.player.member.level}]  vs  #${String(eSp.dexNumber).padStart(3, '0')} ${eSp.name} [Lv.${this.enemy.member.level}]`,
         width / 2,
         205,
       );
       ctx.fillStyle = '#38bdf8';
-      ctx.font = 'bold 11.5px ui-monospace, monospace';
+      ctx.font = 'bold 11.5px "Chakra Petch", "Space Grotesk", sans-serif';
       ctx.fillText(
         `HP ${ps.maxHp} • ATK ${ps.attack} • DEF ${ps.defense} • SP.A ${ps.spAttack} • SP.D ${ps.spDefense} • SPD ${ps.speed} (${ps.moveSpeed}px/s) • ACC ${ps.accuracy}`,
         width / 2,
         238,
       );
       ctx.fillStyle = '#93c5fd';
-      ctx.font = '12.5px sans-serif';
+      ctx.font = '12.5px "Space Grotesk", "Outfit", sans-serif';
       ctx.fillText('Press START to resume  •  Press SELECT for Party, Moves & Bag', width / 2, 272);
     }
   }
@@ -5642,9 +5619,9 @@ export class BattleScene {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = 'bold 11.5px "Chakra Petch", "Space Grotesk", sans-serif';
     ctx.fillText(
-      `${member.species.name} • ${STAGE_SHORT_LABELS[member.stage]}`,
+      `${member.species.name} • Lv.${member.level}`,
       x,
       y + 11,
     );
