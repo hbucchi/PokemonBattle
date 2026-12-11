@@ -181,22 +181,23 @@ export function getWeightSpeedFactor(weightKg: number): number {
 }
 
 /**
- * Stretched experience curve: requires earned XP per level (levels unlock new moves & evolutions).
+ * Generous, rewarding experience curve so all Pokémon gain higher XP, level up faster,
+ * unlock stronger attack patterns, and evolve smoothly.
  */
 export function xpRequiredForLevel(level: number): number {
   if (level <= 1) return 0;
-  return Math.round(2.2 * Math.pow(level, 3.15));
+  return Math.round(1.35 * Math.pow(level, 2.85));
 }
 
 /**
- * Game Boy experience gained from defeating an enemy Pokémon.
+ * High-yield battle experience gained from defeating an enemy Pokémon.
  */
 export function calcBattleXpReward(enemyDexNumber: number, enemyLevel: number, isRare: boolean): number {
   const b = getBaseStats(enemyDexNumber);
   const baseStatTotal = b.hp + b.attack + b.defense + b.spAttack + b.spDefense + b.speed;
-  const baseYield = Math.round(baseStatTotal * 0.36);
-  const rareBonus = isRare ? 1.5 : 1.0;
-  return Math.max(12, Math.round(((baseYield * enemyLevel) / 5) * rareBonus));
+  const baseYield = Math.round(baseStatTotal * 0.85);
+  const rareBonus = isRare ? 1.8 : 1.0;
+  return Math.max(36, Math.round(((baseYield * (enemyLevel + 2)) / 4.2) * rareBonus));
 }
 
 // Evolution stage lookup for Gen 1:

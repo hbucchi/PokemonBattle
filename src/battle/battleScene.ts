@@ -103,12 +103,37 @@ export interface SaveSlotSummary {
   savedAt?: number;
 }
 
+// Round circular stadium arena (centered at 360, 230 with smooth radial boundary)
 const ARENA = {
-  left: -160,
-  top: -60,
-  right: 880,
-  bottom: 520,
+  cx: 360,
+  cy: 230,
+  radius: 380,
+  left: 360 - 380,
+  top: 230 - 380,
+  right: 360 + 380,
+  bottom: 230 + 380,
 };
+
+function clampToRoundArena(x: number, y: number, margin = 0): { x: number; y: number } {
+  const maxR = Math.max(24, ARENA.radius - margin);
+  const dx = x - ARENA.cx;
+  const dy = y - ARENA.cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= maxR) return { x, y };
+  const s = maxR / (dist || 1);
+  return { x: ARENA.cx + dx * s, y: ARENA.cy + dy * s };
+}
+
+function isOutsideRoundArena(x: number, y: number, extraMargin = 0): boolean {
+  return Math.hypot(x - ARENA.cx, y - ARENA.cy) > ARENA.radius + extraMargin;
+}
+
+function randomPointInRoundArena(margin = 24): { x: number; y: number } {
+  const maxR = Math.max(24, ARENA.radius - margin);
+  const r = maxR * Math.sqrt(Math.random());
+  const a = Math.random() * Math.PI * 2;
+  return { x: ARENA.cx + Math.cos(a) * r, y: ARENA.cy + Math.sin(a) * r };
+}
 
 const PASSIVE_MP_PER_SEC = 1.0;
 const PASSIVE_STAMINA_PER_SEC = 2.5;
@@ -359,6 +384,24 @@ export class BattleScene {
       'pokeball_throw',
       'catch_success',
       'switch_pokemon',
+      'charge_aura',
+      'charge_special',
+      'charge_ready',
+      'ice_cast',
+      'psychic_cast',
+      'ghost_cast',
+      'rock_cast',
+      'wind_cast',
+      'poison_cast',
+      'dragon_cast',
+      'hyper_beam',
+      'homing_launch',
+      'sky_drop',
+      'dash_whoosh',
+      'jump_whoosh',
+      'fatality_singularity',
+      'fatality_frost_shatter',
+      'fatality_orbital_laser',
       'ui_dialog_blip',
       'sfx_room_door',
       'voice_finish_him',
@@ -2248,8 +2291,7 @@ export class BattleScene {
     y: number,
     r: number,
   ): { x: number; y: number; hit: BattleObstacle | null } {
-    let cx = Math.max(ARENA.left + r, Math.min(ARENA.right - r, x));
-    let cy = Math.max(ARENA.top + r, Math.min(ARENA.bottom - r, y));
+    let { x: cx, y: cy } = clampToRoundArena(x, y, r);
     let hitObs: BattleObstacle | null = null;
 
     for (let pass = 0; pass < 2; pass++) {
@@ -2261,12 +2303,11 @@ export class BattleScene {
         const d = Math.hypot(nx, ny);
         if (d < 1) {
           hitObs = obs;
-          const ux = d > 0.0001 ? nx / d : cx >= 360 ? -1 : 1;
+          const ux = d > 0.0001 ? nx / d : cx >= ARENA.cx ? -1 : 1;
           const uy = d > 0.0001 ? ny / d : 0;
-          cx = obs.x + ux * ex;
-          cy = obs.y + uy * ey;
-          cx = Math.max(ARENA.left + r, Math.min(ARENA.right - r, cx));
-          cy = Math.max(ARENA.top + r, Math.min(ARENA.bottom - r, cy));
+          const pushed = clampToRoundArena(obs.x + ux * ex, obs.y + uy * ey, r);
+          cx = pushed.x;
+          cy = pushed.y;
         }
       }
     }
@@ -2465,7 +2506,15 @@ export class BattleScene {
       } else {
         if (prev < 1.6 && fc.elapsed >= 1.6) {
           this.audio.stopActiveVoice();
-          if (fc.variant === 'fire_inferno' || fc.variant === 'bonfire_roast') {
+          if (fc.variant === 'black_hole') {
+            this.audio.playFatalitySfx('singularity', 0.78);
+          } else if (fc.variant === 'frost_shatter') {
+            this.audio.playFatalitySfx('frost_shatter', 0.78);
+          } else if (fc.variant === 'orbital_laser') {
+            this.audio.playFatalitySfx('orbital_laser', 0.8);
+          } else if (fc.variant === 'meteor_cataclysm') {
+            this.audio.playFatalitySfx('meteor_impact', 0.8);
+          } else if (fc.variant === 'fire_inferno' || fc.variant === 'bonfire_roast') {
             this.audio.playFatalitySfx('fire_inferno', 0.68);
           } else if (fc.variant === 'psychic_crush' || fc.variant === 'high_voltage') {
             this.audio.playFatalitySfx('shock_burst', 0.66);
@@ -2593,13 +2642,17 @@ export class BattleScene {
       return;
     }
 
-    if (this.isPaused || this.menuOpen) return;
+    if (this.isPaused || this.menuOpen) {
+      this.audio.stopChargeLoop();
+      return;
+    }
 
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
     // 3-second silent slow-motion whenever any Pokémon faints (wild, trainer, or player)!
     if (this.koSlowMoTimer > 0) {
+      this.audio.stopChargeLoop();
       this.koSlowMoTimer -= dt;
       const slowDt = dt * 0.16;
       const fainted = this.pendingKoSide === 'enemy' ? this.enemy : this.player;
@@ -2740,27 +2793,32 @@ export class BattleScene {
       }
     }
 
-    // Hold CHARGE (upper button) to speed up Energy & Stamina recovery
+    // Hold CHARGE (upper button) to speed up Energy & Stamina recovery with rising cinematic aura audio!
     const wantsCharge = this.input.isHeld('charge') && !f.castingMove && f.z <= 0.5 && f.dashTimer <= 0;
     f.isCharging = wantsCharge;
     if (f.isCharging) {
-      f.vx *= 0.75;
-      f.vy *= 0.75;
+      const brake = Math.exp(-10 * dt);
+      f.vx *= brake;
+      f.vy *= brake;
       const chargeRate = getChargeMpPerSec(f.member.level);
       f.member.mp = Math.min(f.member.stats.maxMp, f.member.mp + chargeRate * dt);
       f.member.stamina = Math.min(f.member.stats.maxStamina, f.member.stamina + chargeRate * 1.15 * dt);
-      if (Math.random() < 0.55) {
+      this.audio.startChargeLoop('aura', 0.28);
+      this.audio.updateChargeLoop('aura', f.member.mp / Math.max(1, f.member.stats.maxMp));
+      if (Math.random() < 0.65) {
         this.particles.push({
-          x: f.x + (Math.random() - 0.5) * 32,
+          x: f.x + (Math.random() - 0.5) * 34,
           y: f.y + 12,
           vx: (Math.random() - 0.5) * 14,
-          vy: -80 - Math.random() * 65,
-          radius: 2.5 + Math.random() * 2,
-          color: Math.random() < 0.5 ? '#38bdf8' : '#fb923c',
-          life: 0.35,
-          maxLife: 0.35,
+          vy: -85 - Math.random() * 75,
+          radius: 2.5 + Math.random() * 2.2,
+          color: Math.random() < 0.5 ? '#38bdf8' : '#fef08a',
+          life: 0.36,
+          maxLife: 0.36,
         });
       }
+    } else {
+      this.audio.stopChargeLoop('aura');
     }
 
     // JUMP / FLY (lower button — spends Stamina on jump; Flying-types hold JMP to hover!)
@@ -2775,8 +2833,9 @@ export class BattleScene {
         f.member.stamina -= JUMP_STAMINA_COST;
         f.vz = f.member.stats.jumpVelocity;
         f.isCharging = false;
-        this.audio.play('dash_tackle', 0.16);
-        this.spawnBurst(f.x, f.y + 10, '#e2e8f0', 7);
+        this.audio.stopChargeLoop('aura');
+        this.audio.play('jump_whoosh', 0.28);
+        this.spawnBurst(f.x, f.y + 10, '#e2e8f0', 8);
         if (move.x !== 0 || move.y !== 0) {
           f.vx = move.x * f.member.stats.moveSpeed * 1.25;
           f.vy = move.y * f.member.stats.moveSpeed * 1.25;
@@ -2809,6 +2868,7 @@ export class BattleScene {
       } else {
         f.member.stamina -= DASH_STAMINA_COST;
         f.isCharging = false;
+        this.audio.stopChargeLoop('aura');
         f.dashCharges = Math.max(0, f.dashCharges - 1);
         if (f.dashRegenTimer <= 0) {
           f.dashRegenTimer = DASH_COOLDOWN;
@@ -2822,19 +2882,25 @@ export class BattleScene {
         f.dashDirY = rawDy / mag;
         f.facingX = f.dashDirX;
         f.facingY = f.dashDirY;
-        this.audio.playContextualAttack('lunge', 0.25);
-        this.spawnBurst(f.x, f.y, '#c084fc', 12);
+        this.audio.play('dash_whoosh', 0.34);
+        this.spawnBurst(f.x, f.y, '#c084fc', 14);
         this.spawnText(f.x, f.y - 26, 'DASH!', '#e9d5ff', 0.9);
       }
     }
 
-    // Directional movement — Poké Arena 2D snappy 60 FPS kinetic feel (slightly slowed while charging a Special Attack!)
+    // Fluid Google Labs–style kinetic movement with smooth exponential damping (zero jerky snapping!)
     if (f.dashTimer <= 0 && !f.castingMove && !f.isCharging) {
       const airBoost = f.z > 1 ? 1.18 : 1.0;
       const chargeSlow = f.specialChargeTime > 0.14 ? 0.78 : 1.0;
-      const speed = f.member.stats.moveSpeed * 1.18 * airBoost * chargeSlow;
-      f.vx = move.x * speed;
-      f.vy = move.y * speed;
+      const speed = f.member.stats.moveSpeed * 1.2 * airBoost * chargeSlow;
+      const targetVx = move.x * speed;
+      const targetVy = move.y * speed;
+      const accel = move.x !== 0 || move.y !== 0 ? 18 : 14;
+      const blend = 1 - Math.exp(-accel * dt);
+      f.vx += (targetVx - f.vx) * blend;
+      f.vy += (targetVy - f.vy) * blend;
+      if (Math.abs(f.vx) < 1 && targetVx === 0) f.vx = 0;
+      if (Math.abs(f.vy) < 1 && targetVy === 0) f.vy = 0;
       if (move.x !== 0 || move.y !== 0) {
         f.facingX = move.x;
         f.facingY = move.y;
@@ -2844,6 +2910,7 @@ export class BattleScene {
     // BASIC ATTACK (left button) — fires Slot 0 basic physical attack (free)
     if (this.input.wasPressed('basicAttack') && !f.castingMove) {
       f.isCharging = false;
+      this.audio.stopChargeLoop();
       f.specialChargeTime = 0;
       f.pendingChargeMult = 1.0;
       const basicId = f.member.equippedMoves[0];
@@ -2871,6 +2938,11 @@ export class BattleScene {
         const prevT = f.specialChargeTime;
         f.specialChargeTime = Math.min(MAX_SPECIAL_CHARGE, f.specialChargeTime + dt);
 
+        if (f.specialChargeTime > 0.08) {
+          this.audio.startChargeLoop('special', 0.3);
+          this.audio.updateChargeLoop('special', f.specialChargeTime / MAX_SPECIAL_CHARGE);
+        }
+
         // Progressively commit energy while charging (lost if interrupted by a hit or released early!)
         if (costs.en > 0 && f.specialChargeTime > 0.08) {
           const targetPaid = costs.en * Math.min(1, f.specialChargeTime / Math.max(0.45, minCharge || 0.75));
@@ -2882,16 +2954,16 @@ export class BattleScene {
           }
         }
 
-        if (f.specialChargeTime > 0.12 && Math.random() < 0.48) {
+        if (f.specialChargeTime > 0.12 && Math.random() < 0.56) {
           const ang = Math.random() * Math.PI * 2;
-          const dist = 28 + Math.random() * 14;
+          const dist = 28 + Math.random() * 16;
           const ready = f.specialChargeTime >= minCharge;
           this.particles.push({
             x: f.x + Math.cos(ang) * dist,
             y: f.y - f.z + Math.sin(ang) * dist * 0.7,
-            vx: -Math.cos(ang) * 70,
-            vy: -Math.sin(ang) * 55,
-            radius: f.specialChargeTime >= MAX_SPECIAL_CHARGE ? 3.8 : ready ? 3.0 : 2.3,
+            vx: -Math.cos(ang) * 78,
+            vy: -Math.sin(ang) * 60,
+            radius: f.specialChargeTime >= MAX_SPECIAL_CHARGE ? 4.0 : ready ? 3.1 : 2.3,
             color:
               f.specialChargeTime >= MAX_SPECIAL_CHARGE
                 ? '#fde047'
@@ -2903,17 +2975,18 @@ export class BattleScene {
           });
         }
         if (minCharge > 0 && prevT < minCharge && f.specialChargeTime >= minCharge) {
-          this.spawnBurst(f.x, f.y - f.z, moveDef?.color ?? '#38bdf8', 8);
-          this.spawnText(f.x, f.y - f.z - 28, 'READY!', '#38bdf8', 0.85);
-          this.audio.play('ui_dialog_blip', 0.16);
+          this.spawnBurst(f.x, f.y - f.z, moveDef?.color ?? '#38bdf8', 10);
+          this.spawnText(f.x, f.y - f.z - 28, 'READY!', '#38bdf8', 0.88);
+          this.audio.play('charge_ready', 0.34);
         }
         if (prevT < MAX_SPECIAL_CHARGE && f.specialChargeTime >= MAX_SPECIAL_CHARGE) {
-          this.spawnBurst(f.x, f.y - f.z, '#fde047', 12);
-          this.spawnText(f.x, f.y - f.z - 32, 'MAX CHARGE!', '#fde047', 0.92);
-          this.audio.play('switch_pokemon', 0.2);
+          this.spawnBurst(f.x, f.y - f.z, '#fde047', 14);
+          this.spawnText(f.x, f.y - f.z - 32, 'MAX CHARGE!', '#fde047', 0.95);
+          this.audio.play('charge_ready', 0.42);
         }
       }
     } else if (!holdingSpecial && (f.specialChargeTime > 0 || this.input.wasPressed('attack'))) {
+      this.audio.stopChargeLoop('special');
       const held = f.specialChargeTime;
       const paidEn = f.specialChargePaidEn;
       f.specialChargeTime = 0;
@@ -2929,7 +3002,7 @@ export class BattleScene {
             if (minCharge > 0 && held < minCharge) {
               // Released a strong attack before minimum charge — fizzles and spent mana is lost!
               this.spawnText(f.x, f.y - f.z - 30, 'HOLD LONGER!', '#fb923c', 0.88);
-              this.audio.play('hit_normal', 0.12);
+              this.audio.play('hit_normal', 0.14);
             } else {
               // Credit already-committed charge mana into f.member.mp right before tryUseMove deducts full cost
               f.member.mp = Math.min(f.member.stats.maxMp, f.member.mp + paidEn);
@@ -3028,36 +3101,55 @@ export class BattleScene {
   }
 
   private playMoveCastSfx(move: MoveDef, isDashLunge = false): void {
+    const pattern = getMoveSpecialPattern(move);
     if (isDashLunge || move.archetype === 'dash') {
-      this.audio.playContextualAttack('lunge', 0.28);
+      this.audio.playContextualAttack('lunge', 0.34);
       return;
     }
     if (move.category === 'physical' && move.archetype === 'melee') {
-      this.audio.playContextualAttack('slash', 0.27);
+      this.audio.playContextualAttack('slash', 0.32);
       return;
     }
-    if (move.vfxStyle === 'fire' || move.vfxStyle === 'fire_blast' || move.type === 'fire') {
-      this.audio.playContextualAttack('fire', 0.3);
-    } else if (move.vfxStyle === 'electric' || move.vfxStyle === 'thunder_sky' || move.type === 'electric') {
-      this.audio.playContextualAttack('shock', 0.28);
+    if (pattern === 'guided_barrage') {
+      this.audio.playContextualAttack('homing', 0.36);
+      return;
+    }
+    if (pattern === 'area_eruption' || pattern === 'sky_drop') {
+      this.audio.playContextualAttack('sky_drop', 0.36);
+      return;
+    }
+    if (move.vfxStyle === 'fire_blast' || (move.type === 'fire' && (move.archetype === 'beam' || move.power >= 85))) {
+      this.audio.playContextualAttack('fire_beam', 0.36);
+    } else if (move.vfxStyle === 'fire' || move.type === 'fire') {
+      this.audio.playContextualAttack('fire', 0.34);
+    } else if (move.vfxStyle === 'thunder_sky' || (move.type === 'electric' && (move.archetype === 'beam' || move.power >= 85))) {
+      this.audio.playContextualAttack('electric_beam', 0.36);
+    } else if (move.vfxStyle === 'electric' || move.type === 'electric') {
+      this.audio.playContextualAttack('shock', 0.34);
     } else if (move.vfxStyle === 'hyper' || move.vfxStyle === 'explosion' || move.sizeTier === 'huge') {
-      this.audio.playContextualAttack('blast', 0.32);
+      this.audio.playContextualAttack('blast', 0.38);
+    } else if (move.type === 'dragon') {
+      this.audio.playContextualAttack('dragon', 0.36);
+    } else if (move.type === 'ghost') {
+      this.audio.playContextualAttack('ghost', 0.34);
+    } else if (move.type === 'grass' || move.type === 'bug') {
+      this.audio.playContextualAttack('grass', 0.33);
     } else if (move.type === 'water') {
-      this.audio.playContextualAttack('water', 0.28);
+      this.audio.playContextualAttack('water', 0.34);
     } else if (move.type === 'ice') {
-      this.audio.playContextualAttack('ice', 0.27);
+      this.audio.playContextualAttack('ice', 0.33);
     } else if (move.type === 'rock' || move.type === 'ground') {
-      this.audio.playContextualAttack('rock', 0.3);
+      this.audio.playContextualAttack('rock', 0.35);
     } else if (move.type === 'flying') {
-      this.audio.playContextualAttack('wind', 0.28);
-    } else if (move.type === 'psychic' || move.type === 'ghost' || move.type === 'fairy') {
-      this.audio.playContextualAttack('psychic', 0.28);
+      this.audio.playContextualAttack('wind', 0.34);
+    } else if (move.type === 'psychic' || move.type === 'fairy') {
+      this.audio.playContextualAttack('psychic', 0.34);
     } else if (move.type === 'poison') {
-      this.audio.playContextualAttack('poison', 0.28);
+      this.audio.playContextualAttack('poison', 0.34);
     } else if (move.archetype === 'projectile' || move.archetype === 'beam' || move.archetype === 'aoe') {
-      this.audio.playContextualAttack('blast', 0.28);
+      this.audio.playContextualAttack('blast', 0.34);
     } else {
-      this.audio.playContextualAttack('slash', 0.26);
+      this.audio.playContextualAttack('slash', 0.3);
     }
   }
 
@@ -3107,11 +3199,12 @@ export class BattleScene {
       }
       const ambushDist = target.member.species.radius + fighter.member.species.radius + 26;
       const r = fighter.member.species.radius;
-      const safeTp = this.pushPointOutOfObstacles(
-        Math.max(ARENA.left + r + 8, Math.min(ARENA.right - r - 8, target.x + Math.cos(flankAngle) * ambushDist)),
-        Math.max(ARENA.top + r + 8, Math.min(ARENA.bottom - r - 8, target.y + Math.sin(flankAngle) * ambushDist)),
-        r,
+      const clampedTp = clampToRoundArena(
+        target.x + Math.cos(flankAngle) * ambushDist,
+        target.y + Math.sin(flankAngle) * ambushDist,
+        r + 8,
       );
+      const safeTp = this.pushPointOutOfObstacles(clampedTp.x, clampedTp.y, r);
       fighter.teleportTargetX = safeTp.x;
       fighter.teleportTargetY = safeTp.y;
       fighter.teleportTimer = 0.24;
@@ -3364,18 +3457,13 @@ export class BattleScene {
         radius: dropRadius,
       };
       const margin = dropRadius + 16;
-      const clampX = (val: number) => Math.max(ARENA.left + margin, Math.min(ARENA.right - margin, val));
-      const clampY = (val: number) => Math.max(ARENA.top + margin, Math.min(ARENA.bottom - margin, val));
-
       const spots: Array<{ x: number; y: number }> = [
-        {
-          x: clampX(target.x + (Math.random() - 0.5) * 64),
-          y: clampY(target.y + (Math.random() - 0.5) * 52),
-        },
-        {
-          x: clampX(ARENA.left + margin + Math.random() * (ARENA.right - ARENA.left - margin * 2)),
-          y: clampY(ARENA.top + margin + Math.random() * (ARENA.bottom - ARENA.top - margin * 2)),
-        },
+        clampToRoundArena(
+          target.x + (Math.random() - 0.5) * 64,
+          target.y + (Math.random() - 0.5) * 52,
+          margin,
+        ),
+        randomPointInRoundArena(margin),
       ];
       for (const spot of spots) {
         this.attacks.push({
@@ -3395,6 +3483,131 @@ export class BattleScene {
           pattern: 'sky_drop',
           skyFallDelay: 2.0,
           skyImpacted: false,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'guided_barrage') {
+      // High-tier guided homing missile barrage: 3–4 orbs fan out and curve smoothly onto the opponent!
+      const baseAngle = Math.atan2(fighter.castDirY, fighter.castDirX);
+      const count = move.power >= 100 ? 4 : 3;
+      const spread = 0.62;
+      const spd = Math.max(250, Math.min(340, move.speed || 295));
+      const orbMove: MoveDef = {
+        ...move,
+        archetype: 'projectile',
+        sizeTier: 'medium',
+        power: Math.round(move.power * (count === 4 ? 0.56 : 0.66)),
+        speed: spd,
+        range: 520,
+        radius: 11,
+      };
+      for (let i = 0; i < count; i++) {
+        const frac = count > 1 ? i / (count - 1) - 0.5 : 0;
+        const ang = baseAngle + frac * spread;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        this.attacks.push({
+          id: this.nextAttackId++,
+          move: orbMove,
+          ownerIsEnemy: fighter.isEnemy,
+          x: fighter.x + dx * (fighter.member.species.radius + 10),
+          y: fighter.y + dy * (fighter.member.species.radius + 10),
+          vx: dx * spd,
+          vy: dy * spd,
+          dirX: dx,
+          dirY: dy,
+          initDirX: fighter.castDirX,
+          initDirY: fighter.castDirY,
+          elapsed: 0,
+          duration: 2.2,
+          distanceTraveled: 0,
+          hasHit: false,
+          pattern: 'guided_barrage',
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'area_eruption') {
+      // High-tier area-damage chain: 3 staggered erupting shockwave zones tracking across the target zone!
+      const target = fighter.isEnemy ? this.player : this.enemy;
+      const zoneRadius = 42;
+      const zoneMove: MoveDef = {
+        ...move,
+        archetype: 'aoe',
+        sizeTier: 'large',
+        power: Math.round(move.power * 0.72),
+        radius: zoneRadius,
+      };
+      const margin = zoneRadius + 14;
+      const baseAngle = Math.atan2(target.y - fighter.y, target.x - fighter.x);
+      const spots = [
+        clampToRoundArena(target.x, target.y, margin),
+        clampToRoundArena(target.x + Math.cos(baseAngle + 1.05) * 76, target.y + Math.sin(baseAngle + 1.05) * 76, margin),
+        clampToRoundArena(target.x + Math.cos(baseAngle - 1.05) * 76, target.y + Math.sin(baseAngle - 1.05) * 76, margin),
+      ];
+      spots.forEach((spot, idx) => {
+        const delay = 0.75 + idx * 0.32;
+        this.attacks.push({
+          id: this.nextAttackId++,
+          move: zoneMove,
+          ownerIsEnemy: fighter.isEnemy,
+          x: spot.x,
+          y: spot.y,
+          vx: 0,
+          vy: 0,
+          dirX: fighter.castDirX,
+          dirY: fighter.castDirY,
+          elapsed: 0,
+          duration: delay + 0.55,
+          distanceTraveled: 0,
+          hasHit: false,
+          pattern: 'area_eruption',
+          skyFallDelay: delay,
+          skyImpacted: false,
+        });
+      });
+      return;
+    }
+
+    if (pattern === 'spiral_vortex') {
+      // High-tier swirling 6-bolt expanding spiral wave!
+      const baseAngle = Math.atan2(fighter.castDirY, fighter.castDirX);
+      const bolts = 6;
+      const spd = Math.max(220, Math.min(300, move.speed || 260));
+      const boltMove: MoveDef = {
+        ...move,
+        archetype: 'projectile',
+        sizeTier: 'medium',
+        power: Math.round(move.power * 0.58),
+        speed: spd,
+        range: 460,
+        radius: 10,
+      };
+      for (let i = 0; i < bolts; i++) {
+        const ang = baseAngle + (Math.PI * 2 * i) / bolts;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        this.attacks.push({
+          id: this.nextAttackId++,
+          move: boltMove,
+          ownerIsEnemy: fighter.isEnemy,
+          x: fighter.x + dx * (fighter.member.species.radius + 8),
+          y: fighter.y + dy * (fighter.member.species.radius + 8),
+          vx: dx * spd,
+          vy: dy * spd,
+          dirX: dx,
+          dirY: dy,
+          initDirX: dx,
+          initDirY: dy,
+          helixSign: i % 2 === 0 ? 1 : -1,
+          elapsed: 0,
+          duration: 1.8,
+          distanceTraveled: 0,
+          hasHit: false,
+          pattern: 'spiral_vortex',
         });
       }
       return;
@@ -3681,9 +3894,8 @@ export class BattleScene {
       return;
     }
 
-    // Check if player is near an arena wall -> push in to corner them!
-    const playerNearWall =
-      p.x < ARENA.left + 95 || p.x > ARENA.right - 95 || p.y < ARENA.top + 85 || p.y > ARENA.bottom - 85;
+    // Check if player is near the round arena perimeter -> push in to corner them!
+    const playerNearWall = Math.hypot(p.x - ARENA.cx, p.y - ARENA.cy) > ARENA.radius - 95;
     // Check if enemy needs space to charge Energy -> retreat!
     const wantsSpace = e.member.mp < e.member.stats.maxMp * 0.3 && iq > 0.3;
 
@@ -3771,11 +3983,8 @@ export class BattleScene {
       if (f.digTimer <= 0) {
         const target = f.isEnemy ? this.player : this.enemy;
         const r = f.member.species.radius;
-        const safeDig = this.pushPointOutOfObstacles(
-          Math.max(ARENA.left + r + 12, Math.min(ARENA.right - r - 12, target.x)),
-          Math.max(ARENA.top + r + 12, Math.min(ARENA.bottom - r - 12, target.y)),
-          r,
-        );
+        const clampedDig = clampToRoundArena(target.x, target.y, r + 12);
+        const safeDig = this.pushPointOutOfObstacles(clampedDig.x, clampedDig.y, r);
         f.digTargetX = safeDig.x;
         f.digTargetY = safeDig.y;
         f.digPhase = 'telegraph';
@@ -3886,8 +4095,9 @@ export class BattleScene {
     }
 
     const r = f.member.species.radius;
-    f.x = Math.max(ARENA.left + r, Math.min(ARENA.right - r, f.x));
-    f.y = Math.max(ARENA.top + r, Math.min(ARENA.bottom - r, f.y));
+    const clampedPos = clampToRoundArena(f.x, f.y, r);
+    f.x = clampedPos.x;
+    f.y = clampedPos.y;
     this.resolveFighterObstacles(f);
   }
 
@@ -3995,6 +4205,30 @@ export class BattleScene {
           a.vy = (a.vy / mag) * speed;
           a.dirX = a.vx / speed;
           a.dirY = a.vy / speed;
+        } else if (a.pattern === 'guided_barrage' && a.elapsed < 1.65) {
+          // Smooth guided missiles: accelerate & curve gracefully toward opponent with wider tracking arc
+          const curAngle = Math.atan2(a.vy, a.vx);
+          const desiredAngle = Math.atan2(target.y - a.y, target.x - a.x);
+          let diff = desiredAngle - curAngle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const turnRate = a.elapsed < 0.16 ? 1.4 : 4.2;
+          const maxStep = turnRate * dt;
+          const nextAngle = curAngle + Math.max(-maxStep, Math.min(maxStep, diff));
+          const boostedSpeed = Math.min(speed * 1.18, speed * (1 + a.elapsed * 0.25));
+          a.dirX = Math.cos(nextAngle);
+          a.dirY = Math.sin(nextAngle);
+          a.vx = a.dirX * boostedSpeed;
+          a.vy = a.dirY * boostedSpeed;
+        } else if (a.pattern === 'spiral_vortex') {
+          // Gently curve each vortex bolt in a hypnotic expanding spiral
+          const curAngle = Math.atan2(a.vy, a.vx);
+          const spin = (a.helixSign ?? 1) * 1.65 * dt;
+          const nextAngle = curAngle + spin;
+          a.dirX = Math.cos(nextAngle);
+          a.dirY = Math.sin(nextAngle);
+          a.vx = a.dirX * speed;
+          a.vy = a.dirY * speed;
         } else if (a.pattern === 'homing_30' && a.elapsed < 1.15) {
           // Gently home toward target, NEVER curving > 30° from initial launch angle and NEVER reversing!
           const initAngle = Math.atan2(a.initDirY ?? a.dirY, a.initDirX ?? a.dirX);
@@ -4046,28 +4280,28 @@ export class BattleScene {
           continue;
         }
 
-        const trailChance = a.pattern === 'single_blast' ? 0.92 : 0.65;
+        const trailChance = a.pattern === 'single_blast' || a.pattern === 'guided_barrage' ? 0.92 : 0.68;
         if (Math.random() < trailChance) {
           this.particles.push({
             x: a.x + (Math.random() - 0.5) * 6,
             y: a.y + (Math.random() - 0.5) * 6,
             vx: -a.vx * 0.14 + (Math.random() - 0.5) * 26,
             vy: -a.vy * 0.14 + (Math.random() - 0.5) * 26,
-            radius: a.pattern === 'single_blast' ? 4 : 3,
-            color: a.pattern === 'single_blast' && Math.random() < 0.4 ? a.move.coreColor : a.move.color,
-            life: 0.22,
-            maxLife: 0.22,
+            radius: a.pattern === 'guided_barrage' ? 4.2 : a.pattern === 'single_blast' ? 4 : 3,
+            color: (a.pattern === 'single_blast' || a.pattern === 'guided_barrage') && Math.random() < 0.45 ? a.move.coreColor : a.move.color,
+            life: 0.24,
+            maxLife: 0.24,
           });
         }
-      } else if (a.pattern === 'sky_drop') {
-        // Stay anchored at the highlighted danger zone; trigger impact after 2.0s!
+      } else if (a.pattern === 'sky_drop' || a.pattern === 'area_eruption') {
+        // Stay anchored at the highlighted danger zone; trigger impact after delay!
         const delay = a.skyFallDelay ?? 2.0;
         if (!a.skyImpacted && a.elapsed >= delay) {
           a.skyImpacted = true;
-          this.audio.play('aoe_burst', 0.34);
-          this.triggerShake(0.22, 6);
-          this.spawnBurst(a.x, a.y, a.move.color, 20);
-          this.spawnBurst(a.x, a.y, a.move.coreColor, 12);
+          this.audio.play('aoe_burst', 0.36);
+          this.triggerShake(0.24, 6.5);
+          this.spawnBurst(a.x, a.y, a.move.color, 22);
+          this.spawnBurst(a.x, a.y, a.move.coreColor, 14);
         }
       } else if (a.move.archetype === 'dash' || a.move.archetype === 'aoe') {
         a.x = owner.x;
@@ -4125,11 +4359,7 @@ export class BattleScene {
 
       const outOfBounds =
         a.move.archetype === 'projectile' &&
-        (a.x < ARENA.left ||
-          a.x > ARENA.right ||
-          a.y < ARENA.top ||
-          a.y > ARENA.bottom ||
-          a.distanceTraveled >= a.move.range);
+        (isOutsideRoundArena(a.x, a.y, 12) || a.distanceTraveled >= a.move.range);
 
       if (a.elapsed >= a.duration || outOfBounds) {
         this.attacks.splice(i, 1);
@@ -4140,9 +4370,9 @@ export class BattleScene {
   private checkAttackHit(a: ActiveAttack, target: Fighter): boolean {
     const tr = target.member.species.radius;
 
-    if (a.pattern === 'sky_drop') {
+    if (a.pattern === 'sky_drop' || a.pattern === 'area_eruption') {
       const delay = a.skyFallDelay ?? 2.0;
-      if (a.elapsed < delay || a.elapsed > delay + 0.28) return false;
+      if (a.elapsed < delay || a.elapsed > delay + 0.3) return false;
       return Math.hypot(target.x - a.x, target.y - a.y) <= a.move.radius + tr;
     }
 
@@ -4632,7 +4862,7 @@ export class BattleScene {
         continue;
       }
 
-      if (b.elapsed > 1.2 || b.x < ARENA.left || b.x > ARENA.right || b.y < ARENA.top || b.y > ARENA.bottom) {
+      if (b.elapsed > 1.2 || isOutsideRoundArena(b.x, b.y, 16)) {
         this.pokeballs.splice(i, 1);
       }
     }
@@ -4762,12 +4992,12 @@ export class BattleScene {
       return;
     }
 
-    const smooth = 0.16;
-    this.battleCamZoom += (desiredZoom - this.battleCamZoom) * smooth;
+    const smoothZoom = 0.1;
+    this.battleCamZoom += (desiredZoom - this.battleCamZoom) * smoothZoom;
     const curTargetX = centerX - (width * 0.5) / this.battleCamZoom;
     const curTargetY = centerY - screenMidY / this.battleCamZoom;
-    this.battleCamX += (curTargetX - this.battleCamX) * 0.22;
-    this.battleCamY += (curTargetY - this.battleCamY) * 0.22;
+    this.battleCamX += (curTargetX - this.battleCamX) * 0.14;
+    this.battleCamY += (curTargetY - this.battleCamY) * 0.14;
   }
 
   public render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -4971,36 +5201,33 @@ export class BattleScene {
   ): void {
     ctx.save();
     ctx.translate(x, y);
-    const pulse = 0.85 + Math.sin(progress * Math.PI * 10) * 0.15;
 
-    // Dark fractured crater shadow
-    ctx.fillStyle = `rgba(28, 25, 23, ${0.42 + progress * 0.35})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 44 * pulse, 24 * pulse, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Jagged radial fissure cracks on the arena floor
+    // Jagged radial tectonic fissure cracks on the arena floor (zero ellipses/circles!)
     ctx.strokeStyle = '#1c1917';
-    ctx.lineWidth = 3;
-    const rays = 8;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    const rays = 9;
     for (let i = 0; i < rays; i++) {
       const ang = (Math.PI * 2 * i) / rays + 0.25;
-      const len = (22 + (i % 2) * 14) * (0.65 + progress * 0.55);
-      const midX = Math.cos(ang + 0.18) * (len * 0.5);
-      const midY = Math.sin(ang + 0.18) * (len * 0.3);
+      const len = (24 + (i % 3) * 12) * (0.6 + progress * 0.65);
+      const midX = Math.cos(ang + 0.2) * (len * 0.5);
+      const midY = Math.sin(ang + 0.2) * (len * 0.34);
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(midX, midY);
-      ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len * 0.58);
+      ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len * 0.64);
       ctx.stroke();
-    }
 
-    // Glowing warning ring right before eruption
-    ctx.strokeStyle = `rgba(251, 146, 60, ${0.5 + progress * 0.5})`;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 52 * pulse, 28 * pulse, 0, 0, Math.PI * 2);
-    ctx.stroke();
+      // Glowing magma/earth warning vein right before eruption
+      ctx.strokeStyle = `rgba(251, 146, 60, ${0.4 + progress * 0.6})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(midX, midY);
+      ctx.stroke();
+      ctx.strokeStyle = '#1c1917';
+      ctx.lineWidth = 3.2;
+    }
     ctx.restore();
   }
 
@@ -5008,58 +5235,105 @@ export class BattleScene {
     const theme = this.currentEncounter.arenaTheme;
     const floorImg = getBattleObstacleSprite(theme === 'gym' ? 'tile_floor_lab' : 'bf_grass_floor');
     const floorPattern = floorImg ? ctx.createPattern(floorImg, 'repeat') : null;
+    const { cx, cy, radius } = ARENA;
 
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
 
-    // Extended surrounding backdrop so zoomed/shifted views across the spacious 1040x580 arena never show blank edges
-    const padBg = 640;
-    const arenaW = ARENA.right - ARENA.left;
-    const arenaH = ARENA.bottom - ARENA.top;
-    if (floorPattern) {
-      ctx.fillStyle = floorPattern;
-      ctx.fillRect(ARENA.left - padBg, ARENA.top - padBg, arenaW + padBg * 2, arenaH + padBg * 2);
-      // Slightly shade outside the playable bounds so the battle boundary stays readable
-      ctx.fillStyle = theme === 'gym' ? 'rgba(15, 23, 42, 0.52)' : 'rgba(10, 36, 18, 0.45)';
-      ctx.fillRect(ARENA.left - padBg, ARENA.top - padBg, arenaW + padBg * 2, padBg);
-      ctx.fillRect(ARENA.left - padBg, ARENA.bottom, arenaW + padBg * 2, padBg);
-      ctx.fillRect(ARENA.left - padBg, ARENA.top, padBg, arenaH);
-      ctx.fillRect(ARENA.right, ARENA.top, padBg, arenaH);
+    // Deep atmospheric outer surround outside the round stadium
+    const padBg = 900;
+    const outerGrad = ctx.createRadialGradient(cx, cy, radius * 0.85, cx, cy, radius + 380);
+    if (theme === 'gym') {
+      outerGrad.addColorStop(0, '#1e293b');
+      outerGrad.addColorStop(0.5, '#0f172a');
+      outerGrad.addColorStop(1, '#060a14');
+    } else if (theme === 'forest') {
+      outerGrad.addColorStop(0, '#143321');
+      outerGrad.addColorStop(0.5, '#0b1f14');
+      outerGrad.addColorStop(1, '#050e09');
     } else {
-      ctx.fillStyle = theme === 'gym' ? '#27272a' : theme === 'forest' ? '#14291d' : '#1b3824';
-      ctx.fillRect(ARENA.left - padBg, ARENA.top - padBg, arenaW + padBg * 2, arenaH + padBg * 2);
-      ctx.fillStyle = theme === 'gym' ? '#57534e' : theme === 'forest' ? '#244a32' : '#3b7a44';
-      ctx.fillRect(ARENA.left, ARENA.top, arenaW, arenaH);
+      outerGrad.addColorStop(0, '#1a4026');
+      outerGrad.addColorStop(0.5, '#0d2616');
+      outerGrad.addColorStop(1, '#06130b');
     }
+    ctx.fillStyle = outerGrad;
+    ctx.fillRect(cx - radius - padBg, cy - radius - padBg, (radius + padBg) * 2, (radius + padBg) * 2);
 
-    // Poké Arena 2D Stadium Markings (crisp midfield line + center Poké Ball battle ring!)
-    const midX = (ARENA.left + ARENA.right) * 0.5;
-    const midY = (ARENA.top + ARENA.bottom) * 0.5;
-    ctx.strokeStyle = theme === 'gym' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 3;
+    // Subtle outer curb shadow beneath the round stadium disc
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(midX, ARENA.top + 8);
-    ctx.lineTo(midX, ARENA.bottom - 8);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(midX, midY, 82, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(midX, midY, 22, 0, Math.PI * 2);
-    ctx.stroke();
-
+    ctx.arc(cx, cy, radius + 16, 0, Math.PI * 2);
+    ctx.fillStyle = theme === 'gym' ? 'rgba(56, 189, 248, 0.12)' : 'rgba(74, 222, 128, 0.14)';
+    ctx.fill();
     ctx.restore();
 
-    // Draw AI-generated untrespassable ground Lakes on the battlefield floor!
+    // Clipped ROUND stadium playable floor
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.clip();
+
+    if (floorPattern) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = floorPattern;
+      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    } else {
+      ctx.fillStyle = theme === 'gym' ? '#475569' : theme === 'forest' ? '#244a32' : '#3b7a44';
+      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    }
+
+    // Soft Google Labs–inspired luminous spotlight gradient across the round floor
+    const floorGlow = ctx.createRadialGradient(cx, cy - 20, 20, cx, cy, radius);
+    if (theme === 'gym') {
+      floorGlow.addColorStop(0, 'rgba(186, 230, 253, 0.14)');
+      floorGlow.addColorStop(0.68, 'rgba(15, 23, 42, 0.04)');
+      floorGlow.addColorStop(1, 'rgba(2, 6, 23, 0.38)');
+    } else {
+      floorGlow.addColorStop(0, 'rgba(254, 249, 195, 0.14)');
+      floorGlow.addColorStop(0.68, 'rgba(20, 83, 45, 0.04)');
+      floorGlow.addColorStop(1, 'rgba(5, 22, 12, 0.36)');
+    }
+    ctx.fillStyle = floorGlow;
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+
+    // Clean stadium midfield line & subtle inner court arc (clipped to round arena)
+    ctx.strokeStyle = theme === 'gym' ? 'rgba(224, 242, 254, 0.24)' : 'rgba(240, 253, 244, 0.22)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - radius + 12);
+    ctx.lineTo(cx, cy + radius - 12);
+    ctx.stroke();
+
+    // Subtle decorative diamond emblem at dead-center of the stadium (no circle!)
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 36);
+    ctx.lineTo(cx + 36, cy);
+    ctx.lineTo(cx, cy + 36);
+    ctx.lineTo(cx - 36, cy);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Draw ground Lakes inside the clipped round arena
     for (const obs of this.obstacles) {
       if (obs.kind === 'lake') {
         this.drawBattleObstacleSprite(ctx, obs);
       }
     }
+    ctx.restore();
 
-    ctx.strokeStyle = theme === 'gym' ? '#cbd5e1' : 'rgba(220, 252, 231, 0.55)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(ARENA.left, ARENA.top, arenaW, arenaH);
+    // Crisp layered ROUND stadium perimeter rim
+    ctx.strokeStyle = theme === 'gym' ? 'rgba(148, 163, 184, 0.45)' : 'rgba(134, 239, 172, 0.32)';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = theme === 'gym' ? '#e2e8f0' : 'rgba(220, 252, 231, 0.82)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   private drawBattleObstacleSprite(ctx: CanvasRenderingContext2D, obs: BattleObstacle): void {

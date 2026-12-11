@@ -108,19 +108,21 @@ export function drawAttackEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack)
   const alpha = Math.max(0.28, 1 - (a.elapsed / a.duration) * 0.62);
   const scale = tierScale(a.move.sizeTier);
 
-  // Sky-Drop special attack: 2.0s highlighted danger zone -> falling AI-generated elemental object!
-  if (a.pattern === 'sky_drop') {
+  // Sky-Drop & Area Eruption: geometric diamond danger zone -> starburst impact!
+  if (a.pattern === 'sky_drop' || a.pattern === 'area_eruption') {
     drawSkyDropEffect(ctx, a);
     ctx.restore();
     return;
   }
 
-  // Elemental orb patterns (single_blast, cross4, cone_horiz, homing_30, twin_helix, nova_ring): type-matched orb sprites!
+  // Elemental orb patterns (including guided_barrage & spiral_vortex): type-matched orb sprites!
   if (
     a.pattern === 'single_blast' ||
     a.pattern === 'cross4' ||
     a.pattern === 'cone_horiz' ||
     a.pattern === 'homing_30' ||
+    a.pattern === 'guided_barrage' ||
+    a.pattern === 'spiral_vortex' ||
     a.pattern === 'twin_helix' ||
     a.pattern === 'nova_ring'
   ) {
@@ -210,34 +212,38 @@ function drawSkyDropEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void
   ctx.translate(a.x, a.y);
 
   if (a.elapsed < delay) {
-    // Phase 1 (0 .. 2.0s): Pulsing highlighted danger area on the battlefield floor!
+    // Phase 1: Pulsing geometric diamond danger zone (zero circles!)
     const p = a.elapsed / delay;
     const pulse = 0.55 + 0.45 * Math.sin(a.elapsed * (6 + p * 18));
+    const drawDiamond = (radX: number, radY: number) => {
+      ctx.beginPath();
+      ctx.moveTo(0, -radY);
+      ctx.lineTo(radX, 0);
+      ctx.lineTo(0, radY);
+      ctx.lineTo(-radX, 0);
+      ctx.closePath();
+    };
 
-    // Soft highlighted warning fill
     ctx.fillStyle = a.move.color;
-    ctx.globalAlpha = 0.18 + p * 0.22 * pulse;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r, r * 0.64, 0, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.16 + p * 0.22 * pulse;
+    drawDiamond(r * 1.05, r * 0.68);
     ctx.fill();
 
-    // Outer dashed warning ring
-    ctx.globalAlpha = 0.65 + 0.35 * pulse;
+    // Outer glowing diamond border
+    ctx.globalAlpha = 0.7 + 0.3 * pulse;
     ctx.strokeStyle = p > 0.72 ? '#ef4444' : a.move.coreColor;
     ctx.lineWidth = 2.5;
     ctx.setLineDash([7, 5]);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r, r * 0.64, 0, 0, Math.PI * 2);
+    drawDiamond(r * 1.05, r * 0.68);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Shrinking countdown inner ring approaching impact!
-    const innerScale = Math.max(0.12, 1 - p);
+    // Shrinking inner lock-on diamond approaching impact
+    const innerScale = Math.max(0.14, 1 - p);
     ctx.strokeStyle = a.move.color;
     ctx.lineWidth = 2;
-    ctx.globalAlpha = 0.85;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * innerScale, r * 0.64 * innerScale, 0, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.9;
+    drawDiamond(r * innerScale, r * 0.66 * innerScale);
     ctx.stroke();
 
     // In the final 0.32s before impact, show the falling object plunging rapidly from the sky!
@@ -254,21 +260,28 @@ function drawSkyDropEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void
       }
     }
   } else {
-    // Phase 2 (2.0s .. duration): Impact crash!
+    // Phase 2: Starburst ground impact crash (no circles!)
     const postT = Math.min(1, (a.elapsed - delay) / Math.max(0.1, a.duration - delay));
     const fade = 1 - postT;
+    const spikes = 10;
+    const outerR = r * (0.85 + postT * 0.55);
+    const innerR = outerR * 0.48;
 
-    // Ground impact shockwave
-    ctx.globalAlpha = fade * 0.75;
+    ctx.globalAlpha = fade * 0.82;
     ctx.fillStyle = a.move.coreColor;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * (0.7 + postT * 0.4), r * 0.64 * (0.7 + postT * 0.4), 0, 0, Math.PI * 2);
-    ctx.fill();
-
     ctx.strokeStyle = a.move.color;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * (0.85 + postT * 0.45), r * 0.64 * (0.85 + postT * 0.45), 0, 0, Math.PI * 2);
+    for (let i = 0; i < spikes * 2; i++) {
+      const ang = (Math.PI * i) / spikes + postT * 0.6;
+      const rad = i % 2 === 0 ? outerR : innerR;
+      const px = Math.cos(ang) * rad;
+      const py = Math.sin(ang) * rad * 0.68;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
 
     if (dropImg) {
@@ -906,27 +919,38 @@ function drawAoeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: nu
     }
   }
 
-  // Standard / Grand expanding shockwave ring(s)
-  ctx.globalAlpha = alpha * 0.88;
+  // Radiating starburst shockwave (no plain circles around Pokémon!)
+  const spikes = a.move.sizeTier === 'huge' ? 14 : a.move.sizeTier === 'large' ? 12 : 10;
+  const drawStarburst = (outerR: number, innerRatio: number, rotOffset: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const ang = (Math.PI * i) / spikes + rotOffset;
+      const rr = i % 2 === 0 ? outerR : outerR * innerRatio;
+      const px = a.x + Math.cos(ang) * rr;
+      const py = a.y + Math.sin(ang) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+
+  ctx.globalAlpha = alpha * 0.85;
   ctx.strokeStyle = a.move.color;
-  ctx.lineWidth = 6 * scale;
-  ctx.beginPath();
-  ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
+  ctx.lineWidth = 4.5 * scale;
+  drawStarburst(rad, 0.74, a.elapsed * 2.8);
   ctx.stroke();
 
   if (a.move.sizeTier === 'huge' || a.move.sizeTier === 'large') {
     ctx.globalAlpha = alpha * 0.6;
     ctx.strokeStyle = a.move.coreColor;
-    ctx.lineWidth = 3 * scale;
-    ctx.beginPath();
-    ctx.arc(a.x, a.y, rad * 0.72, 0, Math.PI * 2);
+    ctx.lineWidth = 2.6 * scale;
+    drawStarburst(rad * 0.72, 0.65, -a.elapsed * 3.6);
     ctx.stroke();
   }
 
   ctx.fillStyle = a.move.coreColor;
-  ctx.globalAlpha = alpha * 0.2;
-  ctx.beginPath();
-  ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
+  ctx.globalAlpha = alpha * 0.16;
+  drawStarburst(rad * 0.92, 0.72, a.elapsed * 2.8);
   ctx.fill();
 
   // Ring of elemental pixel-art sprites around AoE perimeter

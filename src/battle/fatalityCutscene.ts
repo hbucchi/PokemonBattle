@@ -16,7 +16,11 @@ export type FatalityVariant =
   | 'detonate_gibs'
   | 'devour_chomp'
   | 'boulder_crush'
-  | 'gun_execute';
+  | 'gun_execute'
+  | 'black_hole'
+  | 'frost_shatter'
+  | 'orbital_laser'
+  | 'meteor_cataclysm';
 
 export interface FatalityCatalogItem {
   id: FatalityVariant;
@@ -26,6 +30,10 @@ export interface FatalityCatalogItem {
 }
 
 export const FATALITY_CATALOG: FatalityCatalogItem[] = [
+  { id: 'black_hole', icon: '🌌', name: 'VOID SINGULARITY', desc: 'Tear open a cosmic black hole that devours the foe' },
+  { id: 'frost_shatter', icon: '❄️', name: 'GLACIAL SHATTER', desc: 'Encase the foe in crystal ice and shatter them into shards' },
+  { id: 'orbital_laser', icon: '🛰️', name: 'ORBITAL LASER', desc: 'Call down a sky-splitting plasma beam from orbit' },
+  { id: 'meteor_cataclysm', icon: '☄️', name: 'METEOR CATACLYSM', desc: 'Drop a blazing volcanic meteor straight onto the foe' },
   { id: 'gun_execute', icon: '🔫', name: 'GUN EXECUTION', desc: 'Pull a pistol and unload rapid-fire rounds' },
   { id: 'devour_chomp', icon: '🦷', name: 'DEVOUR ALIVE', desc: 'Winner lunges in and eats the foe little by little' },
   { id: 'bonfire_roast', icon: '🏕️', name: 'BONFIRE ROAST', desc: 'Roast the foe over a crackling bonfire to charred bones' },
@@ -77,17 +85,29 @@ export function pickRandomScreamForGender(gender: 'male' | 'female'): string {
 }
 
 export function pickFatalityVariantForSpecies(winner: PokemonSpecies): FatalityVariant {
-  const pool = new Set<FatalityVariant>(['gun_execute', 'devour_chomp', 'boulder_crush', 'bonfire_roast']);
+  const pool = new Set<FatalityVariant>([
+    'gun_execute',
+    'devour_chomp',
+    'boulder_crush',
+    'bonfire_roast',
+    'orbital_laser',
+    'meteor_cataclysm',
+  ]);
   for (const t of winner.types) {
     if (t === 'fire') {
       pool.add('fire_inferno');
       pool.add('bonfire_roast');
+      pool.add('meteor_cataclysm');
       pool.add('detonate_gibs');
-      pool.add('bisect_slash');
-    } else if (t === 'water' || t === 'ice') {
+    } else if (t === 'ice') {
+      pool.add('frost_shatter');
+      pool.add('abyss_drown');
+    } else if (t === 'water') {
+      pool.add('frost_shatter');
       pool.add('abyss_drown');
       pool.add('hydro_obliterate');
     } else if (t === 'electric') {
+      pool.add('orbital_laser');
       pool.add('high_voltage');
       pool.add('detonate_gibs');
     } else if (t === 'poison') {
@@ -98,17 +118,20 @@ export function pickFatalityVariantForSpecies(winner: PokemonSpecies): FatalityV
       pool.add('razor_storm');
       pool.add('acid_melt');
     } else if (t === 'psychic' || t === 'ghost' || t === 'dragon' || t === 'fairy') {
-      pool.add('detonate_gibs');
+      pool.add('black_hole');
+      pool.add('orbital_laser');
       pool.add('psychic_crush');
-      pool.add('high_voltage');
+    } else if (t === 'rock' || t === 'ground') {
+      pool.add('meteor_cataclysm');
+      pool.add('boulder_crush');
     } else {
       pool.add('bisect_slash');
       pool.add('dash_shred');
-      pool.add('detonate_gibs');
+      pool.add('black_hole');
     }
   }
   const choices = Array.from(pool);
-  return choices[Math.floor(Math.random() * choices.length)] ?? 'bisect_slash';
+  return choices[Math.floor(Math.random() * choices.length)] ?? 'black_hole';
 }
 
 export interface FatalityTrainerDespair {
@@ -217,6 +240,10 @@ export function preloadFatalitySprites(): void {
     'fatality_slash_bg',
     'fatality_inferno_pillar',
     'fatality_inferno_bg',
+    'fatality_singularity',
+    'fatality_ice_prison',
+    'fatality_orbital_beam',
+    'fatality_meteor_impact',
   ]) {
     getFatalityVfx(id);
   }
@@ -348,14 +375,14 @@ function drawCinematicLetterboxAndBanner(
     ctx.translate(width * 0.5, 86);
     ctx.scale(scale, scale);
     ctx.textAlign = 'center';
-    ctx.font = '900 54px Impact, "Arial Black", sans-serif';
+    ctx.font = '900 54px "Chakra Petch", Impact, sans-serif';
     ctx.lineWidth = 9;
     ctx.strokeStyle = '#090204';
     ctx.strokeText('FATALITY', 0, 0);
     ctx.fillStyle = '#ef4444';
     ctx.fillText('FATALITY', 0, 0);
 
-    ctx.font = '800 17px system-ui, -apple-system, sans-serif';
+    ctx.font = '800 17px "Space Grotesk", "Outfit", sans-serif';
     ctx.lineWidth = 4;
     ctx.strokeStyle = '#090204';
     const sub = `${winnerName.toUpperCase()} WINS — ${subtitle}`;
@@ -896,24 +923,9 @@ function renderAnimeElectrocuteFatality(
   if (t >= 1.65) {
     const scorchA = Math.min(1, (t - 1.65) / 0.45);
     drawAftermathProp(ctx, 'fatality_aftermath_scorch', vicX, stageY + 14, 240, scorchA * 0.96);
-  } else {
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.beginPath();
-    ctx.ellipse(vicX, stageY + 14, 75, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
   }
 
-  // 2. Attacker charging on the left
-  const winGlow = t >= 0.4 && t <= 3.2 ? 0.5 + 0.5 * Math.sin(t * 24) : 0;
-  if (winGlow > 0) {
-    ctx.save();
-    ctx.globalAlpha = 0.35 * winGlow;
-    ctx.fillStyle = glowCol;
-    ctx.beginPath();
-    ctx.arc(winX, stageY - 64, 82, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
+  // 2. Attacker charging on the left (no circles around Pokémon!)
   drawAnimeActor(ctx, fc.winner, winX, stageY - 12, 2.25, 1, t * 2, false, t >= 1.5 ? glowCol : undefined);
 
   // 3. Victim: trembling -> strobing exact per-Pokémon X-ray skeleton -> charred collapse!
@@ -924,12 +936,8 @@ function renderAnimeElectrocuteFatality(
 
   if (t < 3.25) {
     if (xrayOn) {
-      // High-contrast inverted X-ray frame with exact per-Pokémon anatomical skeleton!
+      // High-contrast inverted X-ray frame with exact per-Pokémon anatomical skeleton (no circle!)
       ctx.save();
-      ctx.fillStyle = isPsychic ? 'rgba(46, 16, 101, 0.88)' : 'rgba(2, 6, 23, 0.92)';
-      ctx.beginPath();
-      ctx.arc(vicX, stageY - 66, 108, 0, Math.PI * 2);
-      ctx.fill();
       drawExactPokemonSkeleton(
         ctx,
         fc.victim,
@@ -1523,6 +1531,359 @@ function renderAnimeDevourFatality(
 }
 
 /**
+ * 1) VOID SINGULARITY: Cosmic black hole rips open, pulls & stretches the victim inward, and implodes!
+ */
+function renderAnimeBlackHoleFatality(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  fc: FatalityCutsceneState,
+): void {
+  const t = fc.elapsed;
+  const singImg = getFatalityVfx('fatality_singularity');
+  const stageY = height * 0.67;
+  const winX = width * 0.22;
+  const vicX = width * 0.62;
+  const winZoom = Math.min(2.1, Math.max(1.25, 98 / Math.max(32, fc.winner.radius * 3.0)));
+  const vicZoom = Math.min(2.0, Math.max(1.2, 92 / Math.max(32, fc.victim.radius * 3.0)));
+
+  ctx.save();
+  if (t >= 1.55 && t <= 3.1) {
+    const mag = 11 * Math.sin(((t - 1.55) / 1.55) * Math.PI);
+    ctx.translate(Math.sin(t * 140) * mag, Math.cos(t * 115) * mag * 0.7);
+  }
+
+  drawSombreFatalityStage(ctx, width, height, stageY);
+
+  // Winner channeling the cosmic void
+  ctx.save();
+  ctx.translate(winX, stageY);
+  ctx.scale(winZoom, winZoom);
+  drawPokemonSprite(ctx, {
+    species: fc.winner, x: 0, y: 0, z: 0, facingX: 1, facingY: 0,
+    animTime: t * 2.2, isMoving: false, isCharging: t < 2.4, isCasting: t >= 1.4 && t < 3.0,
+    hitFlashTimer: 0, invulnTimer: 0, isEnemy: false,
+  });
+  ctx.restore();
+
+  // Cosmic singularity image spinning & expanding above the victim
+  if (t >= 0.9 && t < 4.2 && singImg) {
+    const p = t < 2.8 ? Math.min(1, (t - 0.9) / 1.4) : Math.max(0, 1 - (t - 2.8) / 1.4);
+    const sz = (120 + p * 210) * (t > 2.75 && t < 3.2 ? 1.25 : 1);
+    ctx.save();
+    ctx.translate(vicX, stageY - 56);
+    ctx.rotate(t * 2.4);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = Math.min(1, p * 1.15);
+    ctx.drawImage(singImg, -sz / 2, -sz / 2, sz, sz);
+    ctx.restore();
+  }
+
+  // Victim pulled upward, spiraling, and stretched into the singularity!
+  if (t < 2.95) {
+    const pullP = t < 1.5 ? 0 : Math.min(1, (t - 1.5) / 1.45);
+    const curY = stageY - pullP * 54;
+    const stretchX = Math.max(0.06, 1 - pullP * 0.92);
+    const stretchY = 1 + Math.sin(pullP * Math.PI) * 0.85 - pullP * 0.85;
+    ctx.save();
+    ctx.translate(vicX + Math.sin(t * 32) * (1 - pullP) * 4, curY);
+    ctx.rotate(pullP * 6.5);
+    ctx.scale(vicZoom * stretchX, vicZoom * Math.max(0.06, stretchY));
+    ctx.globalAlpha = Math.max(0, 1 - Math.max(0, (pullP - 0.72) / 0.28));
+    drawPokemonSprite(ctx, {
+      species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
+      animTime: t * 3, isMoving: false, isCharging: false, isCasting: false,
+      hitFlashTimer: pullP > 0.2 ? 0.2 : 0, invulnTimer: 0, isEnemy: true,
+    });
+    ctx.restore();
+  } else {
+    // Stardust implosion shards bursting outward
+    const burstP = Math.min(1, (t - 2.95) / 1.1);
+    if (burstP < 1) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 18; i++) {
+        const ang = (Math.PI * 2 * i) / 18 + 0.3;
+        const dist = burstP * (90 + (i % 3) * 55);
+        const px = vicX + Math.cos(ang) * dist;
+        const py = stageY - 56 + Math.sin(ang) * dist;
+        ctx.globalAlpha = 1 - burstP;
+        ctx.strokeStyle = i % 2 === 0 ? '#e879f9' : '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - Math.cos(ang) * 18, py - Math.sin(ang) * 18);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const aftA = Math.min(1, (t - 2.95) / 0.5);
+    drawAftermathProp(ctx, 'fatality_aftermath_scorch', vicX, stageY + 10, 210, aftA * 0.9);
+  }
+
+  ctx.restore();
+  drawCinematicLetterboxAndBanner(ctx, width, height, t, 4.35, fc.winner.name, 'VOID SINGULARITY');
+}
+
+/**
+ * 2) GLACIAL SHATTER: Flash-freezes victim inside crystal ice monolith, then shatters into flying diamond shards!
+ */
+function renderAnimeFrostShatterFatality(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  fc: FatalityCutsceneState,
+): void {
+  const t = fc.elapsed;
+  const iceImg = getFatalityVfx('fatality_ice_prison');
+  const stageY = height * 0.67;
+  const winX = width * 0.22;
+  const vicX = width * 0.62;
+  const winZoom = Math.min(2.1, Math.max(1.25, 98 / Math.max(32, fc.winner.radius * 3.0)));
+  const vicZoom = Math.min(2.0, Math.max(1.2, 92 / Math.max(32, fc.victim.radius * 3.0)));
+
+  ctx.save();
+  if (t >= 2.75 && t <= 3.2) {
+    const mag = 14 * (1 - (t - 2.75) / 0.45);
+    ctx.translate(Math.sin(t * 155) * mag, Math.cos(t * 125) * mag * 0.7);
+  }
+
+  drawSombreFatalityStage(ctx, width, height, stageY);
+
+  // Winner
+  ctx.save();
+  ctx.translate(winX, stageY);
+  ctx.scale(winZoom, winZoom);
+  drawPokemonSprite(ctx, {
+    species: fc.winner, x: 0, y: 0, z: 0, facingX: 1, facingY: 0,
+    animTime: t < 2.9 ? t * 2 : 0, isMoving: false, isCharging: t < 1.6, isCasting: t >= 1.5 && t < 2.8,
+    hitFlashTimer: 0, invulnTimer: 0, isEnemy: false,
+  });
+  ctx.restore();
+
+  // Victim frozen solid then shattered at t = 2.78s
+  if (t < 2.78) {
+    const freezeP = t < 1.35 ? 0 : Math.min(1, (t - 1.35) / 0.65);
+    ctx.save();
+    ctx.translate(vicX + (t > 2.2 ? Math.sin(t * 95) * 3 : 0), stageY);
+    ctx.scale(vicZoom, vicZoom);
+    if (freezeP > 0.2) {
+      ctx.filter = `hue-rotate(155deg) saturate(1.4) brightness(${1 + freezeP * 0.25})`;
+    }
+    drawPokemonSprite(ctx, {
+      species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
+      animTime: freezeP > 0.5 ? 0 : t * 2, isMoving: false, isCharging: false, isCasting: false,
+      hitFlashTimer: t > 2.6 ? 0.2 : 0, invulnTimer: 0, isEnemy: true,
+    });
+    ctx.restore();
+
+    if (t >= 1.35 && iceImg) {
+      const growP = Math.min(1, (t - 1.35) / 0.55);
+      const sz = 165 + growP * 85;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = 0.88 * growP;
+      ctx.drawImage(iceImg, vicX - sz / 2, stageY - sz + 38, sz, sz);
+      ctx.restore();
+    }
+  } else {
+    // Shattered diamond ice shards exploding across the stage!
+    const shP = Math.min(1, (t - 2.78) / 1.15);
+    if (shP < 1) {
+      ctx.save();
+      for (let i = 0; i < 24; i++) {
+        const ang = (Math.PI * 2 * i) / 24 + (i % 3) * 0.12;
+        const spd = 110 + (i % 4) * 55;
+        const sx = vicX + Math.cos(ang) * spd * shP;
+        const sy = stageY - 46 + Math.sin(ang) * spd * shP * 0.72 + shP * shP * 110;
+        const sz = (12 - (i % 3) * 3) * (1 - shP * 0.55);
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(ang + shP * 8);
+        ctx.globalAlpha = 1 - shP;
+        ctx.fillStyle = i % 2 === 0 ? '#bae6fd' : '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(0, -sz);
+        ctx.lineTo(sz * 0.45, 0);
+        ctx.lineTo(0, sz);
+        ctx.lineTo(-sz * 0.45, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    const aftA = Math.min(1, (t - 2.8) / 0.45);
+    drawAftermathProp(ctx, 'fatality_aftermath_puddle', vicX, stageY + 12, 220, aftA * 0.92);
+  }
+
+  ctx.restore();
+  drawCinematicLetterboxAndBanner(ctx, width, height, t, 4.35, fc.winner.name, 'GLACIAL SHATTER');
+}
+
+/**
+ * 3) ORBITAL LASER: Vertical sky-splitting plasma beam obliterates the victim into a charred skeleton!
+ */
+function renderAnimeOrbitalLaserFatality(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  fc: FatalityCutsceneState,
+): void {
+  const t = fc.elapsed;
+  const beamImg = getFatalityVfx('fatality_orbital_beam');
+  const stageY = height * 0.67;
+  const winX = width * 0.2;
+  const vicX = width * 0.63;
+  const winZoom = Math.min(2.1, Math.max(1.25, 98 / Math.max(32, fc.winner.radius * 3.0)));
+  const vicZoom = Math.min(2.0, Math.max(1.2, 92 / Math.max(32, fc.victim.radius * 3.0)));
+
+  ctx.save();
+  if (t >= 1.6 && t <= 3.15) {
+    const mag = 13 * Math.min(1, (3.15 - t) / 0.5);
+    ctx.translate(Math.sin(t * 150) * mag, Math.cos(t * 130) * mag * 0.7);
+  }
+
+  drawSombreFatalityStage(ctx, width, height, stageY);
+
+  // Winner
+  ctx.save();
+  ctx.translate(winX, stageY);
+  ctx.scale(winZoom, winZoom);
+  drawPokemonSprite(ctx, {
+    species: fc.winner, x: 0, y: 0, z: 0, facingX: 1, facingY: 0,
+    animTime: t * 2, isMoving: false, isCharging: t < 1.6, isCasting: t >= 1.6 && t < 3.1,
+    hitFlashTimer: 0, invulnTimer: 0, isEnemy: false,
+  });
+  ctx.restore();
+
+  // Target laser sight vertical beam before impact (0.7s..1.6s)
+  if (t >= 0.65 && t < 1.6) {
+    const lockP = (t - 0.65) / 0.95;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = `rgba(56, 189, 248, ${0.4 + lockP * 0.6})`;
+    ctx.lineWidth = 2 + lockP * 4;
+    ctx.beginPath();
+    ctx.moveTo(vicX, 0);
+    ctx.lineTo(vicX, stageY + 10);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Victim -> incinerated skeleton after orbital laser
+  if (t < 2.65) {
+    ctx.save();
+    ctx.translate(vicX + (t >= 1.6 ? Math.sin(t * 110) * 6 : 0), stageY);
+    ctx.scale(vicZoom, vicZoom);
+    drawPokemonSprite(ctx, {
+      species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
+      animTime: t * 2.5, isMoving: false, isCharging: false, isCasting: false,
+      hitFlashTimer: t >= 1.6 ? 0.3 : 0, invulnTimer: 0, isEnemy: true,
+    });
+    ctx.restore();
+  } else {
+    const aftA = Math.min(1, (t - 2.65) / 0.4);
+    drawAftermathProp(ctx, 'fatality_aftermath_scorch', vicX, stageY + 12, 235, aftA * 0.95);
+    drawExactPokemonSkeleton(ctx, fc.victim, vicX, stageY, vicZoom, -1, 'brightness(0.42) contrast(1.4)');
+  }
+
+  // Colossal orbital laser pillar (1.58s..3.35s)
+  if (t >= 1.58 && t < 3.35 && beamImg) {
+    const fade = t < 2.85 ? 1 : Math.max(0, 1 - (t - 2.85) / 0.5);
+    const beamW = 240 + Math.sin(t * 48) * 18;
+    const beamH = stageY + 60;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = fade;
+    ctx.drawImage(beamImg, vicX - beamW / 2, -20, beamW, beamH);
+    ctx.restore();
+  }
+
+  ctx.restore();
+  drawCinematicLetterboxAndBanner(ctx, width, height, t, 4.35, fc.winner.name, 'ORBITAL LASER');
+}
+
+/**
+ * 4) METEOR CATACLYSM: Blazing molten meteor plummets from the heavens into a fiery crater explosion!
+ */
+function renderAnimeMeteorCataclysmFatality(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  fc: FatalityCutsceneState,
+): void {
+  const t = fc.elapsed;
+  const meteorImg = getFatalityVfx('fatality_meteor_impact');
+  const stageY = height * 0.67;
+  const winX = width * 0.2;
+  const vicX = width * 0.62;
+  const winZoom = Math.min(2.1, Math.max(1.25, 98 / Math.max(32, fc.winner.radius * 3.0)));
+  const vicZoom = Math.min(2.0, Math.max(1.2, 92 / Math.max(32, fc.victim.radius * 3.0)));
+
+  ctx.save();
+  if (t >= 2.25 && t <= 2.9) {
+    const mag = 16 * (1 - (t - 2.25) / 0.65);
+    ctx.translate(Math.sin(t * 140) * mag, Math.cos(t * 115) * mag * 0.8);
+  }
+
+  drawSombreFatalityStage(ctx, width, height, stageY);
+
+  // Winner
+  ctx.save();
+  ctx.translate(winX, stageY);
+  ctx.scale(winZoom, winZoom);
+  drawPokemonSprite(ctx, {
+    species: fc.winner, x: 0, y: 0, z: 0, facingX: 1, facingY: 0,
+    animTime: t * 2, isMoving: false, isCharging: t < 1.5, isCasting: t >= 1.4 && t < 2.4,
+    hitFlashTimer: 0, invulnTimer: 0, isEnemy: false,
+  });
+  ctx.restore();
+
+  // Victim before meteor impact at t = 2.25s
+  if (t < 2.28) {
+    ctx.save();
+    ctx.translate(vicX + (t > 1.7 ? Math.sin(t * 65) * 4 : 0), stageY);
+    ctx.scale(vicZoom, vicZoom);
+    drawPokemonSprite(ctx, {
+      species: fc.victim, x: 0, y: 0, z: 0, facingX: -1, facingY: 0,
+      animTime: t * 2.5, isMoving: false, isCharging: false, isCasting: false,
+      hitFlashTimer: t > 2.1 ? 0.2 : 0, invulnTimer: 0, isEnemy: true,
+    });
+    ctx.restore();
+  } else {
+    const aftA = Math.min(1, (t - 2.28) / 0.35);
+    drawAftermathProp(ctx, 'fatality_aftermath_crater', vicX, stageY + 14, 260, aftA * 0.96);
+    drawAftermathProp(ctx, 'fatality_aftermath_ashes', vicX, stageY + 8, 210, aftA * 0.85);
+  }
+
+  // Blazing meteor plunging diagonally from top-right to vicX, stageY (1.25s..2.65s)
+  if (t >= 1.25 && t < 2.85 && meteorImg) {
+    const fallP = Math.min(1, (t - 1.25) / 1.0);
+    const ease = fallP * fallP;
+    const mx = vicX + (1 - ease) * 260;
+    const my = stageY - 26 - (1 - ease) * 340;
+    const sz = 180 + ease * 110;
+    const fade = t < 2.3 ? 1 : Math.max(0, 1 - (t - 2.3) / 0.55);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = fade;
+    ctx.drawImage(meteorImg, mx - sz / 2, my - sz / 2, sz, sz);
+    ctx.restore();
+  }
+
+  // White-orange impact flash
+  if (t >= 2.22 && t < 2.65) {
+    const flashA = Math.max(0, 1 - (t - 2.22) / 0.43);
+    ctx.fillStyle = `rgba(255, 237, 213, ${flashA * 0.82})`;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  ctx.restore();
+  drawCinematicLetterboxAndBanner(ctx, width, height, t, 4.35, fc.winner.name, 'METEOR CATACLYSM');
+}
+
+/**
  * Slow, cinematic, type-matched Mortal Kombat-style Fatalities (8.2s):
  * Every variant routes to a dedicated, clutter-free anime cinema cutscene!
  */
@@ -1533,6 +1894,22 @@ export function renderFatalityCutscene(
   fc: FatalityCutsceneState,
 ): void {
   const animeKind: string = fc.variant;
+  if (animeKind === 'black_hole') {
+    renderAnimeBlackHoleFatality(ctx, width, height, fc);
+    return;
+  }
+  if (animeKind === 'frost_shatter') {
+    renderAnimeFrostShatterFatality(ctx, width, height, fc);
+    return;
+  }
+  if (animeKind === 'orbital_laser') {
+    renderAnimeOrbitalLaserFatality(ctx, width, height, fc);
+    return;
+  }
+  if (animeKind === 'meteor_cataclysm') {
+    renderAnimeMeteorCataclysmFatality(ctx, width, height, fc);
+    return;
+  }
   if (animeKind === 'bisect_slash' || animeKind === 'dash_shred' || animeKind === 'razor_storm') {
     renderAnimeBisectFatality(ctx, width, height, fc);
     return;

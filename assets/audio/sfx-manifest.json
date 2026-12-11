@@ -1,73 +1,163 @@
 [
   {
     "id": "melee_slash",
-    "prompt": "Retro 16-bit Game Boy Advance action RPG quick claw slash sound effect, crisp and punchy",
+    "prompt": "Modern cinematic anime sword and claw air slice with sharp metallic impact, punchy high-definition studio sound design, no retro chiptune",
     "duration_seconds": 0.5
   },
   {
     "id": "dash_tackle",
-    "prompt": "Retro GBA action RPG fast dash tackle whoosh and impact sound effect",
+    "prompt": "High-speed aerodynamic dash burst and heavy kinetic impact thud, modern AAA action game sound effect, clean studio foley",
     "duration_seconds": 0.6
   },
   {
     "id": "fire_cast",
-    "prompt": "Retro 16-bit RPG fireball cast whoosh ignite sound effect",
-    "duration_seconds": 0.7
+    "prompt": "Cinematic roaring fireball ignition and intense flame whoosh launch, rich sub-bass and crisp fire crackle, modern blockbuster sound design",
+    "duration_seconds": 0.75
   },
   {
     "id": "fire_beam",
-    "prompt": "Retro GBA flamethrower sustained fire stream blast sound effect",
-    "duration_seconds": 1.0
+    "prompt": "Massive sustained flamethrower plasma inferno stream roaring through air, rich cinema sound design with warm low rumble",
+    "duration_seconds": 1.1
   },
   {
     "id": "water_cast",
-    "prompt": "Retro 16-bit RPG pressurized water jet splash attack sound effect",
-    "duration_seconds": 0.7
+    "prompt": "High-pressure hydro cannon water jet blast and crashing wave surge, crisp modern cinematic sound effect",
+    "duration_seconds": 0.75
   },
   {
     "id": "grass_cast",
-    "prompt": "Retro 16-bit RPG razor sharp spinning leaves slicing through air sound effect",
-    "duration_seconds": 0.6
+    "prompt": "Razor-sharp swirling wind blades and dense foliage slicing through the air in rapid succession, crisp modern anime action sound effect",
+    "duration_seconds": 0.65
   },
   {
     "id": "electric_cast",
-    "prompt": "Retro GBA electric lightning bolt zap attack sound effect",
-    "duration_seconds": 0.6
+    "prompt": "High-voltage cinematic lightning strike snap and crackling plasma arc discharge, sharp thunderous energy, no 8-bit beep",
+    "duration_seconds": 0.7
   },
   {
     "id": "electric_beam",
-    "prompt": "Retro 16-bit RPG powerful thunderbolt energy beam discharge sound effect",
-    "duration_seconds": 1.0
+    "prompt": "Colossal thunderbolt railgun energy beam discharge with crackling arc electricity and deep thunder rumble, modern sci-fi cinema SFX",
+    "duration_seconds": 1.1
   },
   {
     "id": "aoe_burst",
-    "prompt": "Retro GBA action RPG shockwave energy burst explosion sound effect",
-    "duration_seconds": 0.9
+    "prompt": "Massive seismic energy shockwave detonation with deep cinematic sub-bass boom and radiating harmonic ripple",
+    "duration_seconds": 0.95
   },
   {
     "id": "hit_normal",
-    "prompt": "Retro 16-bit action RPG punchy hit impact sound effect",
+    "prompt": "Heavy cinematic martial arts punch impact with crisp kinetic snap and deep chest thump, modern action game audio",
     "duration_seconds": 0.5
   },
   {
     "id": "hit_super",
-    "prompt": "Retro GBA super effective critical hit dramatic impact sound effect",
-    "duration_seconds": 0.7
+    "prompt": "Devastating super-effective critical hit explosion with cinematic bass drop, shattering energy burst, and resonant impact ring",
+    "duration_seconds": 0.8
   },
   {
     "id": "pokeball_throw",
-    "prompt": "Retro RPG throwing a capsule ball whoosh spin sound effect",
+    "prompt": "Sleek futuristic capsule throw whoosh with crisp mechanical spin and subtle glowing chime, modern sci-fi foley",
     "duration_seconds": 0.6
   },
   {
     "id": "catch_success",
-    "prompt": "Retro 16-bit GBA joyful victory chime jingle for catching a monster",
+    "prompt": "Lush modern crystalline harmonic fanfare chime with warm synth shimmer and triumphant sparkle, clean studio production",
     "duration_seconds": 1.4
   },
   {
     "id": "switch_pokemon",
-    "prompt": "Retro 16-bit sci-fi energy beam recall and summon monster chime",
-    "duration_seconds": 0.6
+    "prompt": "Futuristic holographic energy beam materialization whoosh with clean luminous harmonic resonance",
+    "duration_seconds": 0.65
+  },
+  {
+    "id": "charge_aura",
+    "prompt": "Deep anime energy aura power-up hum building steadily with resonant plasma vibration and swirling wind, smooth modern cinematic sound design",
+    "duration_seconds": 1.2
+  },
+  {
+    "id": "charge_special",
+    "prompt": "Intense sci-fi plasma cannon charging up with rising electromagnetic turbine whine and pulsing sub-bass energy surge",
+    "duration_seconds": 1.1
+  },
+  {
+    "id": "charge_ready",
+    "prompt": "Crisp luminous crystalline power-lock chime signaling full energy charge, sleek modern sci-fi interface resonance",
+    "duration_seconds": 0.5
+  },
+  {
+    "id": "ice_cast",
+    "prompt": "Freezing cryo-beam blast with shimmering glacial wind and razor-sharp crystalline ice shatter, modern cinematic sound effect",
+    "duration_seconds": 0.8
+  },
+  {
+    "id": "psychic_cast",
+    "prompt": "Deep telekinetic gravity warp pulse with ethereal shimmering harmonic wave and resonant sci-fi bass",
+    "duration_seconds": 0.85
+  },
+  {
+    "id": "ghost_cast",
+    "prompt": "Dark spectral shadow orb launch with haunting ethereal whoosh and deep echoing void resonance",
+    "duration_seconds": 0.85
+  },
+  {
+    "id": "rock_cast",
+    "prompt": "Heavy tectonic boulder launch and grinding stone fracture rumble, realistic cinematic earth impact",
+    "duration_seconds": 0.8
+  },
+  {
+    "id": "wind_cast",
+    "prompt": "Supersonic slicing air cyclone gust cutting through the atmosphere, sharp modern anime wind blade SFX",
+    "duration_seconds": 0.7
+  },
+  {
+    "id": "poison_cast",
+    "prompt": "Pressurized corrosive acid glob launch with viscous splash and intense sizzling hiss, realistic cinematic SFX",
+    "duration_seconds": 0.75
+  },
+  {
+    "id": "dragon_cast",
+    "prompt": "Ferocious draconic plasma breath roar and surging purple energy shockwave, epic cinematic fantasy audio",
+    "duration_seconds": 0.95
+  },
+  {
+    "id": "hyper_beam",
+    "prompt": "Cataclysmic hyper plasma beam cannon firing with massive sub-bass shockwave, roaring harmonic beam, and sci-fi energy overload",
+    "duration_seconds": 1.3
+  },
+  {
+    "id": "homing_launch",
+    "prompt": "Swarm of sleek guided plasma missiles locking on and swooshing rapidly through air with futuristic propulsion trails",
+    "duration_seconds": 0.85
+  },
+  {
+    "id": "sky_drop",
+    "prompt": "Whistling meteor plummeting from the sky into a thunderous seismic crater explosion, blockbuster movie SFX",
+    "duration_seconds": 1.0
+  },
+  {
+    "id": "dash_whoosh",
+    "prompt": "Ultra-fast sleek supersonic air dash whoosh with crisp wind snap, modern action game movement sound",
+    "duration_seconds": 0.5
+  },
+  {
+    "id": "jump_whoosh",
+    "prompt": "Agile light aerodynamic leap upward whoosh with subtle wind lift, clean modern game foley",
+    "duration_seconds": 0.5
+  },
+  {
+    "id": "fatality_singularity",
+    "prompt": "Deep cosmic black hole gravitational pull collapsing inward followed by a massive reality-tearing implosion boom, cinematic sci-fi",
+    "duration_seconds": 1.6
+  },
+  {
+    "id": "fatality_frost_shatter",
+    "prompt": "Rapid flash-freezing glacial ice encasement cracking under pressure and exploding into a thousand sharp ice shards",
+    "duration_seconds": 1.5
+  },
+  {
+    "id": "fatality_orbital_laser",
+    "prompt": "Colossal orbital satellite energy beam descending from space and obliterating the ground in a blinding plasma detonation",
+    "duration_seconds": 1.6
   },
   {
     "id": "voice_finish_him",

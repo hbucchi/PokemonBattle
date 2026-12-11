@@ -22,6 +22,11 @@ export class AudioManager {
   private voiceDuckCount = 0;
   private activeVoiceNode: AudioBufferSourceNode | null = null;
   private voiceRequestSeq = 0;
+  private activeChargeLoops = new Map<
+    'aura' | 'special',
+    { src: AudioBufferSourceNode; gain: GainNode; startedAt: number }
+  >();
+  private lastSfxTime = new Map<string, number>();
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -283,7 +288,7 @@ export class AudioManager {
     }
   }
 
-  private playUnsafe(sfxId: string, volume: number): void {
+  private playUnsafe(sfxId: string, volume: number, pitchJitter = 0.06): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -292,21 +297,99 @@ export class AudioManager {
       return;
     }
 
+    // Light anti-spam throttle for identical rapid-fire SFX (e.g. multi-projectile bursts)
+    const nowMs = performance.now();
+    const prevMs = this.lastSfxTime.get(sfxId) ?? 0;
+    if (nowMs - prevMs < 48) return;
+    this.lastSfxTime.set(sfxId, nowMs);
+
     const cached = this.fileBuffers.get(sfxId);
     if (cached && cached !== 'missing') {
       const src = ctx.createBufferSource();
       const gain = ctx.createGain();
       src.buffer = cached;
-      gain.gain.value = volume * 2;
+      if (pitchJitter > 0) {
+        src.playbackRate.value = 1 + (Math.random() * 2 - 1) * pitchJitter;
+      }
+      gain.gain.value = Math.min(1.15, volume * 1.9);
       src.connect(gain);
       gain.connect(ctx.destination);
       src.start();
       return;
     }
 
-    // Trigger background load so next play uses the real MP3
+    // Trigger background load so next play uses the real ElevenLabs MP3
     void this.tryLoadAudioFile(sfxId);
     this.playSynthFallback(ctx, sfxId, Math.max(0.001, volume));
+  }
+
+  /**
+   * Starts a smooth, looping ElevenLabs energy-charging sound ('aura' for holding Charge,
+   * 'special' for holding Special Attack) with rising pitch as charge builds.
+   */
+  public startChargeLoop(kind: 'aura' | 'special', volume = 0.28): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (this.activeChargeLoops.has(kind)) return;
+
+    const sfxId = kind === 'aura' ? 'charge_aura' : 'charge_special';
+    const cached = this.fileBuffers.get(sfxId);
+    if (!cached || cached === 'missing') {
+      void this.tryLoadAudioFile(sfxId);
+      return;
+    }
+
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    src.buffer = cached;
+    src.loop = true;
+    src.playbackRate.setValueAtTime(kind === 'aura' ? 0.92 : 0.9, ctx.currentTime);
+
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.01, Math.min(0.65, volume * 1.6)), ctx.currentTime + 0.14);
+
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+
+    this.activeChargeLoops.set(kind, { src, gain, startedAt: ctx.currentTime });
+  }
+
+  /**
+   * Smoothly raises pitch & intensity (0..1) of an active charging loop for tactile feedback.
+   */
+  public updateChargeLoop(kind: 'aura' | 'special', progress01: number): void {
+    if (!this.ctx) return;
+    const loop = this.activeChargeLoops.get(kind);
+    if (!loop) return;
+    const p = Math.max(0, Math.min(1, progress01));
+    const targetRate = kind === 'aura' ? 0.92 + p * 0.34 : 0.9 + p * 0.48;
+    loop.src.playbackRate.setTargetAtTime(targetRate, this.ctx.currentTime, 0.08);
+  }
+
+  /**
+   * Smoothly fades out and stops an active charge loop (or all charge loops if omitted).
+   */
+  public stopChargeLoop(kind?: 'aura' | 'special'): void {
+    const keys: Array<'aura' | 'special'> = kind ? [kind] : ['aura', 'special'];
+    for (const k of keys) {
+      const loop = this.activeChargeLoops.get(k);
+      if (!loop) continue;
+      this.activeChargeLoops.delete(k);
+      try {
+        if (this.ctx) {
+          const t = this.ctx.currentTime;
+          loop.gain.gain.cancelScheduledValues(t);
+          loop.gain.gain.setValueAtTime(Math.max(0.001, loop.gain.gain.value), t);
+          loop.gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.07);
+          loop.src.stop(t + 0.08);
+        } else {
+          loop.src.stop();
+        }
+      } catch {
+        // already stopped
+      }
+    }
   }
 
   public playWinnerAnnouncement(speciesId: string, speciesName: string, volume = 0.44): void {
@@ -362,9 +445,8 @@ export class AudioManager {
   }
 
   /**
-   * Visceral, multi-layered cinematic Web Audio SFX dedicated to Fatality cutscenes:
-   * gun racks & gunshots, sustained roaring inferno fire, crushing water vortex,
-   * high-voltage electric shocks, razor anime blade slashes, and seismic boulder crush.
+   * Visceral, multi-layered cinematic SFX dedicated to Fatality cutscenes:
+   * prioritizes generated ElevenLabs MP3s for new fatalities and modern cinematic synthesis.
    */
   public playFatalitySfx(
     kind:
@@ -375,9 +457,30 @@ export class AudioManager {
       | 'shock_burst'
       | 'blade_slash'
       | 'boulder_crush'
-      | 'devour_chomp',
+      | 'devour_chomp'
+      | 'singularity'
+      | 'frost_shatter'
+      | 'orbital_laser'
+      | 'meteor_impact',
     volume = 0.55,
   ): void {
+    // Prefer ElevenLabs cinematic MP3s when available
+    if (kind === 'singularity') {
+      this.play('fatality_singularity', volume);
+      return;
+    }
+    if (kind === 'frost_shatter') {
+      this.play('fatality_frost_shatter', volume);
+      return;
+    }
+    if (kind === 'orbital_laser') {
+      this.play('fatality_orbital_laser', volume);
+      return;
+    }
+    if (kind === 'meteor_impact') {
+      this.play('sky_drop', volume);
+      return;
+    }
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -501,17 +604,62 @@ export class AudioManager {
   }
 
   /**
-   * Plays rich contextualized layered SFX for attacks:
-   * fire roar, energy blast boom, electric shock crackle, water splash, ice shatter, rock crunch, or physical lunge/slash.
+   * Plays rich cinematic ElevenLabs SFX for attacks (with smooth non-4-bit filtered fallback).
    */
   public playContextualAttack(
-    kind: 'fire' | 'blast' | 'shock' | 'water' | 'ice' | 'rock' | 'wind' | 'psychic' | 'poison' | 'slash' | 'lunge',
-    volume = 0.28,
+    kind:
+      | 'fire'
+      | 'fire_beam'
+      | 'blast'
+      | 'shock'
+      | 'electric_beam'
+      | 'water'
+      | 'ice'
+      | 'rock'
+      | 'wind'
+      | 'psychic'
+      | 'ghost'
+      | 'poison'
+      | 'dragon'
+      | 'grass'
+      | 'homing'
+      | 'sky_drop'
+      | 'slash'
+      | 'lunge',
+    volume = 0.32,
   ): void {
+    const sfxMap: Record<typeof kind, string> = {
+      fire: 'fire_cast',
+      fire_beam: 'fire_beam',
+      blast: 'hyper_beam',
+      shock: 'electric_cast',
+      electric_beam: 'electric_beam',
+      water: 'water_cast',
+      ice: 'ice_cast',
+      rock: 'rock_cast',
+      wind: 'wind_cast',
+      psychic: 'psychic_cast',
+      ghost: 'ghost_cast',
+      poison: 'poison_cast',
+      dragon: 'dragon_cast',
+      grass: 'grass_cast',
+      homing: 'homing_launch',
+      sky_drop: 'sky_drop',
+      slash: 'melee_slash',
+      lunge: 'dash_tackle',
+    };
+    const sfxId = sfxMap[kind] ?? 'aoe_burst';
+    const cached = this.fileBuffers.get(sfxId);
+    if (cached && cached !== 'missing') {
+      this.playUnsafe(sfxId, volume, 0.08);
+      return;
+    }
+    void this.tryLoadAudioFile(sfxId);
+
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const v = Math.max(0.01, Math.min(0.8, volume));
+    const v = Math.max(0.01, Math.min(0.75, volume));
 
     const makeNoise = (dur: number, filterType: BiquadFilterType, startHz: number, endHz: number, q: number, gainAmt: number) => {
       const len = Math.max(1, Math.floor(dur * ctx.sampleRate));
@@ -535,94 +683,85 @@ export class AudioManager {
       src.stop(now + dur);
     };
 
-    const makeTone = (type: OscillatorType, f0: number, f1: number, dur: number, gainAmt: number, delay = 0) => {
+    const makeWarmTone = (f0: number, f1: number, dur: number, gainAmt: number, delay = 0) => {
       const osc = ctx.createOscillator();
+      const flt = ctx.createBiquadFilter();
       const g = ctx.createGain();
-      osc.type = type;
+      osc.type = 'sine';
+      flt.type = 'lowpass';
+      flt.frequency.value = 1800;
       osc.frequency.setValueAtTime(f0, now + delay);
       osc.frequency.exponentialRampToValueAtTime(Math.max(30, f1), now + delay + dur);
       g.gain.setValueAtTime(gainAmt, now + delay);
       g.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
-      osc.connect(g);
+      osc.connect(flt);
+      flt.connect(g);
       g.connect(ctx.destination);
       osc.start(now + delay);
       osc.stop(now + delay + dur);
     };
 
-    if (kind === 'fire') {
-      // Roaring flame whoosh + warm crackle
-      makeNoise(0.32, 'bandpass', 620, 180, 1.4, v * 1.15);
-      makeTone('sawtooth', 190, 72, 0.26, v * 0.45);
-    } else if (kind === 'blast') {
-      // Heavy energy cannon blast boom
-      makeTone('sine', 170, 38, 0.34, v * 1.25);
-      makeTone('sawtooth', 420, 88, 0.24, v * 0.65);
-      makeNoise(0.28, 'lowpass', 1400, 140, 1.2, v * 0.9);
-    } else if (kind === 'shock') {
-      // High-voltage electric crackle & zap
-      makeTone('square', 1180, 320, 0.08, v * 0.65, 0);
-      makeTone('square', 920, 1420, 0.07, v * 0.55, 0.055);
-      makeTone('sawtooth', 1480, 260, 0.14, v * 0.5, 0.11);
-      makeNoise(0.18, 'highpass', 2400, 900, 1.8, v * 0.7);
-    } else if (kind === 'water') {
-      // Pressurized hydro splash
-      makeNoise(0.26, 'bandpass', 1400, 420, 2.2, v * 0.95);
-      makeTone('sine', 540, 220, 0.18, v * 0.55);
+    if (kind === 'fire' || kind === 'fire_beam') {
+      makeNoise(0.36, 'bandpass', 620, 170, 1.3, v * 1.1);
+      makeWarmTone(150, 52, 0.3, v * 0.65);
+    } else if (kind === 'blast' || kind === 'dragon' || kind === 'sky_drop') {
+      makeWarmTone(165, 34, 0.38, v * 1.2);
+      makeNoise(0.34, 'lowpass', 1200, 120, 1.1, v * 0.95);
+    } else if (kind === 'shock' || kind === 'electric_beam') {
+      makeNoise(0.24, 'bandpass', 3200, 900, 2.0, v * 0.9);
+      makeWarmTone(220, 62, 0.24, v * 0.75);
+    } else if (kind === 'water' || kind === 'poison') {
+      makeNoise(0.28, 'bandpass', 1350, 380, 2.0, v * 0.95);
+      makeWarmTone(340, 140, 0.2, v * 0.5);
     } else if (kind === 'ice') {
-      // Crystalline freezing chime + frost burst
-      makeTone('triangle', 1680, 2400, 0.11, v * 0.5, 0);
-      makeTone('sine', 2100, 1100, 0.14, v * 0.45, 0.05);
-      makeNoise(0.18, 'highpass', 3200, 1600, 1.5, v * 0.65);
+      makeNoise(0.22, 'highpass', 3200, 1400, 1.5, v * 0.7);
+      makeWarmTone(1320, 680, 0.18, v * 0.4);
     } else if (kind === 'rock') {
-      // Heavy seismic rumble + stone crunch
-      makeTone('triangle', 130, 42, 0.28, v * 1.1);
-      makeNoise(0.24, 'lowpass', 720, 120, 1.1, v * 1.0);
-    } else if (kind === 'wind') {
-      // Slicing air gust
-      makeNoise(0.24, 'bandpass', 480, 1850, 2.5, v * 0.95);
-    } else if (kind === 'psychic') {
-      // Shimmering telekinetic warble
-      makeTone('sine', 660, 1120, 0.14, v * 0.55, 0);
-      makeTone('sine', 880, 440, 0.18, v * 0.5, 0.07);
-    } else if (kind === 'poison') {
-      // Bubbling toxic acid hiss
-      makeNoise(0.24, 'bandpass', 1100, 340, 2.8, v * 0.85);
-      makeTone('sine', 280, 480, 0.12, v * 0.45, 0.04);
-    } else if (kind === 'lunge') {
-      // Fast physical dash-to-hit swoosh
-      makeNoise(0.14, 'bandpass', 850, 2400, 1.6, v * 0.85);
-      makeTone('triangle', 220, 490, 0.12, v * 0.7);
+      makeWarmTone(125, 36, 0.32, v * 1.1);
+      makeNoise(0.28, 'lowpass', 680, 110, 1.1, v * 1.0);
+    } else if (kind === 'psychic' || kind === 'ghost' || kind === 'homing') {
+      makeWarmTone(520, 980, 0.18, v * 0.55);
+      makeWarmTone(740, 310, 0.24, v * 0.5, 0.06);
+      makeNoise(0.22, 'bandpass', 1400, 600, 2.2, v * 0.5);
     } else {
-      // Crisp close-range physical slash / punch
-      makeNoise(0.1, 'highpass', 1800, 620, 1.4, v * 0.85);
-      makeTone('sawtooth', 380, 120, 0.09, v * 0.6);
+      makeNoise(0.18, 'bandpass', 1400, 520, 1.5, v * 0.85);
+      makeWarmTone(210, 75, 0.14, v * 0.65);
     }
   }
 
   /**
-   * Contextualized impact sound when a hit lands, scaled by physical/elemental type and force.
+   * Contextualized cinematic impact sound when a hit lands, prioritizing ElevenLabs MP3s.
    */
-  public playContextualHit(isSuper: boolean, isPhysical: boolean, intensity = 1, volume = 0.28): void {
+  public playContextualHit(isSuper: boolean, isPhysical: boolean, intensity = 1, volume = 0.32): void {
+    const sfxId = isSuper ? 'hit_super' : 'hit_normal';
+    const scaledVol = Math.max(0.08, Math.min(0.65, volume * Math.max(0.8, Math.min(1.35, intensity))));
+    const cached = this.fileBuffers.get(sfxId);
+    if (cached && cached !== 'missing') {
+      this.playUnsafe(sfxId, scaledVol, 0.07);
+      return;
+    }
+    void this.tryLoadAudioFile(sfxId);
+
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const v = Math.max(0.02, Math.min(0.85, volume * Math.max(0.75, Math.min(1.4, intensity))));
+    const v = scaledVol;
 
-    // Sub-bass punch thud
+    // Smooth sub-bass cinematic punch (never 4-bit square wave!)
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
-    osc.type = isPhysical ? 'triangle' : 'square';
-    osc.frequency.setValueAtTime(isSuper ? 260 : isPhysical ? 165 : 220, now);
-    osc.frequency.exponentialRampToValueAtTime(44, now + (isSuper ? 0.19 : 0.12));
-    g.gain.setValueAtTime(v * (isSuper ? 1.25 : 0.95), now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + (isSuper ? 0.2 : 0.13));
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isSuper ? 190 : isPhysical ? 145 : 175, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + (isSuper ? 0.22 : 0.14));
+    g.gain.setValueAtTime(v * (isSuper ? 1.2 : 0.95), now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + (isSuper ? 0.24 : 0.15));
     osc.connect(g);
     g.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + (isSuper ? 0.2 : 0.13));
+    osc.stop(now + (isSuper ? 0.24 : 0.15));
 
-    // Crisp impact snap noise
-    const len = Math.floor((isSuper ? 0.13 : 0.08) * ctx.sampleRate);
+    // Crisp filtered impact burst
+    const len = Math.floor((isSuper ? 0.16 : 0.09) * ctx.sampleRate);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const ch = buf.getChannelData(0);
     for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
@@ -630,29 +769,33 @@ export class AudioManager {
     nSrc.buffer = buf;
     const flt = ctx.createBiquadFilter();
     flt.type = 'bandpass';
-    flt.frequency.value = isSuper ? 1600 : isPhysical ? 900 : 1300;
+    flt.frequency.value = isSuper ? 1450 : isPhysical ? 880 : 1200;
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(v * 0.9, now);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + (isSuper ? 0.13 : 0.08));
+    ng.gain.setValueAtTime(v * 0.85, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + (isSuper ? 0.16 : 0.09));
     nSrc.connect(flt);
     flt.connect(ng);
     ng.connect(ctx.destination);
     nSrc.start(now);
-    nSrc.stop(now + (isSuper ? 0.13 : 0.08));
+    nSrc.stop(now + (isSuper ? 0.16 : 0.09));
   }
 
   private playSynthFallback(ctx: AudioContext, sfxId: string, volume: number): void {
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
+    const flt = ctx.createBiquadFilter();
     const gain = ctx.createGain();
-    osc.connect(gain);
+    flt.type = 'lowpass';
+    flt.frequency.value = 1800;
+    osc.connect(flt);
+    flt.connect(gain);
     gain.connect(ctx.destination);
 
     // Deep echoing sub-boom fallback if announcer voice MP3 hasn't loaded yet
     if (sfxId === 'voice_finish_him' || sfxId === 'voice_fatality') {
-      osc.type = 'sawtooth';
+      osc.type = 'sine';
       osc.frequency.setValueAtTime(sfxId === 'voice_finish_him' ? 88 : 74, now);
-      osc.frequency.exponentialRampToValueAtTime(42, now + 0.65);
+      osc.frequency.exponentialRampToValueAtTime(36, now + 0.65);
       gain.gain.setValueAtTime(volume * 0.9, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
       osc.start(now);
@@ -660,114 +803,37 @@ export class AudioManager {
       return;
     }
 
-    // Grounded lower-pitched fallback wail if scream MP3 is still loading
     if (sfxId.startsWith('scream_')) {
-      osc.type = 'sawtooth';
-      const startFreq = sfxId.startsWith('scream_female') ? 420 : 230;
+      osc.type = 'triangle';
+      const startFreq = sfxId.startsWith('scream_female') ? 390 : 210;
       osc.frequency.setValueAtTime(startFreq, now);
-      osc.frequency.exponentialRampToValueAtTime(startFreq * 0.55, now + 0.85);
-      gain.gain.setValueAtTime(volume * 0.45, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+      osc.frequency.exponentialRampToValueAtTime(startFreq * 0.55, now + 0.8);
+      gain.gain.setValueAtTime(volume * 0.4, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
       osc.start(now);
-      osc.stop(now + 0.9);
+      osc.stop(now + 0.85);
       return;
     }
 
+    // Smooth, warm, non-4-bit fallback tones (sine/triangle through lowpass) while MP3 buffers load
+    osc.type = 'sine';
     switch (sfxId) {
-      case 'melee_slash':
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(420, now);
-        osc.frequency.exponentialRampToValueAtTime(140, now + 0.09);
-        gain.gain.setValueAtTime(volume, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        osc.start(now);
-        osc.stop(now + 0.1);
-        break;
-      case 'dash_tackle':
+      case 'charge_ready':
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(180, now);
-        osc.frequency.exponentialRampToValueAtTime(460, now + 0.12);
-        gain.gain.setValueAtTime(volume * 1.1, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.frequency.setValueAtTime(587.33, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.18);
+        gain.gain.setValueAtTime(volume * 0.65, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
         osc.start(now);
-        osc.stop(now + 0.14);
+        osc.stop(now + 0.26);
         break;
-      case 'fire_cast':
-      case 'fire_beam':
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(260, now);
-        osc.frequency.exponentialRampToValueAtTime(95, now + 0.22);
-        gain.gain.setValueAtTime(volume, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      case 'ui_dialog_blip':
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(180, now + 0.05);
+        gain.gain.setValueAtTime(volume * 0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
         osc.start(now);
-        osc.stop(now + 0.24);
-        break;
-      case 'water_cast':
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(520, now);
-        osc.frequency.exponentialRampToValueAtTime(240, now + 0.16);
-        gain.gain.setValueAtTime(volume, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-        osc.start(now);
-        osc.stop(now + 0.18);
-        break;
-      case 'grass_cast':
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(640, now);
-        osc.frequency.exponentialRampToValueAtTime(320, now + 0.11);
-        gain.gain.setValueAtTime(volume * 0.7, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-        osc.start(now);
-        osc.stop(now + 0.12);
-        break;
-      case 'electric_cast':
-      case 'electric_beam':
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(880, now);
-        osc.frequency.setValueAtTime(620, now + 0.04);
-        osc.frequency.setValueAtTime(980, now + 0.08);
-        osc.frequency.exponentialRampToValueAtTime(300, now + 0.2);
-        gain.gain.setValueAtTime(volume * 0.75, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-        osc.start(now);
-        osc.stop(now + 0.22);
-        break;
-      case 'aoe_burst':
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(160, now);
-        osc.frequency.exponentialRampToValueAtTime(52, now + 0.28);
-        gain.gain.setValueAtTime(volume * 1.2, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-        osc.start(now);
-        osc.stop(now + 0.3);
-        break;
-      case 'hit_normal':
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(210, now);
-        osc.frequency.exponentialRampToValueAtTime(75, now + 0.09);
-        gain.gain.setValueAtTime(volume * 1.1, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        osc.start(now);
-        osc.stop(now + 0.1);
-        break;
-      case 'hit_super':
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(420, now);
-        osc.frequency.setValueAtTime(640, now + 0.04);
-        osc.frequency.exponentialRampToValueAtTime(150, now + 0.16);
-        gain.gain.setValueAtTime(volume * 1.2, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
-        osc.start(now);
-        osc.stop(now + 0.17);
-        break;
-      case 'pokeball_throw':
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(340, now);
-        osc.frequency.exponentialRampToValueAtTime(720, now + 0.14);
-        gain.gain.setValueAtTime(volume, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-        osc.start(now);
-        osc.stop(now + 0.16);
+        osc.stop(now + 0.055);
         break;
       case 'catch_success':
         osc.type = 'triangle';
@@ -775,45 +841,18 @@ export class AudioManager {
         osc.frequency.setValueAtTime(659.25, now + 0.1);
         osc.frequency.setValueAtTime(783.99, now + 0.2);
         osc.frequency.setValueAtTime(1046.5, now + 0.3);
-        gain.gain.setValueAtTime(volume * 1.1, now);
+        gain.gain.setValueAtTime(volume * 0.9, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
         osc.start(now);
         osc.stop(now + 0.55);
         break;
-      case 'ui_dialog_blip':
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(195, now);
-        osc.frequency.exponentialRampToValueAtTime(145, now + 0.055);
-        gain.gain.setValueAtTime(volume * 0.45, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-        osc.start(now);
-        osc.stop(now + 0.06);
-        break;
-      case 'sfx_room_door':
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(150, now);
-        osc.frequency.exponentialRampToValueAtTime(88, now + 0.14);
-        gain.gain.setValueAtTime(volume * 0.55, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        osc.start(now);
-        osc.stop(now + 0.15);
-        break;
-      case 'switch_pokemon':
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(440, now);
-        osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
-        gain.gain.setValueAtTime(volume * 0.85, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-        osc.start(now);
-        osc.stop(now + 0.14);
-        break;
       default:
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(220, now);
-        gain.gain.setValueAtTime(volume * 0.45, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(58, now + 0.16);
+        gain.gain.setValueAtTime(volume * 0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
         osc.start(now);
-        osc.stop(now + 0.07);
+        osc.stop(now + 0.18);
         break;
     }
   }

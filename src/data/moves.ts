@@ -9,7 +9,10 @@ export type MovePattern =
   | 'sky_drop'
   | 'single_blast'
   | 'twin_helix'
-  | 'nova_ring';
+  | 'nova_ring'
+  | 'guided_barrage'
+  | 'area_eruption'
+  | 'spiral_vortex';
 export type MoveCategory = 'physical' | 'special';
 export type MoveSizeTier = 'small' | 'medium' | 'large' | 'huge';
 export type MoveVfxStyle =
@@ -488,7 +491,7 @@ export function getNewlyUnlockedMoves(
   );
 }
 
-// Simple single directional blasts for starting & early-game ranged moves
+// Simple single directional blasts for starting & early-game ranged moves (power <= 50)
 const SINGLE_BLAST_MOVES = new Set([
   'ember',
   'water_gun',
@@ -501,14 +504,12 @@ const SINGLE_BLAST_MOVES = new Set([
   'poison_sting',
   'acid',
   'smog',
-  'swift',
   'sonic_boom',
   'night_shade',
-  'dragon_rage',
   'psywave',
 ]);
 
-// Stronger mid/high-tier moves use varied, harder-to-escape patterns!
+// Mid-tier moves: crisp twin-helix & expanding cross/cone patterns
 const TWIN_HELIX_MOVES = new Set([
   'psybeam',
   'aurora_beam',
@@ -526,12 +527,9 @@ const NOVA_RING_MOVES = new Set([
   'petal_dance',
   'explosion',
   'selfdestruct',
-  'sludge_bomb',
-  'surf',
 ]);
 
 const CROSS4_MOVES = new Set([
-  'fire_spin',
   'whirlpool',
   'pin_missile',
 ]);
@@ -540,34 +538,57 @@ const CONE_HORIZ_MOVES = new Set([
   'tri_attack',
   'razor_wind',
   'sand_attack',
-  'fire_blast',
-  'hydro_pump',
   'flamethrower',
 ]);
 
+// High-tier guided homing blasts (single & multi-missile guided barrages!)
 const HOMING_30_MOVES = new Set([
-  'shadow_ball',
-  'moonblast',
   'mega_drain',
   'magical_leaf',
   'ice_beam',
+  'dragon_rage',
+]);
+
+const GUIDED_BARRAGE_MOVES = new Set([
+  'shadow_ball',
+  'moonblast',
+  'swift',
+  'psychic',
+  'hyper_beam',
+  'solar_beam',
+]);
+
+// High-tier area-damage multi-zone ground eruptions!
+const AREA_ERUPTION_MOVES = new Set([
+  'earthquake',
+  'fire_blast',
+  'sludge_bomb',
+  'surf',
+  'blizzard',
+  'fissure',
+]);
+
+// High-tier swirling spiral vortex barrages!
+const SPIRAL_VORTEX_MOVES = new Set([
+  'fire_spin',
+  'hydro_pump',
+  'thunderbolt',
+  'hurricane',
+  'dragon_breath',
 ]);
 
 const SKY_DROP_MOVES = new Set([
   'rock_slide',
   'rock_throw',
   'thunder',
-  'thunderbolt',
-  'blizzard',
-  'psychic',
   'sky_attack',
-  'earthquake',
-  'solar_beam',
-  'hyper_beam',
 ]);
 
 export function getMoveSpecialPattern(move: MoveDef): MovePattern | null {
   if (SINGLE_BLAST_MOVES.has(move.id)) return 'single_blast';
+  if (GUIDED_BARRAGE_MOVES.has(move.id)) return 'guided_barrage';
+  if (AREA_ERUPTION_MOVES.has(move.id)) return 'area_eruption';
+  if (SPIRAL_VORTEX_MOVES.has(move.id)) return 'spiral_vortex';
   if (TWIN_HELIX_MOVES.has(move.id)) return 'twin_helix';
   if (NOVA_RING_MOVES.has(move.id)) return 'nova_ring';
   if (CROSS4_MOVES.has(move.id)) return 'cross4';
@@ -575,7 +596,10 @@ export function getMoveSpecialPattern(move: MoveDef): MovePattern | null {
   if (HOMING_30_MOVES.has(move.id)) return 'homing_30';
   if (SKY_DROP_MOVES.has(move.id)) return 'sky_drop';
   if (move.archetype === 'projectile' || move.archetype === 'beam' || move.archetype === 'cone') {
-    return move.power <= 50 ? 'single_blast' : 'homing_30';
+    if (move.power <= 50) return 'single_blast';
+    if (move.power >= 95) return 'guided_barrage';
+    if (move.power >= 80) return 'spiral_vortex';
+    return 'homing_30';
   }
   return null;
 }

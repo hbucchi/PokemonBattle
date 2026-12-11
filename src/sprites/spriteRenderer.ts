@@ -83,26 +83,31 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
     ctx.globalAlpha = 0.45;
   }
 
-  // Ground shadow scaled to official height/width and shrinks slightly when jumping
-  const shadowScale = Math.max(0.55, 1 - z / 110);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
-  ctx.beginPath();
-  ctx.ellipse(
-    x,
-    y + r * 0.85,
-    metrics.shadowRadiusX * shadowScale,
-    metrics.shadowRadiusY * shadowScale,
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fill();
-
+  // No ground circle/ellipse around Pokémon — keep silhouettes clean and crisp!
   const liftedY = y - z;
 
   const sheet = getSpriteSheet(species.id);
-  const bob = z > 1 ? 0 : isMoving ? Math.abs(Math.sin(animTime * 12)) * -4.5 : Math.sin(animTime * 4) * 1.2;
-  const tilt = z > 1 ? 0 : isMoving ? Math.sin(animTime * 12) * 0.05 : 0;
+  const bob = z > 1 ? 0 : isMoving ? Math.abs(Math.sin(animTime * 13)) * -5.2 : Math.sin(animTime * 4.2) * 1.6;
+  const tilt = z > 1 ? 0 : isMoving ? Math.sin(animTime * 13) * 0.065 : Math.sin(animTime * 2.4) * 0.014;
+  // Subtle organic squash & stretch for fluid Labs-style motion
+  let scaleX = 1;
+  let scaleY = 1;
+  if (z > 4) {
+    scaleX = 0.93;
+    scaleY = 1.08;
+  } else if (isCharging) {
+    const pulse = Math.sin(animTime * 20);
+    scaleX = 1 + pulse * 0.055;
+    scaleY = 1 - pulse * 0.045;
+  } else if (isMoving) {
+    const stride = Math.sin(animTime * 26);
+    scaleX = 1 + stride * 0.045;
+    scaleY = 1 - stride * 0.045;
+  } else {
+    const breathe = Math.sin(animTime * 4.2);
+    scaleX = 1 + breathe * 0.022;
+    scaleY = 1 - breathe * 0.022;
+  }
 
   if (sheet) {
     let frameIndex = 0;
@@ -122,7 +127,7 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
     ctx.save();
     ctx.translate(x, liftedY + r * 0.85 + bob);
     if (tilt !== 0) ctx.rotate(tilt);
-    if (flipX) ctx.scale(-1, 1);
+    ctx.scale((flipX ? -1 : 1) * scaleX, scaleY);
 
     ctx.imageSmoothingEnabled = false;
     const src = hitFlashTimer > 0 ? getFlashSheet(species.id, sheet) : sheet;
@@ -139,9 +144,9 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
         metrics.drawHeight,
       );
 
-      // Charging makes the Pokémon itself SHINE brightly (no circles!) with twinkling star glints!
+      // Charging makes the Pokémon itself SHINE brightly (zero circles!) with rising streaks & star glints
       if (isCharging) {
-        const shineAlpha = 0.32 + 0.34 * (0.5 + 0.5 * Math.sin(animTime * 18));
+        const shineAlpha = 0.32 + 0.36 * (0.5 + 0.5 * Math.sin(animTime * 20));
         const flashSheet = getFlashSheet(species.id, sheet);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -163,18 +168,33 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
 
     ctx.restore();
 
-    // Twinkling 4-point star glints around the shining Pokémon while charging
+    // Rising vertical energy streaks + twinkling 4-point star glints while charging (no circles!)
     if (isCharging) {
       ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let s = 0; s < 5; s++) {
+        const t = (animTime * 2.4 + s * 0.21) % 1;
+        const sxOff = Math.sin(s * 2.7 + Math.floor(animTime * 2.4 + s * 0.21)) * (metrics.drawWidth * 0.36);
+        const syBottom = liftedY + r * 0.7 - t * (metrics.drawHeight * 0.95);
+        const streakH = 10 + (1 - t) * 14;
+        ctx.globalAlpha = Math.sin(t * Math.PI) * 0.85;
+        ctx.strokeStyle = s % 2 === 0 ? '#38bdf8' : '#fef08a';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x + sxOff, syBottom);
+        ctx.lineTo(x + sxOff, syBottom - streakH);
+        ctx.stroke();
+      }
       for (let i = 0; i < 4; i++) {
-        const phase = animTime * 7.5 + i * 1.65;
+        const phase = animTime * 8.2 + i * 1.65;
         const glint = Math.max(0, Math.sin(phase));
         if (glint < 0.15) continue;
         const gx = x + Math.cos(i * 1.7 + Math.floor(phase / Math.PI) * 0.9) * (metrics.drawWidth * 0.38);
         const gy = liftedY - metrics.drawHeight * 0.35 + Math.sin(i * 2.3 + Math.floor(phase / Math.PI)) * (metrics.drawHeight * 0.32);
-        const sz = (4 + glint * 6);
+        const sz = 4 + glint * 6.5;
         ctx.globalAlpha = glint * 0.95;
-        ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#ffffff';
+        ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#e0f2fe';
         ctx.beginPath();
         ctx.moveTo(gx, gy - sz);
         ctx.lineTo(gx + sz * 0.24, gy - sz * 0.24);
@@ -190,12 +210,16 @@ export function drawPokemonSprite(ctx: CanvasRenderingContext2D, p: SpriteDrawPa
       ctx.restore();
     }
   } else {
-    // Minimal fallback while image loads
+    // Minimal diamond fallback while sprite loads (no circle!)
     ctx.fillStyle = hitFlashTimer > 0 || isCharging ? '#fef08a' : species.palette.body;
     ctx.strokeStyle = species.palette.outline;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(x, y + bob, r, 0, Math.PI * 2);
+    ctx.moveTo(x, y + bob - r);
+    ctx.lineTo(x + r * 0.85, y + bob);
+    ctx.lineTo(x, y + bob + r);
+    ctx.lineTo(x - r * 0.85, y + bob);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
   }
