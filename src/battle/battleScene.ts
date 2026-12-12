@@ -206,6 +206,22 @@ function preloadBattleObstacleSprites(): void {
   }
 }
 
+function getLocalDayKey(timestampMs = Date.now()): string {
+  const d = new Date(timestampMs);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+const VENGEANCE_DAY_MS = 24 * 60 * 60 * 1000;
+
+interface VengeanceRecord {
+  species: string[];
+  dayKey: string;
+  updatedAt: number;
+}
+
 export type VoiceGroup =
   | 'brock'
   | 'misty_young'
@@ -213,6 +229,7 @@ export type VoiceGroup =
   | 'trainer_female'
   | 'aria_young_v2'
   | 'charming_young'
+  | 'chloe_young'
   | 'carmen_young'
   | 'gary'
   | 'joey'
@@ -349,15 +366,30 @@ export class BattleScene {
   private onStoryVictoryChoice?: (enemyName: string, pokeballs: number, isTrainerBattle?: boolean) => void;
   private onStoryBattleExit?: () => void;
   private onStoryBattleDefeat?: (revertedEvolution: boolean) => void;
-  private killedTrainerSpecies = new Map<string, string[]>();
+  private killedTrainerSpecies = new Map<string, VengeanceRecord>();
   private isRevengeBattle = false;
 
-  public getKilledTrainerSpecies(trainerName: string): string[] {
-    const key = trainerName.trim().toLowerCase();
-    for (const [k, v] of this.killedTrainerSpecies.entries()) {
-      if (k.trim().toLowerCase() === key) return v;
+  private pruneExpiredVengeance(saveIfChanged = false): boolean {
+    const today = getLocalDayKey();
+    const now = Date.now();
+    let changed = false;
+    for (const [k, rec] of Array.from(this.killedTrainerSpecies.entries())) {
+      if (!rec || !Array.isArray(rec.species) || rec.species.length === 0 || rec.dayKey !== today || now - rec.updatedAt >= VENGEANCE_DAY_MS) {
+        this.killedTrainerSpecies.delete(k);
+        changed = true;
+      }
     }
-    return [];
+    if (changed && saveIfChanged && this.party === this.storyParty) {
+      this.saveStoryState();
+    }
+    return changed;
+  }
+
+  public getKilledTrainerSpecies(trainerName: string): string[] {
+    this.pruneExpiredVengeance(true);
+    const key = trainerName.trim().toLowerCase();
+    const rec = this.killedTrainerSpecies.get(key);
+    return rec ? [...rec.species] : [];
   }
 
   constructor(
@@ -616,6 +648,8 @@ export class BattleScene {
     this.seenSpeciesIds.clear();
     this.caughtSpeciesIds.clear();
     this.speciesDefeatCount.clear();
+    this.killedTrainerSpecies.clear();
+    this.isRevengeBattle = false;
     this.potions = 5;
     this.ethers = 5;
     this.pokeballCount = 10;
@@ -665,6 +699,8 @@ export class BattleScene {
       this.seenSpeciesIds.clear();
       this.caughtSpeciesIds.clear();
       this.speciesDefeatCount.clear();
+      this.killedTrainerSpecies.clear();
+      this.isRevengeBattle = false;
       this.potions = 5;
       this.ethers = 5;
       this.pokeballCount = 10;
@@ -915,8 +951,9 @@ export class BattleScene {
           caughtSpeciesIds?: string[];
           caughtNames?: string[];
           badges?: string[];
+          savedAt?: number;
           speciesDefeatCount?: Array<[string, number]>;
-          killedTrainerSpecies?: Array<[string, string[]]>;
+          killedTrainerSpecies?: Array<[string, string[] | VengeanceRecord]>;
           party?: Array<{
             speciesId: string;
             gender?: 'male' | 'female';
@@ -983,9 +1020,39 @@ export class BattleScene {
         this.speciesDefeatCount = Array.isArray(data.speciesDefeatCount)
           ? new Map(data.speciesDefeatCount)
           : new Map();
-        this.killedTrainerSpecies = Array.isArray(data.killedTrainerSpecies)
-          ? new Map(data.killedTrainerSpecies)
-          : new Map();
+        this.killedTrainerSpecies = new Map();
+        const today = getLocalDayKey();
+        const now = Date.now();
+        const saveDayKey = typeof data.savedAt === 'number' ? getLocalDayKey(data.savedAt) : '';
+        if (Array.isArray(data.killedTrainerSpecies)) {
+          for (const [rawKey, rawVal] of data.killedTrainerSpecies) {
+            const key = String(rawKey).trim().toLowerCase();
+            if (!key) continue;
+            if (Array.isArray(rawVal)) {
+              // Legacy format without per-entry date: keep only if saved today
+              if (saveDayKey === today && rawVal.length > 0) {
+                this.killedTrainerSpecies.set(key, {
+                  species: [...rawVal],
+                  dayKey: today,
+                  updatedAt: typeof data.savedAt === 'number' ? data.savedAt : now,
+                });
+              }
+            } else if (
+              rawVal &&
+              typeof rawVal === 'object' &&
+              Array.isArray(rawVal.species) &&
+              rawVal.species.length > 0 &&
+              rawVal.dayKey === today &&
+              now - (rawVal.updatedAt ?? 0) < VENGEANCE_DAY_MS
+            ) {
+              this.killedTrainerSpecies.set(key, {
+                species: [...rawVal.species],
+                dayKey: rawVal.dayKey,
+                updatedAt: rawVal.updatedAt,
+              });
+            }
+          }
+        }
         return true;
       }
     } catch {
@@ -1194,6 +1261,7 @@ export class BattleScene {
     } else if (
       group === 'aria_young_v2' ||
       group === 'charming_young' ||
+      group === 'chloe_young' ||
       group === 'carmen_young'
     ) {
       const cfg =
@@ -1206,7 +1274,11 @@ export class BattleScene {
                 this.ariaV2WinVoiceBag,
                 this.ariaV2LoseVoiceBag,
               ],
-              loseCount: 4,
+              // Exclude _03 ("Route Two") so Aria's lines match Route 1 Forest Gate
+              intros: ['voice_v3_aria_01', 'voice_v3_aria_02', 'voice_v3_aria_04', 'voice_v3_aria_05', 'voice_v3_aria_06'],
+              kos: ['voice_v3_aria_ko_1', 'voice_v3_aria_ko_2', 'voice_v3_aria_ko_3', 'voice_v3_aria_ko_4'],
+              wins: ['voice_v3_aria_win_1', 'voice_v3_aria_win_2', 'voice_v3_aria_win_3'],
+              loses: ['voice_v3_aria_lose_1', 'voice_v3_aria_lose_2', 'voice_v3_aria_lose_3', 'voice_v3_aria_lose_4'],
               koQuotes: [
                 "DAMMIT!! You are NOT getting away with this!!",
                 "ARGH!! Now you made me REALLY mad!!",
@@ -1223,7 +1295,11 @@ export class BattleScene {
                   this.charmingWinVoiceBag,
                   this.charmingLoseVoiceBag,
                 ],
-                loseCount: 3,
+                // Exclude _02 & _win_2 (mentioned Pidgeotto which she doesn't have) and _04 (forest)
+                intros: ['voice_v3_charming_01', 'voice_v3_charming_03', 'voice_v3_charming_05', 'voice_v3_charming_06'],
+                kos: ['voice_v3_charming_ko_1', 'voice_v3_charming_ko_2', 'voice_v3_charming_ko_3', 'voice_v3_charming_ko_4'],
+                wins: ['voice_v3_charming_win_1', 'voice_v3_charming_win_3'],
+                loses: ['voice_v3_charming_lose_2', 'voice_v3_charming_lose_3'],
                 koQuotes: [
                   "HEY, DAMMIT!! You won't get away with that!!",
                   'WHAT?! HOW DARE YOU!! No more playing nice!!',
@@ -1231,33 +1307,58 @@ export class BattleScene {
                   'ARGH, DAMMIT!! You are NOT winning this!!',
                 ],
               }
-            : {
-                pre: 'voice_v3_carmen',
-                bags: [
-                  this.carmenVoiceBag,
-                  this.carmenKoVoiceBag,
-                  this.carmenWinVoiceBag,
-                  this.carmenLoseVoiceBag,
-                ],
-                loseCount: 3,
-                koQuotes: [
-                  "DAMMIT!! You broke my rhythm!! You won't get away with this!!",
-                  "ARGH!! Now I'm turning up the HEAT!!",
-                  'UGH, DAMMIT!! Watch how hard my next partner strikes!!',
-                  'HEY!! Nobody knocks us down like that!!',
-                ],
-              };
+            : group === 'chloe_young'
+              ? {
+                  pre: 'voice_v3_charming',
+                  bags: [
+                    this.charmingVoiceBag,
+                    this.charmingKoVoiceBag,
+                    this.charmingWinVoiceBag,
+                    this.charmingLoseVoiceBag,
+                  ],
+                  // Forest-accurate & general lines for Chloe (no Route 1 or Pidgeotto mentions!)
+                  intros: ['voice_v3_charming_04', 'voice_v3_charming_03', 'voice_v3_charming_06'],
+                  kos: ['voice_v3_charming_ko_1', 'voice_v3_charming_ko_2', 'voice_v3_charming_ko_3', 'voice_v3_charming_ko_4'],
+                  wins: ['voice_v3_charming_win_3'],
+                  loses: ['voice_v3_charming_lose_2', 'voice_v3_charming_lose_3'],
+                  koQuotes: [
+                    "HEY, DAMMIT!! You won't get away with that!!",
+                    'WHAT?! HOW DARE YOU!! No more playing nice!!',
+                    'UGH, SO RUDE!! That REALLY ticked me off!!',
+                    'ARGH, DAMMIT!! You are NOT winning this!!',
+                  ],
+                }
+              : {
+                  pre: 'voice_v3_carmen',
+                  bags: [
+                    this.carmenVoiceBag,
+                    this.carmenKoVoiceBag,
+                    this.carmenWinVoiceBag,
+                    this.carmenLoseVoiceBag,
+                  ],
+                  // Exclude _02 (mentioned Rattata and Machoke which Carmen doesn't have!)
+                  intros: ['voice_v3_carmen_01', 'voice_v3_carmen_03', 'voice_v3_carmen_04', 'voice_v3_carmen_05', 'voice_v3_carmen_06'],
+                  kos: ['voice_v3_carmen_ko_1', 'voice_v3_carmen_ko_2', 'voice_v3_carmen_ko_3', 'voice_v3_carmen_ko_4'],
+                  wins: ['voice_v3_carmen_win_1', 'voice_v3_carmen_win_2', 'voice_v3_carmen_win_3'],
+                  loses: ['voice_v3_carmen_lose_1', 'voice_v3_carmen_lose_2', 'voice_v3_carmen_lose_3'],
+                  koQuotes: [
+                    "DAMMIT!! You broke my rhythm!! You won't get away with this!!",
+                    "ARGH!! Now I'm turning up the HEAT!!",
+                    'UGH, DAMMIT!! Watch how hard my next partner strikes!!',
+                    'HEY!! Nobody knocks us down like that!!',
+                  ],
+                };
 
       if (phase === 'intro') {
-        id = this.pullFromVoiceBag(cfg.bags[0], [`${cfg.pre}_01`, `${cfg.pre}_02`]);
+        id = this.pullFromVoiceBag(cfg.bags[0], cfg.intros);
       } else if (phase === 'ko') {
-        id = this.pullFromVoiceBag(cfg.bags[1], [`${cfg.pre}_ko_1`, `${cfg.pre}_ko_2`]);
+        id = this.pullFromVoiceBag(cfg.bags[1], cfg.kos);
         const idx = Number(id.split('_').pop()) || 1;
         quote = cfg.koQuotes[(idx - 1) % cfg.koQuotes.length];
       } else if (phase === 'win') {
-        id = `${cfg.pre}_win_1`;
+        id = this.pullFromVoiceBag(cfg.bags[2], cfg.wins);
       } else {
-        id = `${cfg.pre}_lose_1`;
+        id = this.pullFromVoiceBag(cfg.bags[3], cfg.loses);
       }
     } else {
       // Legacy voices preserved on disk for future older NPCs (filtering out lines that said 'trainer')
@@ -1734,10 +1835,16 @@ export class BattleScene {
       this.trainerFatalityOccurred = true;
       const info = this.activeGymInfo;
       const killedId = this.enemy.member.species.id;
-      const prevList = this.killedTrainerSpecies.get(info.leaderName) ?? [];
-      if (!prevList.includes(killedId)) {
-        this.killedTrainerSpecies.set(info.leaderName, [...prevList, killedId]);
-      }
+      const key = info.leaderName.trim().toLowerCase();
+      this.pruneExpiredVengeance(false);
+      const prevRec = this.killedTrainerSpecies.get(key);
+      const prevList = prevRec ? prevRec.species : [];
+      const nextSpecies = prevList.includes(killedId) ? prevList : [...prevList, killedId];
+      this.killedTrainerSpecies.set(key, {
+        species: nextSpecies,
+        dayKey: getLocalDayKey(),
+        updatedAt: Date.now(),
+      });
       const enemyUpper = this.enemy.member.species.name.toUpperCase();
       const cries = [
         `NOOOOOOOO!! PLEASE DON'T!!`,

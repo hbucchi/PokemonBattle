@@ -606,7 +606,7 @@ export class VisualNovelScene {
           ${bustHtml}
           <span class="vn-choice-body">
             <span class="vn-choice-label">${opt.label} ${badgeHtml}</span>
-            ${opt.sub ? `<span class="vn-choice-sub">${isRevenge ? 'They remember what you did! (+3 Lv. Vengeance Battle)' : opt.sub}</span>` : ''}
+            ${opt.sub ? `<span class="vn-choice-sub">${isRevenge ? 'They remember what you did! (+4 Lv. Vengeance Battle • Resets tomorrow)' : opt.sub}</span>` : ''}
           </span>
         `;
         btn.addEventListener('click', (e) => {
@@ -750,8 +750,19 @@ export class VisualNovelScene {
 
   private getDefaultPreBattleLine(t: VnTrainerConfig): string {
     if (t.isGym) {
-      return `So you've come to challenge ${t.leaderName.toUpperCase()}! Show me the strength of your Pokémon!`;
+      return `So you've come to challenge ${t.leaderName.toUpperCase()}! Show me if your team can break through my rock-hard defense!`;
     }
+    const name = t.leaderName.toLowerCase();
+    if (name.includes('gary')) return `Ready for a rematch, Red? My Eevee and I aren't losing to you!`;
+    if (name.includes('joey')) return `Hey Red! My Caterpie and Pidgey have been itching for a real Arena duel!`;
+    if (name.includes('carmen')) return `Feel that beat, Red? Step into the square — my Nidoran and Oddish are ready to dance!`;
+    if (name.includes('charming')) return `Oh, look who wandered by the Route 1 Oasis! My Pidgey and Oddish are ready to play!`;
+    if (name.includes('aria')) return `Hold it right there! Before you enter Viridian Forest, prove your team can handle my Grass squad!`;
+    if (name.includes('chloe')) return `Caught you under the canopy! Let's see how you handle my Oddish and Nidoran in the forest!`;
+    if (name.includes('sammy')) return `Hey, wait up! My Weedle and Caterpie are the fastest bugs in Viridian Forest!`;
+    if (name.includes('rick')) return `Aha! You stepped right into my bug ambush — let's battle!`;
+    if (name.includes('bruno')) return `Bwahaha! Think you're tough enough for Brock? Test yourself against my Geodude and Machop first!`;
+    if (name.includes('leo')) return `Hey! A fellow traveler in Pewter City — let's warm up with an Arena battle!`;
     return `Our eyes met! Ready to take on my team in the Arena?!`;
   }
 

@@ -213,7 +213,7 @@ const TRAINER_CHLOE: VnTrainerConfig = {
   leaderName: 'Forest Trainer Chloe',
   leaderSpriteId: 'npc_trainer_female',
   isGym: false,
-  voiceGroup: 'charming_young',
+  voiceGroup: 'chloe_young',
   posePrefix: 'chloe',
   powerTier: 'weak',
   prizeMoney: 360,
@@ -503,7 +503,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
         options: [
           {
             label: '🧢 Battle Youngster Joey',
-            sub: 'Friendly early warm-up • Lv.4 1st-evolution squad',
+            sub: 'Caterpie & Pidgey • Friendly early warm-up',
             action: {
               kind: 'trainer_battle',
               trainer: TRAINER_JOEY,
@@ -516,7 +516,7 @@ export const CHAPTER_1_NODES: Record<string, VnNode> = {
           },
           {
             label: '💃 Battle Dancer Carmen',
-            sub: 'Fiery square showdown • Lv.4–5 squad',
+            sub: 'Nidoran♀ & Oddish • Fiery square showdown',
             action: {
               kind: 'trainer_battle',
               trainer: TRAINER_CARMEN,
