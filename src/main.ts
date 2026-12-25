@@ -435,6 +435,38 @@ function startNewMatch(
   `;
 
   const canvas = document.getElementById('arena-canvas') as HTMLCanvasElement;
+  const topEl = document.getElementById('hud-top');
+  const bottomEl = document.getElementById('hud-bottom');
+
+  topEl?.addEventListener('pointerdown', (e) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('button');
+    if (!target) return;
+    e.stopPropagation();
+    if (target.id === 'hud-btn-pause') {
+      engine?.togglePause();
+    } else if (target.id === 'hud-btn-mute') {
+      arenaSfx.toggleMute();
+      target.textContent = arenaSfx.isMuted() ? 'SFX: OFF' : 'SFX: ON';
+    } else if (target.id === 'hud-btn-exit') {
+      renderLobby();
+    }
+  });
+
+  bottomEl?.addEventListener('pointerdown', (e) => {
+    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+      '[data-move-slot], [data-switch-slot], #hud-dash-btn',
+    );
+    if (!el) return;
+    e.stopPropagation();
+    if (el.id === 'hud-dash-btn') {
+      engine?.triggerDash();
+    } else if (el.dataset.moveSlot !== undefined) {
+      engine?.triggerMove(Number(el.dataset.moveSlot));
+    } else if (el.dataset.switchSlot !== undefined && !(el as HTMLButtonElement).disabled) {
+      engine?.triggerSwitch(Number(el.dataset.switchSlot));
+    }
+  });
+
   engine = new ArenaEngine(
     canvas,
     currentConfig,
@@ -587,22 +619,6 @@ function updateBattleHud(hud: HudSnapshot): void {
         : ''
     }
   `;
-
-  document.getElementById('hud-btn-pause')?.addEventListener('click', () => engine?.togglePause());
-  document.getElementById('hud-btn-mute')?.addEventListener('click', () => {
-    arenaSfx.toggleMute();
-    updateBattleHud(hud);
-  });
-  document.getElementById('hud-btn-exit')?.addEventListener('click', () => renderLobby());
-  document.getElementById('hud-dash-btn')?.addEventListener('click', () => engine?.triggerDash());
-
-  bottomEl.querySelectorAll<HTMLButtonElement>('[data-move-slot]').forEach((btn) => {
-    btn.addEventListener('click', () => engine?.triggerMove(Number(btn.dataset.moveSlot)));
-  });
-
-  bottomEl.querySelectorAll<HTMLButtonElement>('[data-switch-slot]').forEach((btn) => {
-    btn.addEventListener('click', () => engine?.triggerSwitch(Number(btn.dataset.switchSlot)));
-  });
 
   if (hud.paused && !state.activeResult) {
     overlayEl.innerHTML = `
