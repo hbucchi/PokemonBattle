@@ -24,11 +24,20 @@ export class ArenaInput {
   private mouseActive = false;
   private canvas: HTMLCanvasElement;
 
+  private touchMoveX = 0;
+  private touchMoveY = 0;
+  private activeTouchId: number | null = null;
+  private touchOriginX = 0;
+  private touchOriginY = 0;
+
   private onKeyDown: (e: KeyboardEvent) => void;
   private onKeyUp: (e: KeyboardEvent) => void;
   private onMouseMove: (e: MouseEvent) => void;
   private onMouseDown: (e: MouseEvent) => void;
   private onContextMenu: (e: MouseEvent) => void;
+  private onTouchStart: (e: TouchEvent) => void;
+  private onTouchMove: (e: TouchEvent) => void;
+  private onTouchEnd: (e: TouchEvent) => void;
   private onBlur: () => void;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -95,8 +104,56 @@ export class ArenaInput {
       e.preventDefault();
     };
 
+    this.onTouchStart = (e: TouchEvent) => {
+      if (this.activeTouchId !== null || e.changedTouches.length === 0) return;
+      const t = e.changedTouches[0];
+      this.activeTouchId = t.identifier;
+      this.touchOriginX = t.clientX;
+      this.touchOriginY = t.clientY;
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
+      this.mouseActive = false;
+    };
+
+    this.onTouchMove = (e: TouchEvent) => {
+      if (this.activeTouchId === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === this.activeTouchId) {
+          e.preventDefault();
+          const dx = t.clientX - this.touchOriginX;
+          const dy = t.clientY - this.touchOriginY;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 8) {
+            const clamped = Math.min(1, dist / 42);
+            this.touchMoveX = (dx / dist) * clamped;
+            this.touchMoveY = (dy / dist) * clamped;
+          } else {
+            this.touchMoveX = 0;
+            this.touchMoveY = 0;
+          }
+          break;
+        }
+      }
+    };
+
+    this.onTouchEnd = (e: TouchEvent) => {
+      if (this.activeTouchId === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === this.activeTouchId) {
+          this.activeTouchId = null;
+          this.touchMoveX = 0;
+          this.touchMoveY = 0;
+          break;
+        }
+      }
+    };
+
     this.onBlur = () => {
       this.keys.clear();
+      this.activeTouchId = null;
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
     };
 
     window.addEventListener('keydown', this.onKeyDown);
@@ -105,6 +162,10 @@ export class ArenaInput {
     canvas.addEventListener('mousemove', this.onMouseMove);
     canvas.addEventListener('mousedown', this.onMouseDown);
     canvas.addEventListener('contextmenu', this.onContextMenu);
+    canvas.addEventListener('touchstart', this.onTouchStart, { passive: true });
+    canvas.addEventListener('touchmove', this.onTouchMove, { passive: false });
+    canvas.addEventListener('touchend', this.onTouchEnd);
+    canvas.addEventListener('touchcancel', this.onTouchEnd);
   }
 
   public triggerMove(slot: number): void {
@@ -120,8 +181,8 @@ export class ArenaInput {
   }
 
   public consume(): ArenaInputState {
-    let moveX = 0;
-    let moveY = 0;
+    let moveX = this.touchMoveX;
+    let moveY = this.touchMoveY;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveY -= 1;
@@ -162,5 +223,9 @@ export class ArenaInput {
     this.canvas.removeEventListener('mousemove', this.onMouseMove);
     this.canvas.removeEventListener('mousedown', this.onMouseDown);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);
+    this.canvas.removeEventListener('touchstart', this.onTouchStart);
+    this.canvas.removeEventListener('touchmove', this.onTouchMove);
+    this.canvas.removeEventListener('touchend', this.onTouchEnd);
+    this.canvas.removeEventListener('touchcancel', this.onTouchEnd);
   }
 }

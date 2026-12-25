@@ -210,7 +210,7 @@ function renderLobby(): void {
 
       <div class="lobby-body">
         <aside class="panel teams-panel">
-          <div style="display:flex;flex-direction:column;gap:14px;">
+          <div class="teams-scroll">
             <div class="team-section">
               <div class="team-section-head">
                 <span class="team-section-title player">Your ${size === 3 ? 'Team (3)' : 'Fighter'}</span>
@@ -239,9 +239,9 @@ function renderLobby(): void {
             }
           </div>
 
-          <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="teams-footer">
             <div class="controls-card">
-              <div><b>WASD / Arrows</b> Move</div>
+              <div><b>WASD / Drag</b> Move</div>
               <div><b>Mouse</b> Aim</div>
               <div><b>LMB / 1 / J</b> Move 1</div>
               <div><b>RMB / 2 / K</b> Move 2</div>

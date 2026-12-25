@@ -438,9 +438,17 @@ export class ArenaEngine {
         aimX = dx / dist;
         aimY = dy / dist;
       }
-    } else if (inp.moveX !== 0 || inp.moveY !== 0) {
-      aimX = inp.moveX;
-      aimY = inp.moveY;
+    } else {
+      const edx = this.enemy.x - f.x;
+      const edy = this.enemy.y - f.y;
+      const edist = Math.hypot(edx, edy);
+      if (edist > 1) {
+        aimX = edx / edist;
+        aimY = edy / edist;
+      } else if (inp.moveX !== 0 || inp.moveY !== 0) {
+        aimX = inp.moveX;
+        aimY = inp.moveY;
+      }
     }
 
     // Movement

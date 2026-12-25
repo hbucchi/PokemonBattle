@@ -231,9 +231,30 @@ input {
 
 /* Left Panel: Teams & Launch */
 .teams-panel {
-  padding: 16px;
-  gap: 14px;
-  justify-content: space-between;
+  padding: 14px;
+  gap: 12px;
+  justify-content: flex-start;
+  overflow-y: auto;
+}
+
+.teams-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.teams-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .team-section {
@@ -994,11 +1015,196 @@ input {
 }
 
 @media (max-width: 900px) {
-  .lobby-body {
-    grid-template-columns: 1fr;
+  .lobby {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-width: 100%;
+    padding: 12px 12px 24px;
+    gap: 10px;
     overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
   }
+
+  .lobby-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .brand h1 {
+    font-size: 19px;
+  }
+
+  .brand span {
+    font-size: 11px;
+  }
+
+  .config-bar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .config-group {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .seg-group {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .seg-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .lobby-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .panel {
+    overflow: visible;
+    min-height: auto;
+  }
+
+  .teams-panel {
+    overflow: visible;
+  }
+
+  .teams-scroll {
+    overflow: visible;
+  }
+
+  .controls-card {
+    display: none;
+  }
+
+  .roster-grid {
+    max-height: 420px;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  }
+
+  /* Responsive Battle HUD */
+  .hud-top {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 6px;
+  }
+
+  .hud-center {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-direction: row;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .fighter-hud {
+    padding: 6px 8px;
+    gap: 6px;
+    max-width: none;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .fighter-hud .poke-thumb {
+    width: 34px;
+    height: 34px;
+  }
+
+  .fighter-hud-name {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fighter-hud-hp-text {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .match-pill {
+    padding: 4px 10px;
+    font-size: 11px;
+    gap: 6px;
+  }
+
+  .hud-center .icon-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+
+  .hud-bottom {
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .moves-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    width: 100%;
+  }
+
   .move-btn {
-    width: 96px;
+    width: auto;
+    min-width: 0;
+    padding: 7px 6px;
+  }
+
+  .move-key {
+    display: none;
+  }
+
+  .move-name {
+    font-size: 11px;
+  }
+
+  .dash-widget {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+  }
+
+  .dash-label {
+    margin-bottom: 0;
+  }
+
+  .bench-bar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+
+  .bench-btn {
+    min-width: 0;
+    padding: 4px 6px;
+  }
+
+  .bench-name {
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bench-hp {
+    width: 100%;
   }
 }
