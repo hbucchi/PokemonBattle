@@ -1,30 +1,117 @@
-import { MOVES, MoveDef } from '../data/moves';
+import { getMoveSpecialPattern, MOVES, MoveDef, MovePattern } from '../data/moves';
 import { POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
 import { computePokemonScale } from '../data/scale';
-import { calculateDamage, computeBattleStats } from '../data/stats';
+import { calculateDamage, computeBattleStats, getBaseStats } from '../data/stats';
 import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
 import { drawPokemonSprite, preloadPokemonSprites } from '../sprites/spriteRenderer';
+import { drawAttackEffect, drawTeleportWarpEffect, preloadVfxSprites } from '../sprites/vfxRenderer';
 import { ARENA_CENTER, ARENAS, clampToRoundArena, getArenaSprite, preloadArenaSprites } from './arenas';
-import { ArenaInput } from './input';
+import { ArenaInput, VirtualButtonName } from './input';
 import { arenaSfx } from './sfx';
 import {
   ActiveAttack,
   ArenaDef,
   ArenaObstacle,
+  ArenaTrap,
   Fighter,
   FloatingText,
   HudSnapshot,
   MatchConfig,
   MatchResult,
+  NinjaArtKind,
   Particle,
+  ShadowClone,
   TeamMemberState,
+  WarpEffect,
 } from './types';
 
 const BATTLE_LEVEL = 50;
 const DASH_DURATION = 0.17;
-const DASH_SPEED_MULT = 2.85;
-const DASH_RECHARGE_SEC = 1.65;
+const DASH_SPEED_MULT = 2.95;
 const SWITCH_COOLDOWN_SEC = 2.0;
+const NINJA_ART_COOLDOWN_SEC = 6.5;
+const NINJA_ART_MP_COST = 24;
+const MAX_SPECIAL_CHARGE_SEC = 1.05;
+
+const TELEPORT_DASH_IDS = new Set([
+  'abra',
+  'kadabra',
+  'alakazam',
+  'mewtwo',
+  'mew',
+  'gastly',
+  'haunter',
+  'gengar',
+  'mr_mime',
+  'drowzee',
+  'hypno',
+  'slowbro',
+  'pikachu',
+  'raichu',
+  'jolteon',
+  'electrode',
+  'zapdos',
+  'aerodactyl',
+  'dugtrio',
+  'scyther',
+  'starmie',
+  'rapidash',
+]);
+
+function computePowerScale(dexNumber: number): { scale: number; tierLabel: string } {
+  const b = getBaseStats(dexNumber);
+  const bst = b.hp + b.attack + b.defense + b.spAttack + b.spDefense + b.speed;
+  // Map BST 195..680 -> 0.62..1.48 so weak Pokemon fire minor attacks & titans unleash huge AoEs
+  const t = Math.max(0, Math.min(1, (bst - 200) / 420));
+  const scale = Number((0.62 + t * 0.84).toFixed(2));
+  const tierLabel =
+    bst >= 560 ? 'APEX' : bst >= 485 ? 'ELITE' : bst >= 390 ? 'STRONG' : bst >= 310 ? 'NIMBLE' : 'MINOR';
+  return { scale, tierLabel };
+}
+
+function computeDashProfile(species: PokemonSpecies): {
+  maxCharges: number;
+  rechargeSec: number;
+  canTeleport: boolean;
+} {
+  const spd = getBaseStats(species.dexNumber).speed;
+  const canTeleport = TELEPORT_DASH_IDS.has(species.id) || spd >= 115;
+
+  // Fast Pokemon dash up to 4x more often without rest!
+  if (spd >= 120) return { maxCharges: 6, rechargeSec: 0.6, canTeleport };
+  if (spd >= 95) return { maxCharges: 5, rechargeSec: 0.85, canTeleport };
+  if (spd >= 75) return { maxCharges: 4, rechargeSec: 1.15, canTeleport };
+  if (spd >= 55) return { maxCharges: 3, rechargeSec: 1.65, canTeleport };
+  return { maxCharges: 2, rechargeSec: 2.45, canTeleport };
+}
+
+function pickNinjaArtForSpecies(species: PokemonSpecies): NinjaArtKind {
+  const types = species.types;
+  if (types.includes('psychic') || types.includes('ghost') || types.includes('fairy')) {
+    return 'illusion';
+  }
+  const spd = getBaseStats(species.dexNumber).speed;
+  if (spd >= 88 || types.includes('electric') || types.includes('flying') || types.includes('fighting')) {
+    return 'clone';
+  }
+  return 'trap';
+}
+
+function isAirborneCapable(species: PokemonSpecies): boolean {
+  return (
+    species.types.includes('flying') ||
+    species.types.includes('ghost') ||
+    species.id === 'mew' ||
+    species.id === 'mewtwo' ||
+    species.id === 'magnemite' ||
+    species.id === 'magneton' ||
+    species.id === 'koffing' ||
+    species.id === 'weezing' ||
+    species.id === 'beedrill' ||
+    species.id === 'butterfree' ||
+    species.id === 'venomoth'
+  );
+}
 
 export interface ArenaEngineCallbacks {
   onHudUpdate: (hud: HudSnapshot) => void;
@@ -44,9 +131,12 @@ export class ArenaEngine {
   private player: Fighter;
   private enemy: Fighter;
   private attacks: ActiveAttack[] = [];
+  private clones: ShadowClone[] = [];
+  private traps: ArenaTrap[] = [];
+  private warps: WarpEffect[] = [];
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
-  private nextAttackId = 1;
+  private nextEntityId = 1;
 
   private rafId = 0;
   private lastTimestamp = 0;
@@ -94,6 +184,7 @@ export class ArenaEngine {
     this.obstacles = this.arena.buildObstacles(ARENA_CENTER.x, ARENA_CENTER.y, this.arena.radius);
 
     preloadArenaSprites();
+    preloadVfxSprites();
     preloadPokemonSprites([...config.playerTeamIds, ...config.enemyTeamIds]);
 
     const playerTeam = carryOverPlayerTeam
@@ -153,11 +244,13 @@ export class ArenaEngine {
     facingY: number,
   ): Fighter {
     const active = team[activeIndex];
-    const maxDash = Math.max(2, Math.min(4, active.stats.maxDashCharges));
+    const dash = computeDashProfile(active.species);
+    const power = computePowerScale(active.species.dexNumber);
     return {
       side,
       team,
       activeIndex,
+      selectedSpecialSlot: 1,
       x,
       y,
       z: 0,
@@ -168,6 +261,8 @@ export class ArenaEngine {
       facingY,
       animTime: 0,
       isMoving: false,
+      isChargingEnergy: false,
+      specialChargeTimer: 0,
       hitFlashTimer: 0,
       invulnTimer: 0.4,
       castTimer: 0,
@@ -176,15 +271,35 @@ export class ArenaEngine {
       castDirX: facingX,
       castDirY: facingY,
       castFired: false,
+      castChargeMult: 1,
       dashTimer: 0,
       dashDirX: facingX,
       dashDirY: facingY,
-      dashCharges: maxDash,
-      maxDashCharges: maxDash,
+      dashCharges: dash.maxCharges,
+      maxDashCharges: dash.maxCharges,
       dashRechargeTimer: 0,
+      dashRechargeSec: dash.rechargeSec,
+      canTeleportDash: dash.canTeleport,
+      powerScale: power.scale,
+      ninjaArt: pickNinjaArtForSpecies(active.species),
+      ninjaArtCooldown: 0,
+      confusedTimer: 0,
+      snaredTimer: 0,
       switchCooldown: 0,
       afterimages: [],
     };
+  }
+
+  private syncFighterProfile(f: Fighter): void {
+    const sp = this.getActiveMember(f).species;
+    const dash = computeDashProfile(sp);
+    const power = computePowerScale(sp.dexNumber);
+    f.maxDashCharges = dash.maxCharges;
+    f.dashCharges = Math.min(f.dashCharges, dash.maxCharges);
+    f.dashRechargeSec = dash.rechargeSec;
+    f.canTeleportDash = dash.canTeleport;
+    f.powerScale = power.scale;
+    f.ninjaArt = pickNinjaArtForSpecies(sp);
   }
 
   private handleResize = (): void => {
@@ -210,6 +325,18 @@ export class ArenaEngine {
     if (this.ended) return;
     this.paused = !this.paused;
     this.emitHud();
+  }
+
+  public setThumbstick(x: number, y: number): void {
+    this.input.setThumbstick(x, y);
+  }
+
+  public setVirtualButton(btn: VirtualButtonName, down: boolean): void {
+    this.input.setVirtualButton(btn, down);
+  }
+
+  public selectSpecialMove(slot: number): void {
+    this.input.selectSpecialMove(slot);
   }
 
   public triggerMove(slot: number): void {
@@ -300,19 +427,17 @@ export class ArenaEngine {
     this.updateFighterTimers(this.player, dt);
     this.updateFighterTimers(this.enemy, dt);
 
-    // Handle player input
     this.handlePlayerInput(dt, inp);
-
-    // Handle enemy AI
     this.updateEnemyAi(dt);
 
-    // Integrate movement & collisions
     this.integrateFighter(this.player, dt);
     this.integrateFighter(this.enemy, dt);
     this.resolveFighterSeparation();
 
-    // Update active attacks
     this.updateAttacks(dt);
+    this.updateClones(dt);
+    this.updateTraps(dt);
+    this.updateWarps(dt);
     this.updateParticles(dt);
     this.updateFloatingTexts(dt);
     this.updateCamera(dt);
@@ -330,23 +455,44 @@ export class ArenaEngine {
     f.hitFlashTimer = Math.max(0, f.hitFlashTimer - dt);
     f.invulnTimer = Math.max(0, f.invulnTimer - dt);
     f.switchCooldown = Math.max(0, f.switchCooldown - dt);
+    f.ninjaArtCooldown = Math.max(0, f.ninjaArtCooldown - dt);
+    f.confusedTimer = Math.max(0, f.confusedTimer - dt);
+    f.snaredTimer = Math.max(0, f.snaredTimer - dt);
 
-    // Passive energy regen (also gently regens benched teammates)
+    // Passive energy regen (plus rapid regen when actively holding CHG!)
     for (let i = 0; i < f.team.length; i++) {
       const m = f.team[i];
       if (m.fainted) continue;
-      const regenRate = i === f.activeIndex ? 15 : 8;
+      const isAct = i === f.activeIndex;
+      const regenRate = isAct ? (f.isChargingEnergy ? 50 : 12) : 8;
       m.mp = Math.min(m.maxMp, m.mp + regenRate * dt);
       for (let c = 0; c < 4; c++) {
         m.cooldowns[c] = Math.max(0, m.cooldowns[c] - dt * m.stats.cooldownRecoveryRate);
       }
     }
 
-    // Dash charge recovery
+    // Energy charge aura particles
+    if (f.isChargingEnergy && Math.random() < 0.55) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 24 + Math.random() * 14;
+      this.particles.push({
+        x: f.x + Math.cos(a) * r,
+        y: f.y + Math.sin(a) * r * 0.6,
+        vx: -Math.cos(a) * 42,
+        vy: -45 - Math.random() * 35,
+        size: 2.5 + Math.random() * 2.5,
+        color: TYPE_COLORS[member.species.types[0]] ?? '#38bdf8',
+        alpha: 0.9,
+        life: 0.28,
+        maxLife: 0.28,
+      });
+    }
+
+    // Speed-scaled dash charge recovery (up to 4x faster for fast Pokemon!)
     if (f.dashCharges < f.maxDashCharges) {
       f.dashRechargeTimer += dt;
-      if (f.dashRechargeTimer >= DASH_RECHARGE_SEC) {
-        f.dashRechargeTimer -= DASH_RECHARGE_SEC;
+      if (f.dashRechargeTimer >= f.dashRechargeSec) {
+        f.dashRechargeTimer -= f.dashRechargeSec;
         f.dashCharges++;
       }
     } else {
@@ -356,28 +502,28 @@ export class ArenaEngine {
     // Dash timer & afterimages
     if (f.dashTimer > 0) {
       f.dashTimer = Math.max(0, f.dashTimer - dt);
-      if (Math.random() < 0.7) {
+      if (Math.random() < 0.72) {
         f.afterimages.push({
           x: f.x,
           y: f.y,
-          alpha: 0.45,
+          alpha: 0.48,
           facingX: f.facingX,
           facingY: f.facingY,
         });
       }
     }
     for (let i = f.afterimages.length - 1; i >= 0; i--) {
-      f.afterimages[i].alpha -= dt * 2.4;
+      f.afterimages[i].alpha -= dt * 2.5;
       if (f.afterimages[i].alpha <= 0) f.afterimages.splice(i, 1);
     }
 
     // Cast timer
     if (f.castTimer > 0 && f.castMove) {
       f.castTimer -= dt;
-      const windup = Math.min(0.14, f.castMove.castTime * 0.55);
+      const windup = Math.min(0.13, f.castMove.castTime * 0.5);
       if (!f.castFired && f.castDuration - f.castTimer >= windup) {
         f.castFired = true;
-        this.spawnMoveAttack(f, f.castMove, f.castDirX, f.castDirY);
+        this.spawnMoveAttack(f, f.castMove, f.castDirX, f.castDirY, f.castChargeMult);
       }
       if (f.castTimer <= 0) {
         f.castTimer = 0;
@@ -385,21 +531,15 @@ export class ArenaEngine {
       }
     }
 
-    // Gentle jump gravity if elevated
+    // Jump / Fly physics
     if (f.z > 0 || f.vz !== 0) {
       f.z += f.vz * dt;
-      f.vz -= 680 * dt;
+      const grav = isAirborneCapable(member.species) ? 390 : 720;
+      f.vz -= grav * dt;
       if (f.z <= 0) {
         f.z = 0;
         f.vz = 0;
       }
-    }
-
-    // Keep maxDashCharges synced with active member
-    const desiredMaxDash = Math.max(2, Math.min(4, member.stats.maxDashCharges));
-    if (f.maxDashCharges !== desiredMaxDash) {
-      f.maxDashCharges = desiredMaxDash;
-      f.dashCharges = Math.min(f.dashCharges, desiredMaxDash);
     }
   }
 
@@ -412,19 +552,29 @@ export class ArenaEngine {
     };
   }
 
-  private handlePlayerInput(_dt: number, inp: ReturnType<ArenaInput['consume']>): void {
+  private handlePlayerInput(dt: number, inp: ReturnType<ArenaInput['consume']>): void {
     const f = this.player;
     const member = this.getActiveMember(f);
+
+    if (inp.selectSpecialSlot !== null) {
+      f.selectedSpecialSlot = inp.selectSpecialSlot;
+    }
 
     // 3v3 Switching
     if (f.team.length > 1 && f.switchCooldown <= 0) {
       if (inp.switchSlot !== null && inp.switchSlot !== f.activeIndex) {
         this.trySwitchMember(f, inp.switchSlot);
       } else if (inp.switchNext) {
-        const nextIdx = this.findNextAliveIndex(f);
+        const nextIdx = this.findNextAliveIndex(f, 1);
         if (nextIdx !== -1) this.trySwitchMember(f, nextIdx);
+      } else if (inp.switchPrev) {
+        const prevIdx = this.findNextAliveIndex(f, -1);
+        if (prevIdx !== -1) this.trySwitchMember(f, prevIdx);
       }
     }
+
+    // Charge Energy (CHG [U / Shift])
+    f.isChargingEnergy = inp.chargeHeld && f.castTimer <= 0 && f.dashTimer <= 0;
 
     // Aim direction
     let aimX = f.facingX;
@@ -451,9 +601,27 @@ export class ArenaEngine {
       }
     }
 
+    // Confusion wobble (Genjutsu!)
+    if (f.confusedTimer > 0) {
+      const wobble = Math.sin(this.arenaAnimTime * 9) * 0.35;
+      const c = Math.cos(wobble);
+      const s = Math.sin(wobble);
+      const wx = aimX * c - aimY * s;
+      const wy = aimX * s + aimY * c;
+      aimX = wx;
+      aimY = wy;
+    }
+
     // Movement
     if (f.dashTimer <= 0) {
-      const speed = member.stats.moveSpeed * (f.castTimer > 0 ? 0.45 : 1.38);
+      let speedMult = 1.38;
+      if (f.isChargingEnergy) speedMult = 0.25;
+      else if (f.castTimer > 0) speedMult = 0.45;
+      else if (f.specialChargeTimer > 0) speedMult = 0.72;
+      if (f.snaredTimer > 0) speedMult *= 0.45;
+      if (f.confusedTimer > 0) speedMult *= 0.78;
+
+      const speed = member.stats.moveSpeed * speedMult;
       f.vx = inp.moveX * speed;
       f.vy = inp.moveY * speed;
       f.isMoving = Math.abs(inp.moveX) > 0.05 || Math.abs(inp.moveY) > 0.05;
@@ -463,16 +631,63 @@ export class ArenaEngine {
       }
     }
 
-    // Dash
-    if (inp.dash && f.dashTimer <= 0 && f.dashCharges > 0) {
-      const dx = inp.moveX !== 0 || inp.moveY !== 0 ? inp.moveX : aimX;
-      const dy = inp.moveX !== 0 || inp.moveY !== 0 ? inp.moveY : aimY;
-      this.startDash(f, dx, dy);
+    // Jump / Fly (JMP [K / Space])
+    if (inp.jumpPressed && f.z <= 1) {
+      f.vz = isAirborneCapable(member.species) ? 265 : 290;
+      arenaSfx.dash();
+    } else if (inp.jumpHeld && f.z > 6 && isAirborneCapable(member.species) && f.vz < 20) {
+      // Gentle hover glide for flying/levitating Pokemon
+      f.vz += 260 * dt;
     }
 
-    // Cast move
-    if (inp.castMove !== null && f.castTimer <= 0) {
-      this.tryCastMove(f, inp.castMove, aimX, aimY);
+    // Dash / Teleport-Dash (DSH [I / F])
+    if (inp.dashPressed && f.dashTimer <= 0 && f.dashCharges > 0) {
+      const dx = inp.moveX !== 0 || inp.moveY !== 0 ? inp.moveX : aimX;
+      const dy = inp.moveX !== 0 || inp.moveY !== 0 ? inp.moveY : aimY;
+      this.performDash(f, dx, dy);
+    }
+
+    // Naruto Ninja Art (ART [O])
+    if (inp.ninjaArtPressed) {
+      this.tryUseNinjaArt(f, aimX, aimY);
+    }
+
+    // Direct cast (1/2/3/4 or clicking a move chip)
+    if (inp.directCastSlot !== null && f.castTimer <= 0) {
+      this.tryCastMove(f, inp.directCastSlot, aimX, aimY, 1.0);
+      f.specialChargeTimer = 0;
+      return;
+    }
+
+    // Basic Attack (ATK [H / Z / LMB])
+    if (inp.basicPressed && f.castTimer <= 0) {
+      this.tryCastMove(f, 0, aimX, aimY, 1.0);
+    }
+
+    // Hold-to-Overcharge Special Attack (SPC [J / L / X / RMB])
+    if (inp.specialHeld && f.castTimer <= 0) {
+      f.specialChargeTimer = Math.min(MAX_SPECIAL_CHARGE_SEC, f.specialChargeTimer + dt);
+      if (f.specialChargeTimer > 0.25 && Math.random() < 0.45) {
+        const mv = this.getMoveDef(member.species, f.selectedSpecialSlot);
+        this.particles.push({
+          x: f.x + (Math.random() - 0.5) * 30,
+          y: f.y + (Math.random() - 0.5) * 24,
+          vx: (Math.random() - 0.5) * 40,
+          vy: -35 - Math.random() * 25,
+          size: 3 + Math.random() * 2.5,
+          color: mv.color,
+          alpha: 0.9,
+          life: 0.22,
+          maxLife: 0.22,
+        });
+      }
+    } else if (inp.specialReleased && f.castTimer <= 0) {
+      const ratio = Math.min(1, f.specialChargeTimer / MAX_SPECIAL_CHARGE_SEC);
+      const chargeMult = ratio > 0.2 ? 1 + ratio * 0.58 : 1.0;
+      f.specialChargeTimer = 0;
+      this.tryCastMove(f, f.selectedSpecialSlot, aimX, aimY, chargeMult);
+    } else if (!inp.specialHeld) {
+      f.specialChargeTimer = 0;
     }
   }
 
@@ -482,71 +697,96 @@ export class ArenaEngine {
     const aiMember = this.getActiveMember(ai);
     const targetMember = this.getActiveMember(target);
 
-    const dx = target.x - ai.x;
-    const dy = target.y - ai.y;
+    // Naruto Shadow Clones & Illusions can distract the Enemy AI!
+    let targetX = target.x;
+    let targetY = target.y;
+    const decoyClones = this.clones.filter((c) => c.owner === 'player');
+    if (decoyClones.length > 0 && (ai.confusedTimer > 0 || Math.sin(this.arenaAnimTime * 1.3) > 0.2)) {
+      const c = decoyClones[0];
+      targetX = c.x;
+      targetY = c.y;
+    }
+
+    const dx = targetX - ai.x;
+    const dy = targetY - ai.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
-    const dirX = dx / dist;
-    const dirY = dy / dist;
+    let dirX = dx / dist;
+    let dirY = dy / dist;
+
+    if (ai.confusedTimer > 0) {
+      const wobble = Math.sin(this.arenaAnimTime * 8) * 0.55;
+      const cos = Math.cos(wobble);
+      const sin = Math.sin(wobble);
+      const nx = dirX * cos - dirY * sin;
+      const ny = dirX * sin + dirY * cos;
+      dirX = nx;
+      dirY = ny;
+    }
 
     ai.facingX = dirX;
     ai.facingY = dirY;
 
     this.aiStrafeTimer -= dt;
     if (this.aiStrafeTimer <= 0) {
-      this.aiStrafeTimer = 0.8 + Math.random() * 1.1;
+      this.aiStrafeTimer = 0.75 + Math.random() * 1.1;
       this.aiStrafeSign = Math.random() < 0.5 ? -1 : 1;
     }
 
-    // Check if an enemy projectile is heading right at AI -> dodge dash!
+    // Evade incoming projectiles or sky-drop danger zones using Dash / Teleport-Dash or Jump!
     if (ai.dashTimer <= 0 && ai.dashCharges > 0) {
       for (const atk of this.attacks) {
         if (atk.owner !== 'player') continue;
-        if (atk.move.archetype !== 'projectile' && atk.move.archetype !== 'beam') continue;
         const adx = ai.x - atk.x;
         const ady = ai.y - atk.y;
         const adist = Math.hypot(adx, ady);
-        if (adist < 120) {
+        if ((atk.pattern === 'sky_drop' || atk.pattern === 'area_eruption') && adist < atk.radius + 26) {
+          this.performDash(ai, adx || 1, ady || 0);
+          break;
+        }
+        if (adist < 125 && (atk.vx !== 0 || atk.vy !== 0)) {
           const dot = (adx * atk.dirX + ady * atk.dirY) / Math.max(1, adist);
-          if (dot > 0.72 && Math.random() < 0.14) {
-            const perpX = -atk.dirY * this.aiStrafeSign;
-            const perpY = atk.dirX * this.aiStrafeSign;
-            this.startDash(ai, perpX, perpY);
+          if (dot > 0.7 && Math.random() < 0.16) {
+            this.performDash(ai, -atk.dirY * this.aiStrafeSign, atk.dirX * this.aiStrafeSign);
             break;
           }
         }
       }
     }
 
-    // Determine preferred fighting distance from AI's moveset
-    const moves = [0, 1, 2, 3].map((i) => this.getMoveDef(aiMember.species, i));
-    const hasRanged = moves.some((m) => m.archetype === 'projectile' || m.archetype === 'beam' || m.archetype === 'cone');
-    const desiredDist = hasRanged ? 195 : 68;
+    // Charge energy briefly if very low MP and at safe distance
+    ai.isChargingEnergy = aiMember.mp < 22 && dist > 210 && ai.castTimer <= 0 && ai.dashTimer <= 0;
 
-    // Movement vector (approach/kite + strafe + center bias if near edge)
+    const moves = [0, 1, 2, 3].map((i) => this.getMoveDef(aiMember.species, i));
+    const hasRanged = moves.some((m) => m.archetype !== 'melee' && m.archetype !== 'dash');
+    const desiredDist = hasRanged ? 205 : 70;
+
     if (ai.dashTimer <= 0) {
       let mx = 0;
       let my = 0;
-      if (dist > desiredDist + 38) {
-        mx += dirX;
-        my += dirY;
-      } else if (dist < desiredDist - 42) {
-        mx -= dirX * 0.85;
-        my -= dirY * 0.85;
-      }
-      // Strafe perpendicular
-      mx += -dirY * this.aiStrafeSign * 0.65;
-      my += dirX * this.aiStrafeSign * 0.65;
+      if (!ai.isChargingEnergy) {
+        if (dist > desiredDist + 40) {
+          mx += dirX;
+          my += dirY;
+        } else if (dist < desiredDist - 42) {
+          mx -= dirX * 0.85;
+          my -= dirY * 0.85;
+        }
+        mx += -dirY * this.aiStrafeSign * 0.65;
+        my += dirX * this.aiStrafeSign * 0.65;
 
-      // Soft pull away from arena outer edge
-      const edgeDist = Math.hypot(ai.x - ARENA_CENTER.x, ai.y - ARENA_CENTER.y);
-      if (edgeDist > this.arena.radius - 75) {
-        mx += ((ARENA_CENTER.x - ai.x) / Math.max(1, edgeDist)) * 1.1;
-        my += ((ARENA_CENTER.y - ai.y) / Math.max(1, edgeDist)) * 1.1;
+        const edgeDist = Math.hypot(ai.x - ARENA_CENTER.x, ai.y - ARENA_CENTER.y);
+        if (edgeDist > this.arena.radius - 75) {
+          mx += ((ARENA_CENTER.x - ai.x) / Math.max(1, edgeDist)) * 1.1;
+          my += ((ARENA_CENTER.y - ai.y) / Math.max(1, edgeDist)) * 1.1;
+        }
       }
 
       const mlen = Math.hypot(mx, my);
       if (mlen > 0.05) {
-        const speed = aiMember.stats.moveSpeed * (ai.castTimer > 0 ? 0.42 : 1.24);
+        let speedMult = ai.castTimer > 0 ? 0.42 : 1.24;
+        if (ai.snaredTimer > 0) speedMult *= 0.45;
+        if (ai.confusedTimer > 0) speedMult *= 0.72;
+        const speed = aiMember.stats.moveSpeed * speedMult;
         ai.vx = (mx / mlen) * speed;
         ai.vy = (my / mlen) * speed;
         ai.isMoving = true;
@@ -557,12 +797,11 @@ export class ArenaEngine {
       }
     }
 
-    // AI decisions (attack or 3v3 tactical switch)
     this.aiDecisionTimer -= dt;
     if (this.aiDecisionTimer <= 0) {
-      this.aiDecisionTimer = 0.24 + Math.random() * 0.22;
+      this.aiDecisionTimer = 0.25 + Math.random() * 0.24;
 
-      // 3v3 tactical switch if low HP or bad type matchup
+      // Tactical 3v3 switch
       if (ai.team.length > 1 && ai.switchCooldown <= 0 && aiMember.hp < aiMember.maxHp * 0.32) {
         const bestSwitch = this.findBestAiSwitch(ai, targetMember.species);
         if (bestSwitch !== -1 && Math.random() < 0.35) {
@@ -571,15 +810,25 @@ export class ArenaEngine {
         }
       }
 
-      if (ai.castTimer <= 0) {
-        // Score available moves
+      // Occasionally use Naruto Ninja Art!
+      if (ai.ninjaArtCooldown <= 0 && aiMember.mp >= NINJA_ART_MP_COST + 10 && Math.random() < 0.22) {
+        this.tryUseNinjaArt(ai, dirX, dirY);
+        return;
+      }
+
+      if (ai.castTimer <= 0 && !ai.isChargingEnergy) {
         let bestSlot = -1;
         let bestScore = -1;
         for (let slot = 0; slot < 4; slot++) {
           const m = moves[slot];
           if (aiMember.cooldowns[slot] > 0 || aiMember.mp < m.mpCost) continue;
-          const effRange = m.archetype === 'melee' ? 95 : m.archetype === 'aoe' ? m.radius + 35 : Math.max(180, m.range);
-          if (dist > effRange * 1.12 && m.archetype !== 'dash' && m.archetype !== 'teleport') continue;
+          const effRange =
+            m.archetype === 'melee'
+              ? 95 * ai.powerScale
+              : m.archetype === 'aoe'
+                ? (m.radius + 45) * ai.powerScale
+                : Math.max(210, m.range);
+          if (dist > effRange * 1.15 && m.archetype !== 'dash' && m.archetype !== 'teleport') continue;
 
           const typeMult = getTypeMultiplier(m.type, targetMember.species.types);
           const score = (m.power + 25) * Math.max(0.25, typeMult) * (0.85 + Math.random() * 0.35);
@@ -589,11 +838,11 @@ export class ArenaEngine {
           }
         }
         if (bestSlot !== -1) {
-          // Slight natural human-like aim jitter
           const jitter = (Math.random() - 0.5) * 0.14;
           const cos = Math.cos(jitter);
           const sin = Math.sin(jitter);
-          this.tryCastMove(ai, bestSlot, dirX * cos - dirY * sin, dirX * sin + dirY * cos);
+          const chargeMult = bestSlot > 0 && Math.random() < 0.25 ? 1.25 : 1.0;
+          this.tryCastMove(ai, bestSlot, dirX * cos - dirY * sin, dirX * sin + dirY * cos, chargeMult);
         }
       }
     }
@@ -607,9 +856,7 @@ export class ArenaEngine {
       const cand = ai.team[i];
       const hpRatio = cand.hp / cand.maxHp;
       if (hpRatio < 0.35) continue;
-      const offMult = Math.max(
-        ...cand.species.types.map((t) => getTypeMultiplier(t, opponent.types)),
-      );
+      const offMult = Math.max(...cand.species.types.map((t) => getTypeMultiplier(t, opponent.types)));
       const score = offMult * 2 + hpRatio;
       if (score > bestScore) {
         bestScore = score;
@@ -619,9 +866,10 @@ export class ArenaEngine {
     return bestIdx;
   }
 
-  private findNextAliveIndex(f: Fighter): number {
-    for (let offset = 1; offset < f.team.length; offset++) {
-      const idx = (f.activeIndex + offset) % f.team.length;
+  private findNextAliveIndex(f: Fighter, dir = 1): number {
+    const n = f.team.length;
+    for (let offset = 1; offset < n; offset++) {
+      const idx = (f.activeIndex + offset * dir + n) % n;
       if (!f.team[idx].fainted) return idx;
     }
     return -1;
@@ -632,11 +880,14 @@ export class ArenaEngine {
     if (targetIndex === f.activeIndex || f.team[targetIndex].fainted) return false;
 
     f.activeIndex = targetIndex;
+    f.selectedSpecialSlot = 1;
     f.switchCooldown = SWITCH_COOLDOWN_SEC;
     f.invulnTimer = Math.max(f.invulnTimer, 0.7);
     f.castTimer = 0;
     f.castMove = null;
     f.dashTimer = 0;
+    f.specialChargeTimer = 0;
+    this.syncFighterProfile(f);
 
     const next = this.getActiveMember(f);
     arenaSfx.switchPokemon();
@@ -646,23 +897,179 @@ export class ArenaEngine {
     return true;
   }
 
-  private startDash(f: Fighter, dirX: number, dirY: number): void {
+  private performDash(f: Fighter, dirX: number, dirY: number): void {
+    const member = this.getActiveMember(f);
     const len = Math.hypot(dirX, dirY) || 1;
-    f.dashDirX = dirX / len;
-    f.dashDirY = dirY / len;
-    f.facingX = f.dashDirX;
-    f.facingY = f.dashDirY;
-    f.dashTimer = DASH_DURATION;
+    const dx = dirX / len;
+    const dy = dirY / len;
+    f.dashDirX = dx;
+    f.dashDirY = dy;
+    f.facingX = dx;
+    f.facingY = dy;
     f.dashCharges = Math.max(0, f.dashCharges - 1);
+
+    if (f.canTeleportDash) {
+      // TELEPORT-DASH (Mewtwo, Abra, Pikachu, Jolteon, Gengar, super-fast Pokemon!)
+      const metrics = computePokemonScale(member.species.heightM, member.species.widthRatio);
+      this.warps.push({ x: f.x, y: f.y, elapsed: 0, duration: 0.34 });
+      this.spawnBurst(f.x, f.y, '#e879f9', 14, 150);
+
+      const blinkDist = Math.round(135 + Math.min(60, getBaseStats(member.species.dexNumber).speed * 0.4));
+      const dest = clampToRoundArena(
+        f.x + dx * blinkDist,
+        f.y + dy * blinkDist,
+        ARENA_CENTER.x,
+        ARENA_CENTER.y,
+        this.arena.radius,
+        metrics.hitboxRadius + 8,
+      );
+      f.x = dest.x;
+      f.y = dest.y;
+      f.invulnTimer = Math.max(f.invulnTimer, 0.28);
+      f.dashTimer = 0.08;
+      f.vx = dx * 90;
+      f.vy = dy * 90;
+
+      this.warps.push({ x: f.x, y: f.y, elapsed: 0, duration: 0.34 });
+      this.spawnBurst(f.x, f.y, '#38bdf8', 14, 160);
+      arenaSfx.cast('teleport');
+      return;
+    }
+
+    // Standard high-speed dash
+    f.dashTimer = DASH_DURATION;
     f.invulnTimer = Math.max(f.invulnTimer, DASH_DURATION * 0.85);
-    const speed = this.getActiveMember(f).stats.moveSpeed * DASH_SPEED_MULT;
-    f.vx = f.dashDirX * speed;
-    f.vy = f.dashDirY * speed;
+    const speed = member.stats.moveSpeed * DASH_SPEED_MULT;
+    f.vx = dx * speed;
+    f.vy = dy * speed;
     arenaSfx.dash();
     this.spawnBurst(f.x, f.y, '#e2e8f0', 8, 95);
   }
 
-  private tryCastMove(f: Fighter, slot: number, dirX: number, dirY: number): boolean {
+  // ==================== NARUTO-INSPIRED NINJA ARTS ====================
+
+  private tryUseNinjaArt(f: Fighter, dirX: number, dirY: number): boolean {
+    const member = this.getActiveMember(f);
+    if (f.ninjaArtCooldown > 0) return false;
+    if (member.mp < NINJA_ART_MP_COST) {
+      if (f.side === 'player') {
+        this.spawnFloatingText(f.x, f.y - 34, 'LOW ENERGY', '#94a3b8', 0.85);
+      }
+      return false;
+    }
+
+    member.mp -= NINJA_ART_MP_COST;
+    f.ninjaArtCooldown = NINJA_ART_COOLDOWN_SEC;
+    const opp = f.side === 'player' ? this.enemy : this.player;
+
+    if (f.ninjaArt === 'clone') {
+      // SHADOW CLONE JUTSU!
+      const count = f.powerScale >= 1.05 ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + Math.random() * 0.8;
+        const cx = f.x + Math.cos(ang) * 54;
+        const cy = f.y + Math.sin(ang) * 54;
+        this.clones.push({
+          id: this.nextEntityId++,
+          owner: f.side,
+          species: member.species,
+          x: cx,
+          y: cy,
+          facingX: dirX,
+          facingY: dirY,
+          orbitAngle: ang,
+          life: 6.0,
+          maxLife: 6.0,
+          shootTimer: 0.7 + i * 0.45,
+          hp: 1,
+          isIllusion: false,
+        });
+        this.spawnBurst(cx, cy, '#f8fafc', 14, 125);
+      }
+      arenaSfx.cast('teleport');
+      this.spawnFloatingText(f.x, f.y - 44, 'SHADOW CLONE!', '#38bdf8', 1.2);
+      return true;
+    }
+
+    if (f.ninjaArt === 'illusion') {
+      // GENJUTSU ILLUSION!
+      const dist = Math.hypot(opp.x - f.x, opp.y - f.y);
+      this.warps.push({ x: f.x, y: f.y, elapsed: 0, duration: 0.45 });
+      this.warps.push({ x: opp.x, y: opp.y, elapsed: 0, duration: 0.45 });
+      this.spawnBurst(opp.x, opp.y, '#c084fc', 24, 185);
+      if (dist < 420 * f.powerScale) {
+        opp.confusedTimer = Math.max(opp.confusedTimer, 2.7);
+        this.spawnFloatingText(opp.x, opp.y - 46, 'GENJUTSU! CONFUSED', '#e879f9', 1.2);
+      }
+      // Spawn 2 phantom mirages orbiting the confused target!
+      for (let i = 0; i < 2; i++) {
+        const ang = i * Math.PI + Math.random();
+        const mx = opp.x + Math.cos(ang) * 78;
+        const my = opp.y + Math.sin(ang) * 78;
+        this.clones.push({
+          id: this.nextEntityId++,
+          owner: f.side,
+          species: member.species,
+          x: mx,
+          y: my,
+          facingX: -Math.cos(ang),
+          facingY: -Math.sin(ang),
+          orbitAngle: ang,
+          life: 4.5,
+          maxLife: 4.5,
+          shootTimer: 0.9 + i * 0.5,
+          hp: 1,
+          isIllusion: true,
+        });
+      }
+      arenaSfx.cast('teleport');
+      this.spawnFloatingText(f.x, f.y - 44, 'ILLUSION!', '#e879f9', 1.2);
+      return true;
+    }
+
+    // ELEMENTAL ARENA TRAPS!
+    const trapCount = f.powerScale >= 1.1 ? 3 : 2;
+    const type = member.species.types[0];
+    const color = TYPE_COLORS[type] ?? '#f97316';
+    for (let i = 0; i < trapCount; i++) {
+      const spread = (i - (trapCount - 1) / 2) * 0.65;
+      const cos = Math.cos(spread);
+      const sin = Math.sin(spread);
+      const txDir = dirX * cos - dirY * sin;
+      const tyDir = dirX * sin + dirY * cos;
+      const dist = 62 + i * 26;
+      const pos = clampToRoundArena(
+        f.x + txDir * dist,
+        f.y + tyDir * dist,
+        ARENA_CENTER.x,
+        ARENA_CENTER.y,
+        this.arena.radius,
+        28,
+      );
+      this.traps.push({
+        id: this.nextEntityId++,
+        owner: f.side,
+        x: pos.x,
+        y: pos.y,
+        radius: Math.round(28 * f.powerScale),
+        color,
+        coreColor: '#ffffff',
+        moveType: type,
+        power: Math.round(62 * f.powerScale),
+        armTimer: 0.45,
+        life: 11.0,
+        maxLife: 11.0,
+        attackerStats: member.stats,
+        attackerTypes: member.species.types,
+      });
+      this.spawnBurst(pos.x, pos.y, color, 8, 95);
+    }
+    arenaSfx.cast('aoe');
+    this.spawnFloatingText(f.x, f.y - 44, 'ELEMENTAL TRAP!', '#facc15', 1.2);
+    return true;
+  }
+
+  private tryCastMove(f: Fighter, slot: number, dirX: number, dirY: number, chargeMult = 1.0): boolean {
     const member = this.getActiveMember(f);
     if (member.fainted) return false;
     if (member.cooldowns[slot] > 0) return false;
@@ -676,7 +1083,7 @@ export class ArenaEngine {
     }
 
     member.mp -= move.mpCost;
-    member.cooldowns[slot] = Math.max(0.32, move.cooldown);
+    member.cooldowns[slot] = Math.max(0.3, move.cooldown);
 
     const len = Math.hypot(dirX, dirY) || 1;
     f.castDirX = dirX / len;
@@ -684,24 +1091,65 @@ export class ArenaEngine {
     f.facingX = f.castDirX;
     f.facingY = f.castDirY;
     f.castMove = move;
-    f.castDuration = Math.max(0.16, Math.min(0.38, move.castTime + 0.1));
+    f.castDuration = Math.max(0.15, Math.min(0.36, move.castTime + 0.09));
     f.castTimer = f.castDuration;
     f.castFired = false;
+    f.castChargeMult = chargeMult;
 
     arenaSfx.cast(move.archetype);
     return true;
   }
 
-  private spawnMoveAttack(f: Fighter, move: MoveDef, dirX: number, dirY: number): void {
+  // ==================== MULTI-PATTERN POWER-SCALED ATTACKS ====================
+
+  private spawnMoveAttack(
+    f: Fighter,
+    move: MoveDef,
+    dirX: number,
+    dirY: number,
+    chargeMult = 1.0,
+  ): void {
     const member = this.getActiveMember(f);
+    const opp = f.side === 'player' ? this.enemy : this.player;
     const metrics = computePokemonScale(member.species.heightM, member.species.widthRatio);
+    const pScale = f.powerScale;
+    const totalScale = pScale * (0.85 + chargeMult * 0.25);
+
     const spawnDist = metrics.hitboxRadius + 14;
     const ox = f.x + dirX * spawnDist;
     const oy = f.y + dirY * spawnDist;
 
+    const pushAtk = (partial: Partial<ActiveAttack> & { x: number; y: number; duration: number; radius: number }) => {
+      this.attacks.push({
+        id: this.nextEntityId++,
+        owner: f.side,
+        move,
+        originX: f.x,
+        originY: f.y,
+        vx: 0,
+        vy: 0,
+        dirX,
+        dirY,
+        baseDirX: dirX,
+        baseDirY: dirY,
+        length: 0,
+        elapsed: 0,
+        chargeMult,
+        powerScale: pScale,
+        hasHit: false,
+        hitTickTimer: 0,
+        attackerAttack: member.stats.attack,
+        attackerSpAttack: member.stats.spAttack,
+        attackerTypes: member.species.types,
+        critChance: member.stats.critChance,
+        ...partial,
+      });
+    };
+
+    // Teleport move -> blink + warp star + AoE burst
     if (move.archetype === 'teleport') {
-      this.spawnBurst(f.x, f.y, move.color, 16, 140);
-      const blinkDist = Math.min(185, Math.max(115, move.range || 155));
+      this.warps.push({ x: f.x, y: f.y, elapsed: 0, duration: 0.35 });
+      const blinkDist = Math.min(200, Math.max(120, move.range || 160));
       const dest = clampToRoundArena(
         f.x + dirX * blinkDist,
         f.y + dirY * blinkDist,
@@ -712,97 +1160,279 @@ export class ArenaEngine {
       );
       f.x = dest.x;
       f.y = dest.y;
-      f.invulnTimer = Math.max(f.invulnTimer, 0.25);
-      this.spawnBurst(f.x, f.y, move.coreColor, 18, 160);
-      this.attacks.push({
-        id: this.nextAttackId++,
-        owner: f.side,
-        move,
+      f.invulnTimer = Math.max(f.invulnTimer, 0.28);
+      this.warps.push({ x: f.x, y: f.y, elapsed: 0, duration: 0.35 });
+      pushAtk({
         x: f.x,
         y: f.y,
-        originX: f.x,
-        originY: f.y,
-        vx: 0,
-        vy: 0,
-        dirX,
-        dirY,
-        radius: Math.max(58, move.radius),
-        length: 0,
-        age: 0,
-        duration: 0.26,
-        hasHit: false,
-        hitTickTimer: 0,
-        attackerAttack: member.stats.attack,
-        attackerSpAttack: member.stats.spAttack,
-        attackerTypes: member.species.types,
-        critChance: member.stats.critChance,
+        radius: Math.round(Math.max(46, (move.radius || 64) * totalScale)),
+        duration: 0.3,
       });
       return;
     }
 
-    if (move.archetype === 'dash') {
-      f.dashDirX = dirX;
-      f.dashDirY = dirY;
-      f.dashTimer = 0.22;
-      f.vx = dirX * Math.max(360, move.speed || 420);
-      f.vy = dirY * Math.max(360, move.speed || 420);
-    } else if (move.archetype === 'melee') {
-      f.vx += dirX * 150;
-      f.vy += dirY * 150;
+    // Physical melee / dash moves
+    if (move.archetype === 'melee' || move.archetype === 'dash') {
+      if (move.archetype === 'dash') {
+        f.dashDirX = dirX;
+        f.dashDirY = dirY;
+        f.dashTimer = 0.22;
+        f.vx = dirX * Math.max(360, move.speed || 420);
+        f.vy = dirY * Math.max(360, move.speed || 420);
+      } else {
+        f.vx += dirX * 155;
+        f.vy += dirY * 155;
+      }
+      pushAtk({
+        x: ox,
+        y: oy,
+        radius: Math.round(Math.max(26, (move.radius || 36) * totalScale)),
+        duration: Math.max(0.18, Math.min(0.28, move.duration || 0.22)),
+      });
+      this.spawnBurst(ox, oy, move.color, 6, 95);
+      return;
     }
 
-    const speed =
-      move.archetype === 'projectile'
-        ? Math.max(330, Math.min(540, move.speed || 410))
-        : 0;
+    // Native Beam / Cone / AoE moves (scaled by Pokemon strength!)
+    if (move.archetype === 'beam') {
+      pushAtk({
+        x: f.x,
+        y: f.y,
+        radius: Math.round(Math.max(16, (move.radius || 22) * totalScale)),
+        length: Math.round(Math.max(220, Math.min(480, (move.range || 340) * (0.8 + pScale * 0.3)))),
+        duration: Math.max(0.32, Math.min(0.52, move.duration || 0.38)),
+      });
+      this.spawnBurst(ox, oy, move.color, 10, 120);
+      return;
+    }
 
-    const duration =
-      move.archetype === 'projectile'
-        ? Math.max(0.55, (move.range || 320) / Math.max(200, speed))
-        : move.archetype === 'beam'
-          ? Math.max(0.32, Math.min(0.5, move.duration || 0.36))
-          : move.archetype === 'cone'
-            ? Math.max(0.28, Math.min(0.45, move.duration || 0.32))
-            : move.archetype === 'aoe'
-              ? Math.max(0.28, Math.min(0.45, move.duration || 0.34))
-              : Math.max(0.18, Math.min(0.28, move.duration || 0.22));
+    if (move.archetype === 'cone') {
+      pushAtk({
+        x: f.x,
+        y: f.y,
+        radius: Math.round(Math.max(85, Math.min(220, (move.range || 138) * totalScale))),
+        duration: Math.max(0.3, Math.min(0.46, move.duration || 0.34)),
+      });
+      this.spawnBurst(ox, oy, move.color, 10, 120);
+      return;
+    }
 
-    const radius =
-      move.archetype === 'melee'
-        ? Math.max(34, Math.min(64, (move.radius || 38) + metrics.hitboxRadius * 0.4))
-        : move.archetype === 'aoe'
-          ? Math.max(72, Math.min(130, move.radius || 90))
-          : move.archetype === 'beam'
-            ? Math.max(18, Math.min(34, move.radius || 22))
-            : move.archetype === 'cone'
-              ? Math.max(95, Math.min(165, move.range || 135))
-              : Math.max(14, Math.min(28, move.radius || 18));
+    if (move.archetype === 'aoe') {
+      pushAtk({
+        x: f.x,
+        y: f.y,
+        radius: Math.round(Math.max(62, Math.min(180, (move.radius || 90) * totalScale))),
+        duration: Math.max(0.3, Math.min(0.46, move.duration || 0.36)),
+      });
+      this.spawnBurst(f.x, f.y, move.color, 14, 150);
+      return;
+    }
 
-    this.attacks.push({
-      id: this.nextAttackId++,
-      owner: f.side,
-      move,
-      x: move.archetype === 'aoe' ? f.x : ox,
-      y: move.archetype === 'aoe' ? f.y : oy,
-      originX: f.x,
-      originY: f.y,
-      vx: dirX * speed,
-      vy: dirY * speed,
-      dirX,
-      dirY,
-      radius,
-      length: move.archetype === 'beam' ? Math.max(260, Math.min(430, move.range || 340)) : 0,
-      age: 0,
-      duration,
-      hasHit: false,
-      hitTickTimer: 0,
-      attackerAttack: member.stats.attack,
-      attackerSpAttack: member.stats.spAttack,
-      attackerTypes: member.species.types,
-      critChance: member.stats.critChance,
+    // Special Projectile Multi-Patterns (using vfx_orb_* and vfx_drop_*!)
+    const pattern: MovePattern = getMoveSpecialPattern(move) ?? 'single_blast';
+    const baseSpeed = Math.max(290, Math.min(470, move.speed || 380));
+    const orbRadius = Math.round(Math.max(10, Math.min(28, (move.radius || 15) * totalScale)));
+
+    if (pattern === 'sky_drop') {
+      // Stronger Pokemon drop multiple staggered sky-drops; weaker drop 1 smaller one!
+      const dropCount = pScale >= 1.2 ? 3 : pScale >= 0.92 ? 2 : 1;
+      for (let i = 0; i < dropCount; i++) {
+        const spreadR = i === 0 ? 0 : 48 * pScale;
+        const ang = Math.random() * Math.PI * 2;
+        const pos = clampToRoundArena(
+          opp.x + Math.cos(ang) * spreadR,
+          opp.y + Math.sin(ang) * spreadR,
+          ARENA_CENTER.x,
+          ARENA_CENTER.y,
+          this.arena.radius,
+          28,
+        );
+        const delay = 1.05 + i * 0.22;
+        pushAtk({
+          pattern: 'sky_drop',
+          x: pos.x,
+          y: pos.y,
+          radius: Math.round(Math.max(26, Math.min(68, 36 * totalScale))),
+          skyFallDelay: delay,
+          duration: delay + 0.45,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'area_eruption') {
+      // Huge multi-zone area eruption for strong Pokemon, 2 compact ones for weaker!
+      const count = pScale >= 1.18 ? 4 : pScale >= 0.9 ? 3 : 2;
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const dist = i === 0 ? 12 : (48 + Math.random() * 36) * pScale;
+        const pos = clampToRoundArena(
+          opp.x + Math.cos(ang) * dist,
+          opp.y + Math.sin(ang) * dist,
+          ARENA_CENTER.x,
+          ARENA_CENTER.y,
+          this.arena.radius,
+          28,
+        );
+        const delay = 0.95 + i * 0.16;
+        pushAtk({
+          pattern: 'area_eruption',
+          x: pos.x,
+          y: pos.y,
+          radius: Math.round(Math.max(24, Math.min(64, 34 * totalScale))),
+          skyFallDelay: delay,
+          duration: delay + 0.42,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'twin_helix') {
+      for (const sign of [-1, 1]) {
+        pushAtk({
+          pattern: 'twin_helix',
+          x: ox,
+          y: oy,
+          vx: dirX * (baseSpeed * 0.92),
+          vy: dirY * (baseSpeed * 0.92),
+          helixSign: sign,
+          radius: orbRadius,
+          duration: 1.35,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'cross4') {
+      const arms = pScale >= 1.25 ? 8 : 4;
+      const baseAngle = Math.atan2(dirY, dirX);
+      for (let i = 0; i < arms; i++) {
+        const ang = baseAngle + (Math.PI * 2 * i) / arms;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        pushAtk({
+          pattern: 'cross4',
+          x: f.x + dx * spawnDist,
+          y: f.y + dy * spawnDist,
+          dirX: dx,
+          dirY: dy,
+          vx: dx * (baseSpeed * 0.88),
+          vy: dy * (baseSpeed * 0.88),
+          radius: orbRadius,
+          duration: 1.15,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'cone_horiz') {
+      const count = pScale >= 1.15 ? 5 : 3;
+      const baseAngle = Math.atan2(dirY, dirX);
+      const halfSpread = 0.42 * Math.min(1.3, pScale);
+      for (let i = 0; i < count; i++) {
+        const t = i / (count - 1) - 0.5;
+        const ang = baseAngle + t * halfSpread * 2;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        pushAtk({
+          pattern: 'cone_horiz',
+          x: f.x + dx * spawnDist,
+          y: f.y + dy * spawnDist,
+          dirX: dx,
+          dirY: dy,
+          vx: dx * (baseSpeed * 0.92),
+          vy: dy * (baseSpeed * 0.92),
+          phaseTimer: 0.24,
+          radius: orbRadius,
+          duration: 1.2,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'nova_ring') {
+      const count = pScale >= 1.2 ? 10 : pScale >= 0.9 ? 8 : 6;
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        pushAtk({
+          pattern: 'nova_ring',
+          x: f.x + dx * spawnDist,
+          y: f.y + dy * spawnDist,
+          dirX: dx,
+          dirY: dy,
+          vx: dx * (baseSpeed * 0.78),
+          vy: dy * (baseSpeed * 0.78),
+          radius: Math.round(orbRadius * 0.95),
+          duration: 1.05,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'guided_barrage') {
+      const count = pScale >= 1.15 ? 4 : pScale >= 0.88 ? 3 : 2;
+      const baseAngle = Math.atan2(dirY, dirX);
+      for (let i = 0; i < count; i++) {
+        const offset = (i - (count - 1) / 2) * 0.45;
+        const dx = Math.cos(baseAngle + offset);
+        const dy = Math.sin(baseAngle + offset);
+        pushAtk({
+          pattern: 'guided_barrage',
+          x: f.x + dx * spawnDist,
+          y: f.y + dy * spawnDist,
+          dirX: dx,
+          dirY: dy,
+          vx: dx * (baseSpeed * 0.78),
+          vy: dy * (baseSpeed * 0.78),
+          radius: Math.round(orbRadius * 0.92),
+          duration: 1.65,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'spiral_vortex') {
+      const count = pScale >= 1.15 ? 5 : 3;
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count;
+        pushAtk({
+          pattern: 'spiral_vortex',
+          x: f.x + Math.cos(ang) * 26,
+          y: f.y + Math.sin(ang) * 26,
+          spiralAngle: ang,
+          spiralRadius: 26,
+          radius: Math.round(orbRadius * 0.95),
+          duration: 1.55,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'homing_30') {
+      pushAtk({
+        pattern: 'homing_30',
+        x: ox,
+        y: oy,
+        vx: dirX * (baseSpeed * 0.86),
+        vy: dirY * (baseSpeed * 0.86),
+        radius: Math.round(orbRadius * 1.08),
+        duration: 1.55,
+      });
+      return;
+    }
+
+    // Default single_blast
+    pushAtk({
+      pattern: 'single_blast',
+      x: ox,
+      y: oy,
+      vx: dirX * baseSpeed,
+      vy: dirY * baseSpeed,
+      radius: Math.round(orbRadius * 1.12),
+      duration: 1.25,
     });
-
-    this.spawnBurst(ox, oy, move.color, 6, 95);
   }
 
   private integrateFighter(f: Fighter, dt: number): void {
@@ -812,9 +1442,10 @@ export class ArenaEngine {
     f.x += f.vx * dt;
     f.y += f.vy * dt;
 
-    // Obstacle push-out
+    // Obstacle push-out (flying/jumping high skips low lakes & fences!)
     for (const obs of this.obstacles) {
       if (!obs.blocksMovement) continue;
+      if (f.z > 20 && (obs.kind === 'lake' || obs.kind === 'fence')) continue;
       const dx = f.x - obs.x;
       const dy = f.y - obs.y;
       const rx = obs.rx + metrics.hitboxRadius * 0.8;
@@ -829,7 +1460,6 @@ export class ArenaEngine {
       }
     }
 
-    // Clamp inside round arena
     const clamped = clampToRoundArena(
       f.x,
       f.y,
@@ -869,44 +1499,119 @@ export class ArenaEngine {
   private updateAttacks(dt: number): void {
     for (let i = this.attacks.length - 1; i >= 0; i--) {
       const atk = this.attacks[i];
-      atk.age += dt;
+      atk.elapsed += dt;
       atk.hitTickTimer = Math.max(0, atk.hitTickTimer - dt);
 
       const ownerFighter = atk.owner === 'player' ? this.player : this.enemy;
       const targetFighter = atk.owner === 'player' ? this.enemy : this.player;
 
-      if (atk.move.archetype === 'projectile') {
-        atk.x += atk.vx * dt;
-        atk.y += atk.vy * dt;
-        if (Math.random() < 0.6) {
+      const isOrbPattern =
+        atk.pattern === 'single_blast' ||
+        atk.pattern === 'twin_helix' ||
+        atk.pattern === 'cross4' ||
+        atk.pattern === 'cone_horiz' ||
+        atk.pattern === 'homing_30' ||
+        atk.pattern === 'nova_ring' ||
+        atk.pattern === 'guided_barrage' ||
+        atk.pattern === 'spiral_vortex';
+
+      if (atk.pattern === 'spiral_vortex') {
+        atk.spiralAngle = (atk.spiralAngle ?? 0) + dt * 5.2;
+        atk.spiralRadius = (atk.spiralRadius ?? 26) + dt * 155 * (atk.powerScale ?? 1);
+        atk.x = atk.originX + Math.cos(atk.spiralAngle) * atk.spiralRadius;
+        atk.y = atk.originY + Math.sin(atk.spiralAngle) * atk.spiralRadius;
+      } else if (isOrbPattern || atk.move.archetype === 'projectile') {
+        // Pattern-specific steering!
+        if (atk.pattern === 'twin_helix' && atk.baseDirX !== undefined && atk.baseDirY !== undefined) {
+          const perpX = -atk.baseDirY;
+          const perpY = atk.baseDirX;
+          const wave = Math.cos(atk.elapsed * 16) * 195 * (atk.helixSign ?? 1);
+          atk.x += (atk.vx + perpX * wave) * dt;
+          atk.y += (atk.vy + perpY * wave) * dt;
+        } else if (atk.pattern === 'homing_30' && atk.elapsed < 1.15) {
+          const speed = Math.hypot(atk.vx, atk.vy) || 320;
+          const tdx = targetFighter.x - atk.x;
+          const tdy = targetFighter.y - atk.y;
+          const tdist = Math.hypot(tdx, tdy) || 1;
+          const desiredX = tdx / tdist;
+          const desiredY = tdy / tdist;
+          const turn = Math.min(1, dt * 3.4);
+          atk.dirX = atk.dirX * (1 - turn) + desiredX * turn;
+          atk.dirY = atk.dirY * (1 - turn) + desiredY * turn;
+          const dlen = Math.hypot(atk.dirX, atk.dirY) || 1;
+          atk.dirX /= dlen;
+          atk.dirY /= dlen;
+          atk.vx = atk.dirX * speed;
+          atk.vy = atk.dirY * speed;
+          atk.x += atk.vx * dt;
+          atk.y += atk.vy * dt;
+        } else if (atk.pattern === 'guided_barrage' && atk.elapsed < 1.35) {
+          const speed = Math.hypot(atk.vx, atk.vy) || 300;
+          const tdx = targetFighter.x - atk.x;
+          const tdy = targetFighter.y - atk.y;
+          const tdist = Math.hypot(tdx, tdy) || 1;
+          const turn = Math.min(1, dt * 4.2);
+          atk.dirX = atk.dirX * (1 - turn) + (tdx / tdist) * turn;
+          atk.dirY = atk.dirY * (1 - turn) + (tdy / tdist) * turn;
+          const dlen = Math.hypot(atk.dirX, atk.dirY) || 1;
+          atk.dirX /= dlen;
+          atk.dirY /= dlen;
+          atk.vx = atk.dirX * speed;
+          atk.vy = atk.dirY * speed;
+          atk.x += atk.vx * dt;
+          atk.y += atk.vy * dt;
+        } else {
+          atk.x += atk.vx * dt;
+          atk.y += atk.vy * dt;
+        }
+
+        // Elemental trail particles
+        if (Math.random() < 0.65) {
           this.particles.push({
             x: atk.x + (Math.random() - 0.5) * 6,
             y: atk.y + (Math.random() - 0.5) * 6,
-            vx: -atk.vx * 0.12 + (Math.random() - 0.5) * 28,
-            vy: -atk.vy * 0.12 + (Math.random() - 0.5) * 28,
-            size: 3 + Math.random() * 3,
-            color: atk.move.color,
+            vx: -atk.vx * 0.1 + (Math.random() - 0.5) * 28,
+            vy: -atk.vy * 0.1 + (Math.random() - 0.5) * 28,
+            size: 2.5 + Math.random() * 3,
+            color: Math.random() < 0.35 ? atk.move.coreColor : atk.move.color,
             alpha: 0.85,
-            life: 0.22,
-            maxLife: 0.22,
+            life: 0.2,
+            maxLife: 0.2,
           });
         }
 
-        // Check obstacle collision for projectiles
+        // Obstacle collision
         let blocked = false;
         for (const obs of this.obstacles) {
           if (!obs.blocksProjectiles) continue;
-          const nx = (atk.x - obs.x) / (obs.rx + atk.radius * 0.45);
-          const ny = (atk.y - obs.y) / (obs.ry + atk.radius * 0.45);
+          const nx = (atk.x - obs.x) / (obs.rx + atk.radius * 0.4);
+          const ny = (atk.y - obs.y) / (obs.ry + atk.radius * 0.4);
           if (nx * nx + ny * ny < 1) {
             blocked = true;
             break;
           }
         }
         const outOfArena =
-          Math.hypot(atk.x - ARENA_CENTER.x, atk.y - ARENA_CENTER.y) > this.arena.radius + 10;
+          Math.hypot(atk.x - ARENA_CENTER.x, atk.y - ARENA_CENTER.y) > this.arena.radius + 14;
         if (blocked || outOfArena) {
-          this.spawnBurst(atk.x, atk.y, atk.move.color, 10, 120);
+          this.spawnBurst(atk.x, atk.y, atk.move.color, 9, 115);
+          this.attacks.splice(i, 1);
+          continue;
+        }
+
+        // Shadow Clone interception!
+        let interceptedClone = false;
+        for (let ci = this.clones.length - 1; ci >= 0; ci--) {
+          const clone = this.clones[ci];
+          if (clone.owner === atk.owner) continue;
+          if (Math.hypot(atk.x - clone.x, atk.y - clone.y) < atk.radius + 20) {
+            this.poofClone(ci);
+            this.spawnBurst(atk.x, atk.y, atk.move.color, 10, 120);
+            interceptedClone = true;
+            break;
+          }
+        }
+        if (interceptedClone) {
           this.attacks.splice(i, 1);
           continue;
         }
@@ -924,16 +1629,16 @@ export class ArenaEngine {
         atk.y = ownerFighter.y;
       }
 
-      // Hit detection against target
+      // Hit check against opponent
       if (this.checkAttackHit(atk, targetFighter)) {
         this.applyAttackHit(atk, ownerFighter, targetFighter);
-        if (atk.move.archetype === 'projectile') {
+        if (isOrbPattern || atk.move.archetype === 'projectile') {
           this.attacks.splice(i, 1);
           continue;
         }
       }
 
-      if (atk.age >= atk.duration) {
+      if (atk.elapsed >= atk.duration) {
         this.attacks.splice(i, 1);
       }
     }
@@ -941,6 +1646,23 @@ export class ArenaEngine {
 
   private checkAttackHit(atk: ActiveAttack, target: Fighter): boolean {
     if (target.invulnTimer > 0) return false;
+
+    // Sky-Drop & Area Eruption only detonate once the falling object lands!
+    if (atk.pattern === 'sky_drop' || atk.pattern === 'area_eruption') {
+      const delay = atk.skyFallDelay ?? 1.1;
+      if (atk.elapsed < delay || atk.hasHit) return false;
+      const tM = computePokemonScale(
+        this.getActiveMember(target).species.heightM,
+        this.getActiveMember(target).species.widthRatio,
+      );
+      return Math.hypot(target.x - atk.x, target.y - atk.y) <= atk.radius + tM.hitboxRadius;
+    }
+
+    // Jumping high dodges ground attacks!
+    if (target.z > 18 && atk.move.archetype !== 'beam') {
+      return false;
+    }
+
     if (atk.move.archetype === 'beam') {
       if (atk.hitTickTimer > 0) return false;
     } else if (atk.hasHit) {
@@ -952,7 +1674,6 @@ export class ArenaEngine {
     const tr = tMetrics.hitboxRadius;
 
     if (atk.move.archetype === 'beam') {
-      // Distance from target center to beam segment
       const dx = target.x - atk.originX;
       const dy = target.y - atk.originY;
       const proj = dx * atk.dirX + dy * atk.dirY;
@@ -972,7 +1693,7 @@ export class ArenaEngine {
     }
 
     if (atk.move.archetype === 'aoe' || atk.move.archetype === 'teleport') {
-      const progress = Math.min(1, atk.age / Math.max(0.05, atk.duration));
+      const progress = Math.min(1, atk.elapsed / Math.max(0.05, atk.duration));
       const curRadius = atk.radius * (0.35 + 0.65 * progress);
       return Math.hypot(target.x - atk.x, target.y - atk.y) <= curRadius + tr;
     }
@@ -988,8 +1709,20 @@ export class ArenaEngine {
     const isStab = atk.attackerTypes.includes(atk.move.type);
     const isCrit = Math.random() < atk.critChance;
 
-    // Beam hits multiple small ticks; single-hit moves deal full damage
-    const tickScale = atk.move.archetype === 'beam' ? 0.36 : 1.0;
+    // Multi-orb patterns & beams scale per-orb damage cleanly so total damage stays balanced & thrilling
+    const patternScale =
+      atk.isDecoy
+        ? 0.35
+        : atk.move.archetype === 'beam'
+          ? 0.36
+          : atk.pattern === 'nova_ring' || atk.pattern === 'guided_barrage' || atk.pattern === 'spiral_vortex'
+            ? 0.52
+            : atk.pattern === 'cone_horiz' || atk.pattern === 'twin_helix' || atk.pattern === 'cross4'
+              ? 0.65
+              : atk.pattern === 'area_eruption'
+                ? 0.72
+                : 1.0;
+
     const rawDamage = calculateDamage({
       level: BATTLE_LEVEL,
       defenderLevel: BATTLE_LEVEL,
@@ -1000,7 +1733,7 @@ export class ArenaEngine {
       stab: isStab ? 1.5 : 1.0,
       typeMultiplier: eff,
       isCrit,
-      extraMultiplier: tickScale,
+      extraMultiplier: patternScale * (atk.chargeMult ?? 1.0),
     });
     const dmg = eff === 0 ? 0 : Math.max(1, rawDamage);
 
@@ -1013,12 +1746,10 @@ export class ArenaEngine {
       atk.hasHit = true;
     }
 
-    // Bonus energy to attacker on landing basic move
-    if (atk.move.mpCost === 0) {
-      attackerMember.mp = Math.min(attackerMember.maxMp, attackerMember.mp + 10);
+    if (atk.move.mpCost === 0 && !atk.isDecoy) {
+      attackerMember.mp = Math.min(attackerMember.maxMp, attackerMember.mp + 12);
     }
 
-    // Knockback
     const kb = Math.min(260, atk.move.knockback || 130) * (atk.move.archetype === 'beam' ? 0.25 : 0.45);
     const kdx = target.x - atk.originX;
     const kdy = target.y - atk.originY;
@@ -1026,14 +1757,12 @@ export class ArenaEngine {
     target.x += (kdx / klen) * (kb * 0.08);
     target.y += (kdy / klen) * (kb * 0.08);
 
-    // Track stats
     if (attacker.side === 'player') {
       this.damageDealt += dmg;
     } else {
       this.damageTaken += dmg;
     }
 
-    // Feedback: SFX, shake, hitstop, particles, floating numbers
     arenaSfx.hit(eff, isCrit);
     this.spawnBurst(target.x, target.y, atk.move.color, isCrit || eff > 1.2 ? 16 : 10, 165);
 
@@ -1063,11 +1792,138 @@ export class ArenaEngine {
       this.shakeIntensity = Math.min(7, this.shakeIntensity + 3);
     }
 
-    // Check KO
     if (targetMember.hp <= 0) {
       this.handleKnockout(target);
     }
     this.emitHud();
+  }
+
+  private updateClones(dt: number): void {
+    for (let i = this.clones.length - 1; i >= 0; i--) {
+      const c = this.clones[i];
+      c.life -= dt;
+      if (c.life <= 0) {
+        this.poofClone(i);
+        continue;
+      }
+      const owner = c.owner === 'player' ? this.player : this.enemy;
+      const target = c.owner === 'player' ? this.enemy : this.player;
+      const anchor = c.isIllusion ? target : owner;
+
+      c.orbitAngle += dt * (c.isIllusion ? 2.6 : 1.9);
+      const orbitR = c.isIllusion ? 84 : 66;
+      const desiredX = anchor.x + Math.cos(c.orbitAngle) * orbitR;
+      const desiredY = anchor.y + Math.sin(c.orbitAngle) * orbitR;
+      c.x += (desiredX - c.x) * Math.min(1, dt * 6);
+      c.y += (desiredY - c.y) * Math.min(1, dt * 6);
+
+      const dx = target.x - c.x;
+      const dy = target.y - c.y;
+      const d = Math.hypot(dx, dy) || 1;
+      c.facingX = dx / d;
+      c.facingY = dy / d;
+
+      c.shootTimer -= dt;
+      if (c.shootTimer <= 0) {
+        c.shootTimer = 1.35;
+        const ownerMember = this.getActiveMember(owner);
+        const mv = this.getMoveDef(c.species, 1);
+        this.attacks.push({
+          id: this.nextEntityId++,
+          owner: c.owner,
+          move: mv,
+          pattern: 'single_blast',
+          x: c.x + c.facingX * 16,
+          y: c.y + c.facingY * 16,
+          originX: c.x,
+          originY: c.y,
+          vx: c.facingX * 330,
+          vy: c.facingY * 330,
+          dirX: c.facingX,
+          dirY: c.facingY,
+          radius: 11,
+          length: 0,
+          elapsed: 0,
+          duration: 1.0,
+          powerScale: 0.72,
+          isDecoy: true,
+          hasHit: false,
+          hitTickTimer: 0,
+          attackerAttack: ownerMember.stats.attack,
+          attackerSpAttack: ownerMember.stats.spAttack,
+          attackerTypes: c.species.types,
+          critChance: 0.05,
+        });
+      }
+    }
+  }
+
+  private poofClone(index: number): void {
+    const c = this.clones[index];
+    this.spawnBurst(c.x, c.y, c.isIllusion ? '#c084fc' : '#f1f5f9', 16, 130);
+    this.spawnFloatingText(c.x, c.y - 26, 'POOF!', c.isIllusion ? '#e879f9' : '#e2e8f0', 0.9);
+    this.clones.splice(index, 1);
+  }
+
+  private updateTraps(dt: number): void {
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const trap = this.traps[i];
+      trap.life -= dt;
+      trap.armTimer = Math.max(0, trap.armTimer - dt);
+      if (trap.life <= 0) {
+        this.traps.splice(i, 1);
+        continue;
+      }
+      if (trap.armTimer > 0) continue;
+
+      const target = trap.owner === 'player' ? this.enemy : this.player;
+      if (target.z > 18 || target.invulnTimer > 0) continue;
+      const tMember = this.getActiveMember(target);
+      const tMetrics = computePokemonScale(tMember.species.heightM, tMember.species.widthRatio);
+
+      if (Math.hypot(target.x - trap.x, target.y - trap.y) <= trap.radius + tMetrics.hitboxRadius) {
+        // Detonate trap!
+        const eff = getTypeMultiplier(trap.moveType, tMember.species.types);
+        const dmg = calculateDamage({
+          level: BATTLE_LEVEL,
+          defenderLevel: BATTLE_LEVEL,
+          power: trap.power,
+          isPhysical: false,
+          attacker: trap.attackerStats,
+          defender: tMember.stats,
+          stab: 1.25,
+          typeMultiplier: eff,
+          isCrit: false,
+          extraMultiplier: 0.85,
+        });
+        tMember.hp = Math.max(0, tMember.hp - dmg);
+        target.hitFlashTimer = 0.16;
+        target.snaredTimer = Math.max(target.snaredTimer, 1.45);
+
+        if (trap.owner === 'player') this.damageDealt += dmg;
+        else this.damageTaken += dmg;
+
+        arenaSfx.hit(eff, true);
+        this.shakeIntensity = Math.min(10, this.shakeIntensity + 6);
+        this.spawnBurst(trap.x, trap.y, trap.color, 22, 195);
+        this.spawnFloatingText(trap.x, trap.y - 34, `TRAP! -${dmg} SNARED`, '#fde047', 1.15);
+        this.traps.splice(i, 1);
+
+        if (tMember.hp <= 0) {
+          this.handleKnockout(target);
+        }
+        this.emitHud();
+      }
+    }
+  }
+
+  private updateWarps(dt: number): void {
+    for (let i = this.warps.length - 1; i >= 0; i--) {
+      this.warps[i].elapsed += dt;
+      if (this.warps[i].elapsed >= this.warps[i].duration) {
+        this.warps.splice(i, 1);
+      }
+    }
   }
 
   private handleKnockout(f: Fighter): void {
@@ -1083,32 +1939,31 @@ export class ArenaEngine {
       this.kosScored++;
     }
 
-    const nextIdx = this.findNextAliveIndex(f);
+    const nextIdx = this.findNextAliveIndex(f, 1);
     if (nextIdx !== -1) {
       f.activeIndex = nextIdx;
+      f.selectedSpecialSlot = 1;
       f.invulnTimer = 1.2;
       f.castTimer = 0;
       f.castMove = null;
       f.dashTimer = 0;
+      f.specialChargeTimer = 0;
+      this.syncFighterProfile(f);
+
       const next = this.getActiveMember(f);
       this.spawnBurst(f.x, f.y, '#38bdf8', 20, 150);
       this.spawnFloatingText(f.x, f.y - 68, `${next.species.name.toUpperCase()} ENTERS!`, '#e2e8f0', 1.05);
       return;
     }
 
-    // Match over!
     this.ended = true;
     const winner: 'player' | 'enemy' = f.side === 'enemy' ? 'player' : 'enemy';
-    if (winner === 'player') {
-      arenaSfx.victory();
-    } else {
-      arenaSfx.defeat();
-    }
+    if (winner === 'player') arenaSfx.victory();
+    else arenaSfx.defeat();
 
     const playerSurvivors = this.player.team.filter((m) => !m.fainted).length;
     this.emitHud();
 
-    // Small dramatic beat before showing result overlay
     window.setTimeout(() => {
       if (this.destroyed) return;
       this.callbacks.onMatchEnd(
@@ -1153,8 +2008,8 @@ export class ArenaEngine {
       text,
       color,
       scale,
-      life: 0.85,
-      maxLife: 0.85,
+      life: 0.9,
+      maxLife: 0.9,
     });
   }
 
@@ -1191,14 +2046,13 @@ export class ArenaEngine {
     const viewW = this.canvas.clientWidth || 800;
     const viewH = this.canvas.clientHeight || 500;
 
-    // Midpoint weighted slightly toward player
     const targetX = this.player.x * 0.58 + this.enemy.x * 0.42;
     const targetY = this.player.y * 0.58 + this.enemy.y * 0.42;
 
     const spanX = Math.abs(this.player.x - this.enemy.x) + 340;
     const spanY = Math.abs(this.player.y - this.enemy.y) + 280;
     const fitZoom = Math.min(viewW / spanX, viewH / spanY);
-    const targetZoom = Math.max(0.76, Math.min(1.22, fitZoom));
+    const targetZoom = Math.max(0.74, Math.min(1.22, fitZoom));
 
     const smooth = 1 - Math.exp(-6.5 * dt);
     this.camX += (targetX - this.camX) * smooth;
@@ -1216,7 +2070,6 @@ export class ArenaEngine {
     ctx.save();
     ctx.clearRect(0, 0, viewW, viewH);
 
-    // Camera transform + screen shake
     const sx = this.shakeIntensity > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
     const sy = this.shakeIntensity > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
 
@@ -1227,7 +2080,10 @@ export class ArenaEngine {
     // 1. Round Stadium Arena + ground lakes
     this.drawArena(ctx);
 
-    // 2. Depth-sorted upright obstacles & Pokémon fighters
+    // 2. Ground Elemental Traps
+    this.drawTraps(ctx);
+
+    // 3. Depth-sorted upright obstacles, shadow clones & Pokemon fighters
     type DrawItem = { sortY: number; draw: () => void };
     const drawList: DrawItem[] = [];
 
@@ -1236,6 +2092,13 @@ export class ArenaEngine {
       drawList.push({
         sortY: obs.y + obs.ry * 0.5,
         draw: () => this.drawObstacle(ctx, obs),
+      });
+    }
+
+    for (const clone of this.clones) {
+      drawList.push({
+        sortY: clone.y,
+        draw: () => this.drawClone(ctx, clone),
       });
     }
 
@@ -1251,8 +2114,13 @@ export class ArenaEngine {
     drawList.sort((a, b) => a.sortY - b.sortY);
     for (const item of drawList) item.draw();
 
-    // 3. Attacks, particles, floating damage numbers
-    this.drawAttacks(ctx);
+    // 4. Teleport Warp Stars, Animated VFX Attacks, Particles, Floating Text
+    for (const w of this.warps) {
+      drawTeleportWarpEffect(ctx, w.x, w.y, Math.min(1, w.elapsed / w.duration));
+    }
+    for (const atk of this.attacks) {
+      drawAttackEffect(ctx, atk);
+    }
     this.drawParticles(ctx);
     this.drawFloatingTexts(ctx);
 
@@ -1268,7 +2136,6 @@ export class ArenaEngine {
 
     ctx.save();
 
-    // Deep atmospheric outer surround
     const pad = 900;
     const outerGrad = ctx.createRadialGradient(cx, cy, radius * 0.85, cx, cy, radius + 380);
     outerGrad.addColorStop(0, this.arena.outerColors[0]);
@@ -1277,13 +2144,11 @@ export class ArenaEngine {
     ctx.fillStyle = outerGrad;
     ctx.fillRect(cx - radius - pad, cy - radius - pad, (radius + pad) * 2, (radius + pad) * 2);
 
-    // Outer stadium halo
     ctx.beginPath();
     ctx.arc(cx, cy, radius + 16, 0, Math.PI * 2);
     ctx.fillStyle = this.arena.rimOuterColor;
     ctx.fill();
 
-    // Clipped round stadium playable floor
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -1298,7 +2163,6 @@ export class ArenaEngine {
       ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
     }
 
-    // Subtle stadium spotlight gradient
     const glow = ctx.createRadialGradient(cx, cy - 20, 20, cx, cy, radius);
     if (this.arena.theme === 'gym') {
       glow.addColorStop(0, 'rgba(186, 230, 253, 0.14)');
@@ -1312,7 +2176,6 @@ export class ArenaEngine {
     ctx.fillStyle = glow;
     ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
 
-    // Midfield line & center diamond emblem
     ctx.strokeStyle = this.arena.lineColor;
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -1328,14 +2191,12 @@ export class ArenaEngine {
     ctx.closePath();
     ctx.stroke();
 
-    // Ground lakes
     for (const obs of this.obstacles) {
       if (obs.kind === 'lake') this.drawObstacle(ctx, obs);
     }
 
     ctx.restore();
 
-    // Crisp stadium perimeter rim
     ctx.strokeStyle = this.arena.rimOuterColor;
     ctx.lineWidth = 10;
     ctx.beginPath();
@@ -1348,6 +2209,63 @@ export class ArenaEngine {
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.stroke();
 
+    ctx.restore();
+  }
+
+  private drawTraps(ctx: CanvasRenderingContext2D): void {
+    for (const trap of this.traps) {
+      const armed = trap.armTimer <= 0;
+      const pulse = 0.65 + 0.35 * Math.sin(this.arenaAnimTime * 9 + trap.id);
+      ctx.save();
+      ctx.translate(trap.x, trap.y);
+      ctx.globalAlpha = armed ? 0.5 + 0.35 * pulse : 0.32;
+
+      // Glowing Naruto-style elemental seal diamond
+      const r = trap.radius;
+      ctx.fillStyle = trap.color;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.72);
+      ctx.lineTo(r, 0);
+      ctx.lineTo(0, r * 0.72);
+      ctx.lineTo(-r, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = trap.owner === 'player' ? '#fde047' : '#fb7185';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // Inner rune cross
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.42, 0);
+      ctx.lineTo(r * 0.42, 0);
+      ctx.moveTo(0, -r * 0.32);
+      ctx.lineTo(0, r * 0.32);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawClone(ctx: CanvasRenderingContext2D, clone: ShadowClone): void {
+    ctx.save();
+    ctx.globalAlpha = clone.isIllusion ? 0.52 + Math.sin(this.arenaAnimTime * 14) * 0.16 : 0.76;
+    drawPokemonSprite(ctx, {
+      species: clone.species,
+      x: clone.x,
+      y: clone.y,
+      z: 0,
+      facingX: clone.facingX,
+      facingY: clone.facingY,
+      animTime: this.arenaAnimTime,
+      isMoving: true,
+      isCharging: false,
+      isCasting: false,
+      hitFlashTimer: 0,
+      invulnTimer: 0,
+      isEnemy: clone.owner === 'enemy',
+    });
     ctx.restore();
   }
 
@@ -1367,7 +2285,6 @@ export class ArenaEngine {
       return;
     }
 
-    // Soft contact ground shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
     ctx.beginPath();
     ctx.ellipse(0, obs.ry * 0.35, obs.rx * 0.98, obs.ry * 0.68, 0, 0, Math.PI * 2);
@@ -1422,6 +2339,17 @@ export class ArenaEngine {
       ctx.restore();
     }
 
+    // Ground shadow when jumping/flying high
+    if (f.z > 2) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+      ctx.beginPath();
+      const s = Math.max(0.45, 1 - f.z / 120);
+      ctx.ellipse(f.x, f.y + 4, metrics.shadowRadiusX * s, metrics.shadowRadiusY * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Subtle aim chevron for player
     if (f.side === 'player') {
       const aimDist = metrics.hitboxRadius + 16;
@@ -1431,9 +2359,9 @@ export class ArenaEngine {
       ctx.save();
       ctx.translate(ax, ay);
       ctx.rotate(angle);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.fillStyle = f.specialChargeTimer > 0.2 ? '#fde047' : 'rgba(255, 255, 255, 0.76)';
       ctx.beginPath();
-      ctx.moveTo(7, 0);
+      ctx.moveTo(8, 0);
       ctx.lineTo(-4, -5);
       ctx.lineTo(-2, 0);
       ctx.lineTo(-4, 5);
@@ -1452,13 +2380,28 @@ export class ArenaEngine {
       facingY: f.facingY,
       animTime: f.animTime,
       isMoving: f.isMoving,
-      isCharging: false,
+      isCharging: f.isChargingEnergy || f.specialChargeTimer > 0.15,
       isCasting: f.castTimer > 0,
       castColor: f.castMove?.color,
       hitFlashTimer: f.hitFlashTimer,
       invulnTimer: f.invulnTimer,
       isEnemy: f.side === 'enemy',
     });
+
+    // Status visual: Confused (purple Genjutsu stars) or Snared (amber bind lines)
+    if (f.confusedTimer > 0) {
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const a = this.arenaAnimTime * 5 + (Math.PI * 2 * i) / 3;
+        const sx = f.x + Math.cos(a) * 18;
+        const sy = f.y - metrics.drawHeight - 20 - f.z + Math.sin(a) * 5;
+        ctx.fillStyle = '#e879f9';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Compact floating HP bar above fighter
     const barW = Math.max(40, Math.min(76, metrics.drawWidth * 0.9));
@@ -1480,100 +2423,6 @@ export class ArenaEngine {
         : '#fb7185';
     ctx.fillRect(barX, barY, barW * hpRatio, barH);
     ctx.restore();
-  }
-
-  private drawAttacks(ctx: CanvasRenderingContext2D): void {
-    for (const atk of this.attacks) {
-      const progress = Math.min(1, atk.age / Math.max(0.05, atk.duration));
-      const fade = 1 - progress * 0.7;
-
-      ctx.save();
-      if (atk.move.archetype === 'projectile') {
-        const grad = ctx.createRadialGradient(atk.x, atk.y, 2, atk.x, atk.y, atk.radius * 1.45);
-        grad.addColorStop(0, atk.move.coreColor || '#ffffff');
-        grad.addColorStop(0.5, atk.move.color);
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(atk.x, atk.y, atk.radius * 1.45, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = atk.move.coreColor || '#ffffff';
-        ctx.beginPath();
-        ctx.arc(atk.x, atk.y, atk.radius * 0.5, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (atk.move.archetype === 'beam') {
-        const angle = Math.atan2(atk.dirY, atk.dirX);
-        ctx.translate(atk.originX, atk.originY);
-        ctx.rotate(angle);
-        const pulse = 0.85 + Math.sin(atk.age * 45) * 0.18;
-        const w = atk.radius * 2 * pulse * (1 - progress * 0.35);
-
-        ctx.globalAlpha = 0.38 * fade;
-        ctx.fillStyle = atk.move.color;
-        ctx.fillRect(10, -w * 0.85, atk.length, w * 1.7);
-
-        ctx.globalAlpha = 0.85 * fade;
-        ctx.fillStyle = atk.move.color;
-        ctx.fillRect(10, -w * 0.45, atk.length, w * 0.9);
-
-        ctx.globalAlpha = 0.95 * fade;
-        ctx.fillStyle = atk.move.coreColor || '#ffffff';
-        ctx.fillRect(10, -w * 0.2, atk.length, w * 0.4);
-      } else if (atk.move.archetype === 'cone') {
-        const angle = Math.atan2(atk.dirY, atk.dirX);
-        const half = atk.move.coneAngle ?? 0.52;
-        const reach = atk.radius * (0.45 + 0.55 * Math.min(1, progress * 1.8));
-        ctx.translate(atk.originX, atk.originY);
-        ctx.globalAlpha = 0.55 * fade;
-        ctx.fillStyle = atk.move.color;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, reach, angle - half, angle + half);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.globalAlpha = 0.8 * fade;
-        ctx.strokeStyle = atk.move.coreColor || '#ffffff';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, reach * 0.82, angle - half * 0.85, angle + half * 0.85);
-        ctx.stroke();
-      } else if (atk.move.archetype === 'aoe' || atk.move.archetype === 'teleport') {
-        const curR = atk.radius * (0.35 + 0.65 * progress);
-        ctx.globalAlpha = 0.28 * fade;
-        ctx.fillStyle = atk.move.color;
-        ctx.beginPath();
-        ctx.arc(atk.x, atk.y, curR, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.globalAlpha = 0.9 * fade;
-        ctx.strokeStyle = atk.move.coreColor || '#ffffff';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(atk.x, atk.y, curR, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        // Melee / Dash slash arc
-        const angle = Math.atan2(atk.dirY, atk.dirX);
-        ctx.translate(atk.x, atk.y);
-        ctx.rotate(angle);
-        ctx.globalAlpha = 0.85 * fade;
-        ctx.strokeStyle = atk.move.color;
-        ctx.lineWidth = 8;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(-8, 0, atk.radius * 0.85, -1.05, 1.05);
-        ctx.stroke();
-
-        ctx.strokeStyle = atk.move.coreColor || '#ffffff';
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.arc(-8, 0, atk.radius * 0.85, -0.85, 0.85);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
   }
 
   private drawParticles(ctx: CanvasRenderingContext2D): void {
@@ -1607,6 +2456,7 @@ export class ArenaEngine {
   private emitHud(): void {
     const pActive = this.getActiveMember(this.player);
     const eActive = this.getActiveMember(this.enemy);
+    const pPower = computePowerScale(pActive.species.dexNumber);
 
     this.callbacks.onHudUpdate({
       player: {
@@ -1619,7 +2469,17 @@ export class ArenaEngine {
         maxMp: pActive.maxMp,
         dashCharges: this.player.dashCharges,
         maxDashCharges: this.player.maxDashCharges,
-        dashRechargeRatio: this.player.dashRechargeTimer / DASH_RECHARGE_SEC,
+        dashRechargeRatio: this.player.dashRechargeTimer / Math.max(0.1, this.player.dashRechargeSec),
+        canTeleportDash: this.player.canTeleportDash,
+        powerTierLabel: pPower.tierLabel,
+        isChargingEnergy: this.player.isChargingEnergy,
+        specialChargeRatio: Math.min(1, this.player.specialChargeTimer / MAX_SPECIAL_CHARGE_SEC),
+        selectedSpecialSlot: this.player.selectedSpecialSlot,
+        ninjaArt: this.player.ninjaArt,
+        ninjaArtCooldown: this.player.ninjaArtCooldown,
+        ninjaArtMaxCooldown: NINJA_ART_COOLDOWN_SEC,
+        confused: this.player.confusedTimer > 0,
+        snared: this.player.snaredTimer > 0,
         switchCooldown: this.player.switchCooldown,
         activeIndex: this.player.activeIndex,
         team: this.player.team.map((m) => ({
@@ -1637,8 +2497,9 @@ export class ArenaEngine {
             type: mv.type,
             mpCost: mv.mpCost,
             cooldown: pActive.cooldowns[slot],
-            maxCooldown: Math.max(0.32, mv.cooldown),
+            maxCooldown: Math.max(0.3, mv.cooldown),
             canAfford: pActive.mp >= mv.mpCost,
+            pattern: getMoveSpecialPattern(mv) ?? 'single_blast',
           };
         }),
       },
@@ -1651,6 +2512,8 @@ export class ArenaEngine {
         mp: Math.round(eActive.mp),
         maxMp: eActive.maxMp,
         activeIndex: this.enemy.activeIndex,
+        confused: this.enemy.confusedTimer > 0,
+        snared: this.enemy.snaredTimer > 0,
         team: this.enemy.team.map((m) => ({
           speciesId: m.species.id,
           name: m.species.name,

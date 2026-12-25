@@ -245,13 +245,14 @@ function renderLobby(): void {
 
           <div class="teams-footer">
             <div class="controls-card">
-              <div><b>WASD / Drag</b> Move</div>
-              <div><b>Mouse</b> Aim</div>
-              <div><b>LMB / 1 / J</b> Move 1</div>
-              <div><b>RMB / 2 / K</b> Move 2</div>
-              <div><b>Q / 3 & E / 4</b> Moves 3 & 4</div>
-              <div><b>Space / Shift</b> Dash</div>
-              ${size === 3 ? `<div><b>Tab / Z·X·C</b> Switch</div><div><b>P / Esc</b> Pause</div>` : `<div><b>P / Esc</b> Pause</div><div></div>`}
+              <div><b>WASD / Stick</b> Move</div>
+              <div><b>H / LMB</b> Basic ATK</div>
+              <div><b>J / RMB (Hold)</b> Special</div>
+              <div><b>U / Shift</b> Charge EN</div>
+              <div><b>K / Space</b> Jump / Fly</div>
+              <div><b>I / F</b> Dash / Warp</div>
+              <div><b>O / C</b> Ninja Art</div>
+              <div><b>2·3·4 / Q·E</b> Moves / Swap</div>
             </div>
             <button class="launch-btn ${state.mode === 'gauntlet' ? 'gauntlet-btn' : ''}" id="btn-start">
               ${state.mode === 'gauntlet' ? 'Start Gauntlet' : 'Enter Arena'}
@@ -441,14 +442,59 @@ function startNewMatch(
       <canvas class="battle-canvas" id="arena-canvas"></canvas>
       <div class="hud-top" id="hud-top"></div>
       <div class="countdown-banner" id="hud-countdown"></div>
-      <div class="hud-bottom" id="hud-bottom"></div>
+
+      <!-- Left Analog Finger-Sensor Thumbstick -->
+      <div id="thumbstick" class="thumbstick" aria-label="Movement Stick">
+        <span class="stick-arrow up">▲</span>
+        <span class="stick-arrow down">▼</span>
+        <span class="stick-arrow left">◀</span>
+        <span class="stick-arrow right">▶</span>
+        <div id="thumbstick-knob" class="thumbstick-knob"></div>
+      </div>
+
+      <!-- Bottom-Center: Special Move Selector & 3v3 Bench -->
+      <div class="hud-center-bottom" id="hud-center-bottom"></div>
+
+      <!-- Bottom-Right: Earlier Game Boy Action Diamond + Dash/Warp + Ninja Art -->
+      <div class="gb-actions" id="gb-actions" aria-label="Action Buttons">
+        <div class="gb-diamond">
+          <button type="button" id="btn-art" class="gb-btn gb-art" data-vbtn="ninjaArt" title="Ninja Art (O / C)">
+            <span class="gb-label" id="art-label">ART [O]</span>
+            <span class="gb-sub" id="art-sub">Clone</span>
+          </button>
+          <button type="button" id="btn-charge" class="gb-btn gb-top" data-vbtn="charge" title="Charge Energy (U / Shift)">
+            <span class="gb-label">CHG [U]</span>
+            <span class="gb-sub" id="chg-sub">Hold EN</span>
+          </button>
+          <button type="button" id="btn-dash" class="gb-btn gb-dash" data-vbtn="dash" title="Dash / Teleport (I / F)">
+            <span class="gb-label" id="dash-label">DSH [I]</span>
+            <span class="gb-sub" id="dash-sub">3/3</span>
+          </button>
+          <button type="button" id="btn-basic" class="gb-btn gb-left" data-vbtn="basicAttack" title="Basic Attack (H / Z / LMB)">
+            <span class="gb-label">ATK [H]</span>
+            <span class="gb-sub" id="basic-sub">Tackle</span>
+          </button>
+          <button type="button" id="btn-special" class="gb-btn gb-right" data-vbtn="specialAttack" title="Special Attack — Hold to Overcharge (J / X / RMB)">
+            <span class="gb-label">SPC [J]</span>
+            <span class="gb-sub" id="spc-sub">Ember</span>
+          </button>
+          <button type="button" id="btn-jump" class="gb-btn gb-bottom" data-vbtn="jump" title="Jump / Fly (K / Space)">
+            <span class="gb-label">JMP [K]</span>
+            <span class="gb-sub">Jump/Fly</span>
+          </button>
+        </div>
+      </div>
+
       <div id="hud-overlay"></div>
     </div>
   `;
 
   const canvas = document.getElementById('arena-canvas') as HTMLCanvasElement;
   const topEl = document.getElementById('hud-top');
-  const bottomEl = document.getElementById('hud-bottom');
+  const centerBottomEl = document.getElementById('hud-center-bottom');
+  const gbActionsEl = document.getElementById('gb-actions');
+  const stickEl = document.getElementById('thumbstick');
+  const knobEl = document.getElementById('thumbstick-knob');
 
   topEl?.addEventListener('pointerdown', (e) => {
     const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('button');
@@ -464,20 +510,85 @@ function startNewMatch(
     }
   });
 
-  bottomEl?.addEventListener('pointerdown', (e) => {
+  centerBottomEl?.addEventListener('pointerdown', (e) => {
     const el = (e.target as HTMLElement | null)?.closest<HTMLElement>(
-      '[data-move-slot], [data-switch-slot], #hud-dash-btn',
+      '[data-select-special], [data-switch-slot]',
     );
     if (!el) return;
     e.stopPropagation();
-    if (el.id === 'hud-dash-btn') {
-      engine?.triggerDash();
-    } else if (el.dataset.moveSlot !== undefined) {
-      engine?.triggerMove(Number(el.dataset.moveSlot));
+    if (el.dataset.selectSpecial !== undefined) {
+      const slot = Number(el.dataset.selectSpecial);
+      engine?.selectSpecialMove(slot);
+      engine?.triggerMove(slot);
     } else if (el.dataset.switchSlot !== undefined && !(el as HTMLButtonElement).disabled) {
       engine?.triggerSwitch(Number(el.dataset.switchSlot));
     }
   });
+
+  // Persistent multi-touch / pointer Game Boy Action Buttons (supports hold-to-charge!)
+  gbActionsEl?.querySelectorAll<HTMLButtonElement>('[data-vbtn]').forEach((btn) => {
+    const vbtn = btn.dataset.vbtn as
+      | 'charge'
+      | 'basicAttack'
+      | 'specialAttack'
+      | 'jump'
+      | 'dash'
+      | 'ninjaArt';
+    const release = () => {
+      btn.classList.remove('pressed');
+      engine?.setVirtualButton(vbtn, false);
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      btn.setPointerCapture?.(e.pointerId);
+      btn.classList.add('pressed');
+      engine?.setVirtualButton(vbtn, true);
+    });
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', release);
+  });
+
+  // Left Analog Finger-Sensor Thumbstick
+  if (stickEl && knobEl) {
+    let stickPointerId: number | null = null;
+    const updateStick = (clientX: number, clientY: number) => {
+      const rect = stickEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.36;
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      const clamped = Math.min(maxR, dist);
+      const nx = dist > 0.001 ? (dx / dist) * (clamped / maxR) : 0;
+      const ny = dist > 0.001 ? (dy / dist) * (clamped / maxR) : 0;
+      knobEl.style.transform = `translate(calc(-50% + ${nx * maxR}px), calc(-50% + ${ny * maxR}px))`;
+      engine?.setThumbstick(nx, ny);
+    };
+    const resetStick = () => {
+      stickPointerId = null;
+      knobEl.style.transform = 'translate(-50%, -50%)';
+      engine?.setThumbstick(0, 0);
+    };
+    stickEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      stickPointerId = e.pointerId;
+      stickEl.setPointerCapture?.(e.pointerId);
+      updateStick(e.clientX, e.clientY);
+    });
+    stickEl.addEventListener('pointermove', (e) => {
+      if (stickPointerId !== e.pointerId) return;
+      e.preventDefault();
+      updateStick(e.clientX, e.clientY);
+    });
+    stickEl.addEventListener('pointerup', (e) => {
+      if (stickPointerId === e.pointerId) resetStick();
+    });
+    stickEl.addEventListener('pointercancel', resetStick);
+  }
 
   engine = new ArenaEngine(
     canvas,
@@ -499,10 +610,10 @@ function startNewMatch(
 
 function updateBattleHud(hud: HudSnapshot): void {
   const topEl = document.getElementById('hud-top');
-  const bottomEl = document.getElementById('hud-bottom');
+  const centerBottomEl = document.getElementById('hud-center-bottom');
   const cdEl = document.getElementById('hud-countdown');
   const overlayEl = document.getElementById('hud-overlay');
-  if (!topEl || !bottomEl || !cdEl || !overlayEl) return;
+  if (!topEl || !centerBottomEl || !cdEl || !overlayEl) return;
 
   const pHpPct = Math.max(0, Math.min(100, (hud.player.hp / hud.player.maxHp) * 100));
   const pMpPct = Math.max(0, Math.min(100, (hud.player.mp / hud.player.maxMp) * 100));
@@ -513,7 +624,7 @@ function updateBattleHud(hud: HudSnapshot): void {
       <div class="poke-thumb" style="${spriteThumbStyle(hud.player.speciesId)}"></div>
       <div class="fighter-hud-body">
         <div class="fighter-hud-row">
-          <span class="fighter-hud-name">${escapeHtml(hud.player.name)}</span>
+          <span class="fighter-hud-name">${escapeHtml(hud.player.name)} <span class="tier-tag">${hud.player.powerTierLabel}</span></span>
           <span class="fighter-hud-hp-text">${hud.player.hp} / ${hud.player.maxHp}</span>
         </div>
         <div class="bar-track"><div class="bar-fill hp-player" style="width:${pHpPct}%"></div></div>
@@ -573,40 +684,80 @@ function updateBattleHud(hud: HudSnapshot): void {
 
   cdEl.textContent = hud.countdown > 0 ? String(Math.ceil(hud.countdown)) : '';
 
-  const moveKeys = ['LMB / 1', 'RMB / 2', 'Q / 3', 'E / 4'];
-  const benchKeys = ['Z', 'X', 'C'];
+  // Update persistent Game Boy Action Diamond labels (zero DOM destruction!)
+  const basicMove = hud.player.moves[0];
+  const spcMove = hud.player.moves[hud.player.selectedSpecialSlot] ?? hud.player.moves[1];
+  const basicSub = document.getElementById('basic-sub');
+  const spcSub = document.getElementById('spc-sub');
+  const chgSub = document.getElementById('chg-sub');
+  const dashLabel = document.getElementById('dash-label');
+  const dashSub = document.getElementById('dash-sub');
+  const artLabel = document.getElementById('art-label');
+  const artSub = document.getElementById('art-sub');
+  const btnDash = document.getElementById('btn-dash');
+  const btnArt = document.getElementById('btn-art');
+  const btnSpc = document.getElementById('btn-special');
 
-  bottomEl.innerHTML = `
-    <div class="dash-widget" id="hud-dash-btn">
-      <div class="dash-label">Dash [Space]</div>
-      <div class="dash-pips">
-        ${Array.from({ length: hud.player.maxDashCharges })
-          .map((_, i) => `<div class="dash-pip ${i < hud.player.dashCharges ? 'ready' : ''}"></div>`)
-          .join('')}
-      </div>
-    </div>
+  if (basicSub && basicMove) basicSub.textContent = basicMove.name;
+  if (spcSub && spcMove) {
+    spcSub.textContent =
+      hud.player.specialChargeRatio > 0.18
+        ? `CHG ${Math.round(hud.player.specialChargeRatio * 100)}%`
+        : spcMove.name;
+  }
+  if (btnSpc) {
+    btnSpc.classList.toggle('charging', hud.player.specialChargeRatio > 0.18);
+  }
+  if (chgSub) {
+    chgSub.textContent = hud.player.isChargingEnergy ? '+EN!' : `${hud.player.mp} EN`;
+  }
+  if (dashLabel) {
+    dashLabel.textContent = hud.player.canTeleportDash ? 'WRP [I]' : 'DSH [I]';
+  }
+  if (dashSub) {
+    dashSub.textContent = `${hud.player.dashCharges}/${hud.player.maxDashCharges}`;
+  }
+  if (btnDash) {
+    btnDash.classList.toggle('teleport-ready', hud.player.canTeleportDash && hud.player.dashCharges > 0);
+    btnDash.classList.toggle('on-cd', hud.player.dashCharges <= 0);
+  }
+  const artNames: Record<string, string> = {
+    clone: 'Clone',
+    illusion: 'Illusion',
+    trap: 'Trap',
+  };
+  if (artLabel) artLabel.textContent = 'ART [O]';
+  if (artSub) {
+    artSub.textContent =
+      hud.player.ninjaArtCooldown > 0.05
+        ? `${hud.player.ninjaArtCooldown.toFixed(1)}s`
+        : artNames[hud.player.ninjaArt] ?? 'Jutsu';
+  }
+  if (btnArt) {
+    btnArt.classList.toggle('on-cd', hud.player.ninjaArtCooldown > 0.05 || hud.player.mp < 24);
+  }
 
-    <div class="moves-bar">
-      ${hud.player.moves
-        .map((m, idx) => {
+  // Bottom-center: Special Move selector chips ([2], [3], [4]) + 3v3 Bench
+  const specialMoves = hud.player.moves.slice(1);
+  centerBottomEl.innerHTML = `
+    <div class="special-strip">
+      ${specialMoves
+        .map((m, i) => {
+          const slot = i + 1;
           const typeColor = TYPE_COLORS[m.type as PokemonType] ?? '#38bdf8';
+          const isSelected = hud.player.selectedSpecialSlot === slot;
           const onCd = m.cooldown > 0.05;
-          const disabled = onCd || !m.canAfford;
           return `
-            <button class="move-btn ${disabled ? 'disabled' : ''}" data-move-slot="${idx}">
-              <div class="move-type-stripe" style="background:${typeColor}"></div>
-              <div class="move-head">
-                <span class="move-key">${moveKeys[idx]}</span>
-                <span>${m.mpCost > 0 ? `${m.mpCost} EN` : 'FREE'}</span>
-              </div>
-              <div class="move-name">${escapeHtml(m.name)}</div>
-              ${onCd ? `<div class="move-cd-overlay">${m.cooldown.toFixed(1)}s</div>` : ''}
+            <button class="spc-chip ${isSelected ? 'selected' : ''} ${onCd || !m.canAfford ? 'dim' : ''}" data-select-special="${slot}">
+              <span class="spc-dot" style="background:${typeColor}"></span>
+              <span class="spc-chip-key">[${slot + 1}]</span>
+              <span class="spc-chip-name">${escapeHtml(m.name)}</span>
+              <span class="spc-chip-cost">${onCd ? `${m.cooldown.toFixed(1)}s` : `${m.mpCost}EN`}</span>
             </button>
           `;
         })
         .join('')}
     </div>
-
     ${
       hud.player.team.length > 1
         ? `
@@ -619,7 +770,7 @@ function updateBattleHud(hud: HudSnapshot): void {
               <button class="bench-btn ${isAct ? 'active' : ''} ${m.fainted ? 'fainted' : ''}" data-switch-slot="${idx}" ${m.fainted || isAct ? 'disabled' : ''}>
                 <div class="poke-thumb sm" style="${spriteThumbStyle(m.speciesId)}"></div>
                 <div class="bench-info">
-                  <div class="bench-name">[${benchKeys[idx]}] ${escapeHtml(m.name)}</div>
+                  <div class="bench-name">${escapeHtml(m.name)}</div>
                   <div class="bench-hp"><div style="width:${pct}%"></div></div>
                 </div>
               </button>

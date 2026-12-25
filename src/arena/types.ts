@@ -1,10 +1,11 @@
-import { MoveDef } from '../data/moves';
+import { MoveDef, MovePattern } from '../data/moves';
 import { PokemonSpecies } from '../data/pokemon';
 import { ComputedStats } from '../data/stats';
 
 export type GameMode = 'quick' | 'gauntlet';
 export type BattleFormat = '1v1' | '3v3';
 export type ArenaId = 'meadow' | 'forest' | 'gym' | 'lakeside';
+export type NinjaArtKind = 'clone' | 'illusion' | 'trap';
 
 export interface ArenaObstacle {
   id: number;
@@ -49,6 +50,7 @@ export interface Fighter {
   side: 'player' | 'enemy';
   team: TeamMemberState[];
   activeIndex: number;
+  selectedSpecialSlot: number; // 1..3
   x: number;
   y: number;
   z: number;
@@ -59,6 +61,8 @@ export interface Fighter {
   facingY: number;
   animTime: number;
   isMoving: boolean;
+  isChargingEnergy: boolean;
+  specialChargeTimer: number;
   hitFlashTimer: number;
   invulnTimer: number;
   castTimer: number;
@@ -67,12 +71,20 @@ export interface Fighter {
   castDirX: number;
   castDirY: number;
   castFired: boolean;
+  castChargeMult: number;
   dashTimer: number;
   dashDirX: number;
   dashDirY: number;
   dashCharges: number;
   maxDashCharges: number;
   dashRechargeTimer: number;
+  dashRechargeSec: number;
+  canTeleportDash: boolean;
+  powerScale: number;
+  ninjaArt: NinjaArtKind;
+  ninjaArtCooldown: number;
+  confusedTimer: number;
+  snaredTimer: number;
   switchCooldown: number;
   afterimages: Array<{ x: number; y: number; alpha: number; facingX: number; facingY: number }>;
 }
@@ -81,6 +93,7 @@ export interface ActiveAttack {
   id: number;
   owner: 'player' | 'enemy';
   move: MoveDef;
+  pattern?: MovePattern;
   x: number;
   y: number;
   originX: number;
@@ -89,16 +102,66 @@ export interface ActiveAttack {
   vy: number;
   dirX: number;
   dirY: number;
+  baseDirX?: number;
+  baseDirY?: number;
   radius: number;
   length: number;
-  age: number;
+  elapsed: number;
   duration: number;
+  chargeMult?: number;
+  powerScale?: number;
+  skyFallDelay?: number;
+  phaseTimer?: number;
+  helixSign?: number;
+  spiralAngle?: number;
+  spiralRadius?: number;
+  isDecoy?: boolean;
   hasHit: boolean;
   hitTickTimer: number;
   attackerAttack: number;
   attackerSpAttack: number;
   attackerTypes: PokemonSpecies['types'];
   critChance: number;
+}
+
+export interface ShadowClone {
+  id: number;
+  owner: 'player' | 'enemy';
+  species: PokemonSpecies;
+  x: number;
+  y: number;
+  facingX: number;
+  facingY: number;
+  orbitAngle: number;
+  life: number;
+  maxLife: number;
+  shootTimer: number;
+  hp: number;
+  isIllusion: boolean;
+}
+
+export interface ArenaTrap {
+  id: number;
+  owner: 'player' | 'enemy';
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  coreColor: string;
+  moveType: PokemonSpecies['types'][number];
+  power: number;
+  armTimer: number;
+  life: number;
+  maxLife: number;
+  attackerStats: ComputedStats;
+  attackerTypes: PokemonSpecies['types'];
+}
+
+export interface WarpEffect {
+  x: number;
+  y: number;
+  elapsed: number;
+  duration: number;
 }
 
 export interface Particle {
@@ -157,6 +220,16 @@ export interface HudSnapshot {
     dashCharges: number;
     maxDashCharges: number;
     dashRechargeRatio: number;
+    canTeleportDash: boolean;
+    powerTierLabel: string;
+    isChargingEnergy: boolean;
+    specialChargeRatio: number;
+    selectedSpecialSlot: number;
+    ninjaArt: NinjaArtKind;
+    ninjaArtCooldown: number;
+    ninjaArtMaxCooldown: number;
+    confused: boolean;
+    snared: boolean;
     switchCooldown: number;
     activeIndex: number;
     team: Array<{
@@ -174,6 +247,7 @@ export interface HudSnapshot {
       cooldown: number;
       maxCooldown: number;
       canAfford: boolean;
+      pattern: MovePattern;
     }>;
   };
   enemy: {
@@ -185,6 +259,8 @@ export interface HudSnapshot {
     mp: number;
     maxMp: number;
     activeIndex: number;
+    confused: boolean;
+    snared: boolean;
     team: Array<{
       speciesId: string;
       name: string;
