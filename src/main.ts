@@ -116,6 +116,10 @@ function spriteThumbStyle(speciesId: string): string {
 // ==================== LOBBY RENDERING ====================
 
 function renderLobby(): void {
+  const prevWinScrollY = state.screen === 'lobby' ? window.scrollY : 0;
+  const prevRosterScrollTop =
+    state.screen === 'lobby' ? (document.getElementById('roster-grid')?.scrollTop ?? 0) : 0;
+
   if (engine) {
     engine.destroy();
     engine = null;
@@ -387,6 +391,14 @@ function renderLobby(): void {
     arenaSfx.uiClick();
     startNewMatch(1, 0, null);
   });
+
+  if (prevRosterScrollTop > 0) {
+    const grid = document.getElementById('roster-grid');
+    if (grid) grid.scrollTop = prevRosterScrollTop;
+  }
+  if (prevWinScrollY > 0) {
+    window.scrollTo(0, prevWinScrollY);
+  }
 }
 
 // ==================== BATTLE SCREEN ====================
