@@ -1,1454 +1,704 @@
 import './styles.css';
-import { BattleScene } from './battle/battleScene';
-import { FATALITY_CATALOG, FatalityVariant } from './battle/fatalityCutscene';
-import { FIRERED_ITEMS, ItemPocket, KANTO_BADGES, MART_INVENTORIES, MartTier } from './data/items';
-import { getLearnableMovesForSpecies, getUnlockedMovesForSpecies, MOVES } from './data/moves';
+import { ARENA_LIST, preloadArenaSprites } from './arena/arenas';
+import { ArenaEngine } from './arena/engine';
+import {
+  getBestGauntletStreak,
+  pickGauntletOpponents,
+  pickRandomArenaId,
+  pickRandomTeam,
+  saveBestGauntletStreak,
+} from './arena/gauntlet';
+import { arenaSfx } from './arena/sfx';
+import {
+  ArenaId,
+  BattleFormat,
+  GameMode,
+  HudSnapshot,
+  MatchConfig,
+  MatchResult,
+  TeamMemberState,
+} from './arena/types';
 import { ALL_SPECIES_SORTED, POKEMON_SPECIES } from './data/pokemon';
-import { TYPE_COLORS } from './data/types';
-import { AudioManager } from './engine/audio';
-import { ActionName, InputManager } from './engine/input';
-import { getNextFireRedObjective, KANTO_TOWN_MAP_NODES } from './story/kantoData';
-import { VisualNovelScene } from './story/visualNovelScene';
+import { PokemonType, TYPE_COLORS } from './data/types';
 
-const LOGICAL_WIDTH = 720;
-const LOGICAL_HEIGHT = 480;
-const CANVAS_DPR = 2;
+const ALL_TYPES: PokemonType[] = [
+  'fire',
+  'water',
+  'grass',
+  'electric',
+  'psychic',
+  'fighting',
+  'rock',
+  'ground',
+  'flying',
+  'poison',
+  'ice',
+  'dragon',
+  'ghost',
+  'bug',
+  'normal',
+  'fairy',
+];
 
-const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
-canvas.width = LOGICAL_WIDTH * CANVAS_DPR;
-canvas.height = LOGICAL_HEIGHT * CANVAS_DPR;
-canvas.dataset.logicalWidth = String(LOGICAL_WIDTH);
-canvas.dataset.logicalHeight = String(LOGICAL_HEIGHT);
-const ctx = canvas.getContext('2d');
+type Screen = 'lobby' | 'battle';
 
-if (!ctx) {
-  throw new Error('Could not initialize 2D canvas context');
+interface AppState {
+  screen: Screen;
+  mode: GameMode;
+  format: BattleFormat;
+  arenaChoice: ArenaId | 'random';
+  playerTeam: string[];
+  enemyTeam: string[];
+  selectingSide: 'player' | 'enemy';
+  selectingSlot: number;
+  searchQuery: string;
+  typeFilter: PokemonType | 'all';
+  activeResult: MatchResult | null;
+  gauntletCarryTeam: TeamMemberState[] | null;
 }
 
-const input = new InputManager(canvas);
-const audio = new AudioManager();
-const scene = new BattleScene(input, audio);
-const storyScene = new VisualNovelScene(audio);
-let activeMode: 'story' | 'battle' = 'story';
-storyScene.setVisible(false);
+const state: AppState = {
+  screen: 'lobby',
+  mode: 'quick',
+  format: '1v1',
+  arenaChoice: 'meadow',
+  playerTeam: ['charizard', 'pikachu', 'blastoise'],
+  enemyTeam: ['venusaur', 'gengar', 'onix'],
+  selectingSide: 'player',
+  selectingSlot: 0,
+  searchQuery: '',
+  typeFilter: 'all',
+  activeResult: null,
+  gauntletCarryTeam: null,
+};
 
-// Fullscreen toggle button
-const fsBtn = document.getElementById('btn-fullscreen') as HTMLButtonElement | null;
-const stageEl = document.getElementById('game-stage') as HTMLElement | null;
-if (fsBtn && stageEl) {
-  fsBtn.addEventListener('click', () => {
-    if (!document.fullscreenElement) {
-      void stageEl.requestFullscreen?.().catch(() => {});
-    } else {
-      void document.exitFullscreen?.().catch(() => {});
-    }
-  });
+const appEl = document.getElementById('app')!;
+let engine: ArenaEngine | null = null;
+let currentConfig: MatchConfig | null = null;
+
+preloadArenaSprites();
+
+function teamSize(): number {
+  return state.format === '3v3' ? 3 : 1;
 }
 
-// Lower-Left Continuous Analog Joystick
-// Uses both PointerEvents and safe resize/orientationchange recovery so rotating
-// a phone sideways never breaks or stalls directional movement!
-const stick = document.getElementById('thumbstick') as HTMLDivElement | null;
-const knob = document.getElementById('thumbstick-knob') as HTMLDivElement | null;
-
-if (stick && knob) {
-  let activePointerId: number | null = null;
-  let activeTouchId: number | null = null;
-
-  const updateStick = (clientX: number, clientY: number) => {
-    const rect = stick.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    const maxRadius = rect.width * 0.34;
-    const deadzone = 4;
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = clientX - cx;
-    const dy = clientY - cy;
-    const dist = Math.hypot(dx, dy);
-
-    if (dist <= deadzone) {
-      knob.style.transform = 'translate(0px, 0px)';
-      input.setThumbstick(0, 0);
-      return;
-    }
-
-    const angle = Math.atan2(dy, dx);
-    const clamped = Math.min(maxRadius, dist);
-    const ox = Math.cos(angle) * clamped;
-    const oy = Math.sin(angle) * clamped;
-
-    knob.style.transform = `translate(${ox}px, ${oy}px)`;
-    const strength = Math.min(1, Math.max(0.5, dist / maxRadius));
-    input.setThumbstick(Math.cos(angle) * strength, Math.sin(angle) * strength);
-  };
-
-  const resetStick = () => {
-    activePointerId = null;
-    activeTouchId = null;
-    stick.classList.remove('active');
-    knob.style.transform = 'translate(0px, 0px)';
-    input.setThumbstick(0, 0);
-  };
-
-  // Explicit Touch Events (most reliable across iOS Safari & Android Chrome rotations!)
-  stick.addEventListener(
-    'touchstart',
-    (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const t = e.changedTouches[0];
-      if (!t) return;
-      activeTouchId = t.identifier;
-      activePointerId = null;
-      stick.classList.add('active');
-      updateStick(t.clientX, t.clientY);
-    },
-    { passive: false },
-  );
-
-  window.addEventListener(
-    'touchmove',
-    (e) => {
-      if (activeTouchId === null) return;
-      for (let i = 0; i < e.touches.length; i++) {
-        const t = e.touches[i];
-        if (t.identifier === activeTouchId) {
-          e.preventDefault();
-          updateStick(t.clientX, t.clientY);
-          return;
-        }
-      }
-    },
-    { passive: false },
-  );
-
-  const onTouchEnd = (e: TouchEvent) => {
-    if (activeTouchId === null) return;
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier === activeTouchId) {
-        resetStick();
-        return;
-      }
-    }
-  };
-  window.addEventListener('touchend', onTouchEnd, { passive: true });
-  window.addEventListener('touchcancel', onTouchEnd, { passive: true });
-
-  // Mouse / Desktop Pointer Events (ignored if touch is active)
-  stick.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch') return;
-    e.preventDefault();
-    e.stopPropagation();
-    activePointerId = e.pointerId;
-    stick.classList.add('active');
-    try {
-      stick.setPointerCapture(e.pointerId);
-    } catch {
-      // window listeners handle drag
-    }
-    updateStick(e.clientX, e.clientY);
-  });
-
-  window.addEventListener('pointermove', (e) => {
-    if (activePointerId === null || e.pointerId !== activePointerId) return;
-    e.preventDefault();
-    updateStick(e.clientX, e.clientY);
-  });
-
-  window.addEventListener('pointerup', (e) => {
-    if (activePointerId !== null && e.pointerId === activePointerId) {
-      resetStick();
-    }
-  });
-
-  window.addEventListener('pointercancel', (e) => {
-    if (activePointerId !== null && e.pointerId === activePointerId) {
-      resetStick();
-    }
-  });
-
-  // Always reset cleanly on phone rotation / viewport resize so nothing gets stuck!
-  window.addEventListener('orientationchange', resetStick);
-  window.addEventListener('resize', resetStick);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) resetStick();
-  });
+function activePlayerIds(): string[] {
+  return state.playerTeam.slice(0, teamSize());
 }
 
-// Lower-Right 4 Game Boy Action Buttons (multi-touch friendly!)
-const gbActions = document.querySelector<HTMLDivElement>('.gb-actions');
+function activeEnemyIds(): string[] {
+  return state.enemyTeam.slice(0, teamSize());
+}
 
-document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach((btn) => {
-  const action = btn.dataset.hold as ActionName;
-  let holdPointerId: number | null = null;
+function formatTime(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
 
-  btn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    holdPointerId = e.pointerId;
-    btn.classList.add('pressed');
-    gbActions?.classList.add('engaged');
-    try {
-      btn.setPointerCapture(e.pointerId);
-    } catch {
-      // window pointerup handles release
-    }
-    input.setVirtualHeld(action, true);
-  });
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+}
 
-  const release = (e: PointerEvent) => {
-    if (holdPointerId === null || e.pointerId !== holdPointerId) return;
-    holdPointerId = null;
-    btn.classList.remove('pressed');
-    gbActions?.classList.remove('engaged');
-    input.setVirtualHeld(action, false);
-  };
-  window.addEventListener('pointerup', release);
-  window.addEventListener('pointercancel', release);
-  window.addEventListener('orientationchange', () => {
-    holdPointerId = null;
-    btn.classList.remove('pressed');
-    gbActions?.classList.remove('engaged');
-    input.setVirtualHeld(action, false);
-  });
-});
+function typeBadgesHtml(types: PokemonType[]): string {
+  return types
+    .map(
+      (t) =>
+        `<span class="type-pill" style="background:${TYPE_COLORS[t] ?? '#94a3b8'}">${t}</span>`,
+    )
+    .join('');
+}
 
-document.querySelectorAll<HTMLButtonElement>('[data-press]').forEach((btn) => {
-  const action = btn.dataset.press as ActionName;
-  btn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    btn.classList.add('pressed');
-    gbActions?.classList.add('engaged');
-    input.triggerVirtualPress(action);
-  });
-  const clear = () => {
-    btn.classList.remove('pressed');
-    gbActions?.classList.remove('engaged');
-  };
-  btn.addEventListener('pointerup', clear);
-  btn.addEventListener('pointerleave', clear);
-  btn.addEventListener('pointercancel', clear);
-});
+function spriteThumbStyle(speciesId: string): string {
+  return `background-image:url('./sprites/${speciesId}.png')`;
+}
 
-const basicSub = document.getElementById('basic-sub') as HTMLSpanElement | null;
-const atkSub = document.getElementById('atk-sub') as HTMLSpanElement | null;
-const dashSub = document.getElementById('dash-sub') as HTMLSpanElement | null;
+// ==================== LOBBY RENDERING ====================
 
-// Main Mode Select Modal (Story Mode vs Lv.50 Arena Mode)
-const modeSelectModal = document.getElementById('mode-select-modal') as HTMLDivElement | null;
-const modeBtnStory = document.getElementById('mode-btn-story') as HTMLButtonElement | null;
-const modeBtnArena = document.getElementById('mode-btn-arena') as HTMLButtonElement | null;
-const modeBtnSandbox = document.getElementById('mode-btn-sandbox') as HTMLButtonElement | null;
-
-// Save / Load / New / Delete Game Modal
-const saveSlotsModal = document.getElementById('save-slots-modal') as HTMLDivElement | null;
-const saveSlotsBody = document.getElementById('save-slots-body') as HTMLDivElement | null;
-const saveSlotsBack = document.getElementById('save-slots-back') as HTMLButtonElement | null;
-let saveSlotsReturnTo: 'mode' | 'pause' = 'mode';
-let confirmDeleteSlot: number | null = null;
-
-function formatSavedTime(ts?: number): string {
-  if (!ts) return '';
-  try {
-    const d = new Date(ts);
-    return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
+function renderLobby(): void {
+  if (engine) {
+    engine.destroy();
+    engine = null;
   }
-}
+  state.screen = 'lobby';
+  state.activeResult = null;
+  state.gauntletCarryTeam = null;
 
-function renderSaveSlotsModal(): void {
-  if (!saveSlotsBody) return;
-  const slots = scene.listSaveSlots();
-  const activeSlot = scene.getActiveSaveSlot();
+  const size = teamSize();
+  if (state.selectingSlot >= size) state.selectingSlot = 0;
+  if (state.mode === 'gauntlet' && state.selectingSide === 'enemy') {
+    state.selectingSide = 'player';
+    state.selectingSlot = 0;
+  }
 
-  const rowsHtml = slots
-    .map((s) => {
-      const isCurrent = s.exists && s.slot === activeSlot;
-      if (!s.exists) {
+  const bestStreak = getBestGauntletStreak(state.format);
+  const q = state.searchQuery.trim().toLowerCase();
+  const filtered = ALL_SPECIES_SORTED.filter((sp) => {
+    if (state.typeFilter !== 'all' && !sp.types.includes(state.typeFilter)) return false;
+    if (q && !sp.name.toLowerCase().includes(q) && !String(sp.dexNumber).includes(q)) return false;
+    return true;
+  });
+
+  const pSet = new Set(activePlayerIds());
+  const eSet = new Set(state.mode === 'quick' ? activeEnemyIds() : []);
+
+  const renderSlotList = (side: 'player' | 'enemy', ids: string[]) =>
+    ids
+      .map((id, idx) => {
+        const sp = POKEMON_SPECIES[id] ?? POKEMON_SPECIES.pikachu;
+        const isSel = state.selectingSide === side && state.selectingSlot === idx;
         return `
-          <div class="save-slot-card empty">
-            <div class="save-slot-left">
-              <div class="save-slot-icon empty-icon">+</div>
-              <div class="save-slot-info">
-                <div class="save-slot-title">SLOT ${s.slot} — EMPTY</div>
-                <div class="save-slot-meta">Start a brand-new adventure in Prof. Oak's Lab!</div>
+          <div class="slot-card ${isSel ? 'selecting' : ''} ${side === 'enemy' ? 'enemy-slot' : ''}" data-slot-side="${side}" data-slot-idx="${idx}">
+            <div class="poke-thumb" style="${spriteThumbStyle(sp.id)}"></div>
+            <div class="slot-info">
+              <div class="slot-name">${escapeHtml(sp.name)}</div>
+              <div class="slot-meta">
+                <span>${sp.heightM.toFixed(1)}m</span>
+                <span>•</span>
+                ${typeBadgesHtml(sp.types)}
               </div>
-            </div>
-            <div class="save-slot-actions">
-              <button type="button" class="save-btn save-btn-new" data-slot-new="${s.slot}">✨ NEW GAME</button>
             </div>
           </div>
         `;
-      }
+      })
+      .join('');
 
-      const thumbHtml = s.leadSpeciesId
-        ? `<div class="poke-thumb save-slot-thumb" style="background-image:url('${getSpriteThumbUrl(s.leadSpeciesId)}')"></div>`
-        : `<div class="save-slot-icon lab-icon">🧪</div>`;
-      const levelBadge = s.leadLevel
-        ? `<span class="level-pill">Lv.${s.leadLevel}</span>`
-        : '';
-      const leadLine = s.starterChosen && s.leadName
-        ? `${s.leadName} ${levelBadge}`
-        : `In Prof. Oak's Lab (Choose Starter)`;
-      const timeStr = formatSavedTime(s.savedAt);
-      const isConfirmingDel = confirmDeleteSlot === s.slot;
-
-      return `
-        <div class="save-slot-card${isCurrent ? ' current' : ''}">
-          <div class="save-slot-left">
-            ${thumbHtml}
-            <div class="save-slot-info">
-              <div class="save-slot-title">
-                SLOT ${s.slot}${isCurrent ? ' <span class="save-active-tag">ACTIVE</span>' : ''}
-              </div>
-              <div class="save-slot-lead">${leadLine}</div>
-              <div class="save-slot-meta">
-                Party: ${s.partyCount} • Badges: ${s.badgeCount}/8 • Caught: ${s.caughtCount}${timeStr ? ` • ${timeStr}` : ''}
-              </div>
-            </div>
-          </div>
-          <div class="save-slot-actions">
-            <button type="button" class="save-btn save-btn-load" data-slot-load="${s.slot}">▶ LOAD</button>
-            <button type="button" class="save-btn save-btn-del${isConfirmingDel ? ' confirming' : ''}" data-slot-del="${s.slot}">
-              ${isConfirmingDel ? 'CONFIRM?' : '🗑 DELETE'}
-            </button>
+  appEl.innerHTML = `
+    <div class="lobby">
+      <header class="lobby-header">
+        <div class="brand">
+          <div class="brand-mark">PA</div>
+          <div>
+            <h1>POKÉMON ARENA</h1>
+            <span>Real-time stadium combat • All 151 Gen 1 Pokémon at true Pokédex scale</span>
           </div>
         </div>
-      `;
-    })
-    .join('');
+        <div class="header-actions">
+          <div class="streak-pill">Best ${state.format} Gauntlet: ${bestStreak}</div>
+          <button class="icon-btn" id="btn-mute">${arenaSfx.isMuted() ? 'SFX: OFF' : 'SFX: ON'}</button>
+        </div>
+      </header>
 
-  saveSlotsBody.innerHTML = `<div class="save-slots-list">${rowsHtml}</div>`;
+      <div class="config-bar">
+        <div class="config-group">
+          <span class="config-label">Mode</span>
+          <div class="seg-group">
+            <button class="seg-btn ${state.mode === 'quick' ? 'active' : ''}" data-mode="quick">Quick Match</button>
+            <button class="seg-btn ${state.mode === 'gauntlet' ? 'active-gold' : ''}" data-mode="gauntlet">Arena Gauntlet</button>
+          </div>
+        </div>
 
-  saveSlotsBody.querySelectorAll<HTMLButtonElement>('[data-slot-new]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const slot = Number(btn.dataset.slotNew ?? 1);
-      confirmDeleteSlot = null;
-      scene.startNewStoryGame(slot);
-      saveSlotsModal?.classList.add('hidden');
-      modeSelectModal?.classList.add('hidden');
-      draftModal?.classList.add('hidden');
-      closeActiveMenu();
-      activeMode = 'story';
-      storyScene.setVisible(true);
-      storyScene.resetToChapter1Start();
-      storyScene.syncMusic();
-      canvas.focus();
-    });
-  });
+        <div class="config-group">
+          <span class="config-label">Format</span>
+          <div class="seg-group">
+            <button class="seg-btn ${state.format === '1v1' ? 'active' : ''}" data-format="1v1">1v1 Duel</button>
+            <button class="seg-btn ${state.format === '3v3' ? 'active' : ''}" data-format="3v3">3v3 Team</button>
+          </div>
+        </div>
 
-  saveSlotsBody.querySelectorAll<HTMLButtonElement>('[data-slot-load]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const slot = Number(btn.dataset.slotLoad ?? 1);
-      confirmDeleteSlot = null;
-      scene.loadStorySlot(slot);
-      saveSlotsModal?.classList.add('hidden');
-      modeSelectModal?.classList.add('hidden');
-      draftModal?.classList.add('hidden');
-      closeActiveMenu();
-      activeMode = 'story';
-      storyScene.setVisible(true);
-      if (!scene.hasStarterChosen()) {
-        storyScene.resetToOaksLab();
-      } else {
-        storyScene.goToNode('ch1_pallet_hub');
-      }
-      storyScene.syncMusic();
-      canvas.focus();
-    });
-  });
+        <div class="config-group">
+          <span class="config-label">Arena</span>
+          <div class="seg-group">
+            ${ARENA_LIST.map(
+              (a) =>
+                `<button class="seg-btn ${state.arenaChoice === a.id ? 'active' : ''}" data-arena="${a.id}">${escapeHtml(a.name)}</button>`,
+            ).join('')}
+            <button class="seg-btn ${state.arenaChoice === 'random' ? 'active' : ''}" data-arena="random">Random</button>
+          </div>
+        </div>
+      </div>
 
-  saveSlotsBody.querySelectorAll<HTMLButtonElement>('[data-slot-del]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const slot = Number(btn.dataset.slotDel ?? 1);
-      if (confirmDeleteSlot !== slot) {
-        confirmDeleteSlot = slot;
-        renderSaveSlotsModal();
-        return;
-      }
-      confirmDeleteSlot = null;
-      scene.deleteStorySlot(slot);
-      renderSaveSlotsModal();
-    });
-  });
-}
+      <div class="lobby-body">
+        <aside class="panel teams-panel">
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div class="team-section">
+              <div class="team-section-head">
+                <span class="team-section-title player">Your ${size === 3 ? 'Team (3)' : 'Fighter'}</span>
+                <button class="mini-btn" id="btn-rand-player">Randomize</button>
+              </div>
+              <div class="team-slots">${renderSlotList('player', activePlayerIds())}</div>
+            </div>
 
-function openSaveSlotsModal(returnTo: 'mode' | 'pause'): void {
-  saveSlotsReturnTo = returnTo;
-  confirmDeleteSlot = null;
-  modeSelectModal?.classList.add('hidden');
-  draftModal?.classList.add('hidden');
-  saveSlotsModal?.classList.remove('hidden');
-  renderSaveSlotsModal();
-}
+            ${
+              state.mode === 'quick'
+                ? `
+              <div class="team-section">
+                <div class="team-section-head">
+                  <span class="team-section-title enemy">Opponent ${size === 3 ? 'Team (3)' : 'Fighter'}</span>
+                  <button class="mini-btn" id="btn-rand-enemy">Randomize</button>
+                </div>
+                <div class="team-slots">${renderSlotList('enemy', activeEnemyIds())}</div>
+              </div>
+            `
+                : `
+              <div class="gauntlet-callout">
+                <strong>Arena Gauntlet Ladder</strong>
+                Fight escalating waves of arena challengers. Surviving fighters recover 40% HP between rounds. How far can your streak go?
+              </div>
+            `
+            }
+          </div>
 
-saveSlotsBack?.addEventListener('click', () => {
-  confirmDeleteSlot = null;
-  saveSlotsModal?.classList.add('hidden');
-  if (saveSlotsReturnTo === 'mode') {
-    modeSelectModal?.classList.remove('hidden');
-  } else {
-    canvas.focus();
-  }
-});
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div class="controls-card">
+              <div><b>WASD / Arrows</b> Move</div>
+              <div><b>Mouse</b> Aim</div>
+              <div><b>LMB / 1 / J</b> Move 1</div>
+              <div><b>RMB / 2 / K</b> Move 2</div>
+              <div><b>Q / 3 & E / 4</b> Moves 3 & 4</div>
+              <div><b>Space / Shift</b> Dash</div>
+              ${size === 3 ? `<div><b>Tab / Z·X·C</b> Switch</div><div><b>P / Esc</b> Pause</div>` : `<div><b>P / Esc</b> Pause</div><div></div>`}
+            </div>
+            <button class="launch-btn ${state.mode === 'gauntlet' ? 'gauntlet-btn' : ''}" id="btn-start">
+              ${state.mode === 'gauntlet' ? 'Start Gauntlet' : 'Enter Arena'}
+            </button>
+          </div>
+        </aside>
 
-// Prof. Oak's Table Starter Selection Confirmation Modal
-const starterPickModal = document.getElementById('starter-pick-modal') as HTMLDivElement | null;
-const starterPickTitle = document.getElementById('starter-pick-title') as HTMLSpanElement | null;
-const starterPickBody = document.getElementById('starter-pick-body') as HTMLDivElement | null;
-
-const STARTER_BLURBS: Record<'bulbasaur' | 'charmander' | 'squirtle', string> = {
-  bulbasaur: 'A calm Grass/Poison partner with balanced stats and strong Vine Whip & Razor Leaf attacks.',
-  charmander: 'A fiery Fire partner with high offense, quick reflexes, and blazing Ember & Flamethrower moves.',
-  squirtle: 'A sturdy Water partner with tough defense and crisp Bubble & Water Gun attacks.',
-};
-
-function openStarterPickModal(speciesId: 'bulbasaur' | 'charmander' | 'squirtle'): void {
-  if (!starterPickModal || !starterPickTitle || !starterPickBody) return;
-  const sp = POKEMON_SPECIES[speciesId];
-  if (!sp) return;
-  starterPickTitle.textContent = `CHOOSE ${sp.name.toUpperCase()}?`;
-  const typeBadges = sp.types
-    .map((t) => `<span class="move-type-badge" style="background:${TYPE_COLORS[t]}">${t.toUpperCase()}</span>`)
-    .join(' ');
-  starterPickBody.innerHTML = `
-    <div class="starter-pick-wrap">
-      <div class="poke-thumb starter-pick-thumb" style="background-image:url('${getSpriteThumbUrl(sp.id)}')"></div>
-      <div class="starter-pick-name">#${String(sp.dexNumber).padStart(3, '0')} ${sp.name}</div>
-      <div class="starter-pick-types">${typeBadges}</div>
-      <div class="starter-pick-desc">${STARTER_BLURBS[speciesId]}</div>
-      <div class="starter-pick-btns">
-        <button type="button" id="btn-confirm-starter" class="save-btn save-btn-new">✓ YES, CHOOSE ${sp.name.toUpperCase()}!</button>
-        <button type="button" id="btn-cancel-starter" class="save-btn save-btn-cancel">✕ LOOK AT OTHERS</button>
+        <section class="panel roster-panel">
+          <div class="roster-toolbar">
+            <input
+              type="text"
+              class="search-input"
+              id="roster-search"
+              placeholder="Search all 151 Pokémon by name or #dex..."
+              value="${escapeHtml(state.searchQuery)}"
+            />
+          </div>
+          <div class="type-filters">
+            <button class="type-chip ${state.typeFilter === 'all' ? 'active' : ''}" data-type="all">All (${ALL_SPECIES_SORTED.length})</button>
+            ${ALL_TYPES.map(
+              (t) =>
+                `<button class="type-chip ${state.typeFilter === t ? 'active' : ''}" style="--chip-color:${TYPE_COLORS[t]}" data-type="${t}">${t}</button>`,
+            ).join('')}
+          </div>
+          <div class="roster-grid" id="roster-grid">
+            ${filtered
+              .map((sp) => {
+                const cls = pSet.has(sp.id)
+                  ? 'in-player'
+                  : eSet.has(sp.id)
+                    ? 'in-enemy'
+                    : '';
+                return `
+                  <div class="roster-card ${cls}" data-species="${sp.id}">
+                    <span class="roster-dex">#${String(sp.dexNumber).padStart(3, '0')}</span>
+                    <span class="roster-size">${sp.heightM.toFixed(1)}m</span>
+                    <div class="poke-thumb lg" style="${spriteThumbStyle(sp.id)}"></div>
+                    <div class="roster-name">${escapeHtml(sp.name)}</div>
+                    <div class="type-badges">${typeBadgesHtml(sp.types)}</div>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </section>
       </div>
     </div>
   `;
-  starterPickModal.classList.remove('hidden');
 
-  starterPickBody.querySelector<HTMLButtonElement>('#btn-confirm-starter')?.addEventListener('click', () => {
-    scene.chooseStarter(speciesId);
-    starterPickModal.classList.add('hidden');
-    storyScene.showStarterChosenDialog(sp.name);
-    canvas.focus();
+  // Wire lobby events
+  document.getElementById('btn-mute')?.addEventListener('click', () => {
+    arenaSfx.toggleMute();
+    renderLobby();
   });
-  starterPickBody.querySelector<HTMLButtonElement>('#btn-cancel-starter')?.addEventListener('click', () => {
-    starterPickModal.classList.add('hidden');
-    canvas.focus();
+
+  appEl.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      arenaSfx.uiClick();
+      state.mode = btn.dataset.mode as GameMode;
+      renderLobby();
+    });
   });
-}
 
-modeBtnStory?.addEventListener('click', () => {
-  openSaveSlotsModal('mode');
-});
+  appEl.querySelectorAll<HTMLButtonElement>('[data-format]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      arenaSfx.uiClick();
+      state.format = btn.dataset.format as BattleFormat;
+      renderLobby();
+    });
+  });
 
-modeBtnArena?.addEventListener('click', () => {
-  modeSelectModal?.classList.add('hidden');
-  activeMode = 'battle';
-  scene.requestNewDraft();
-});
+  appEl.querySelectorAll<HTMLButtonElement>('[data-arena]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      arenaSfx.uiClick();
+      state.arenaChoice = btn.dataset.arena as ArenaId | 'random';
+      renderLobby();
+    });
+  });
 
-modeBtnSandbox?.addEventListener('click', () => {
-  modeSelectModal?.classList.add('hidden');
-  draftModal?.classList.add('hidden');
-  activeMode = 'battle';
-  scene.startSandboxAll151();
-  canvas.focus();
-});
+  appEl.querySelectorAll<HTMLElement>('[data-slot-side]').forEach((el) => {
+    el.addEventListener('click', () => {
+      arenaSfx.uiClick();
+      state.selectingSide = el.dataset.slotSide as 'player' | 'enemy';
+      state.selectingSlot = Number(el.dataset.slotIdx) || 0;
+      renderLobby();
+    });
+  });
 
-// FireRed-style SELECT Menu Controller (POKéMON + BAG + TRAINER + MODE SELECT)
-const menuEl = document.getElementById('gb-menu') as HTMLDivElement | null;
-const menuTitle = document.getElementById('gb-menu-title') as HTMLSpanElement | null;
-const menuBody = document.getElementById('gb-menu-body') as HTMLDivElement | null;
-const menuBack = document.getElementById('gb-menu-back') as HTMLButtonElement | null;
-const menuClose = document.getElementById('gb-menu-close') as HTMLButtonElement | null;
+  document.getElementById('btn-rand-player')?.addEventListener('click', () => {
+    arenaSfx.uiClick();
+    state.playerTeam = pickRandomTeam(3);
+    renderLobby();
+  });
 
-type MenuView = 'main' | 'pokemon' | 'pokemon_detail' | 'bag' | 'trainer' | 'pokedex' | 'town_map' | 'mart';
-let currentMenuView: MenuView = 'main';
-let selectedPokemonIdx = 0;
-let selectedMoveSlot = 0;
-let bagFeedback = '';
-let activeBagPocket: ItemPocket = 'medicine';
-let pendingMedicineItemId: string | null = null;
-let activeMartTier: MartTier = 'early';
-let activeMartTitle = 'POKé MART';
+  document.getElementById('btn-rand-enemy')?.addEventListener('click', () => {
+    arenaSfx.uiClick();
+    state.enemyTeam = pickRandomTeam(3, activePlayerIds());
+    renderLobby();
+  });
 
-function getSpriteThumbUrl(speciesId: string): string {
-  const embedded = (window as unknown as { __EMBEDDED_SPRITES__?: Record<string, string> })
-    .__EMBEDDED_SPRITES__?.[speciesId];
-  return embedded ? `data:image/png;base64,${embedded}` : `./sprites/${speciesId}.png`;
-}
-
-// Arena Mode 3-Pokémon Lv.50 Draft Controller
-const draftModal = document.getElementById('draft-modal') as HTMLDivElement | null;
-const draftGrid = document.getElementById('draft-grid') as HTMLDivElement | null;
-const draftSlots = document.getElementById('draft-slots') as HTMLDivElement | null;
-const draftSearch = document.getElementById('draft-search') as HTMLInputElement | null;
-const draftRandomBtn = document.getElementById('draft-random-btn') as HTMLButtonElement | null;
-const draftStartBtn = document.getElementById('draft-start-btn') as HTMLButtonElement | null;
-
-const draftPool = ALL_SPECIES_SORTED;
-let selectedDraftIds: string[] = [];
-
-function renderDraftSlotsAndButton(): void {
-  if (draftSlots) {
-    draftSlots.innerHTML = '';
-    for (let i = 0; i < 3; i++) {
-      const id = selectedDraftIds[i];
-      const pill = document.createElement('button');
-      pill.type = 'button';
-      if (id && POKEMON_SPECIES[id]) {
-        pill.className = 'draft-slot-pill';
-        pill.textContent = `${POKEMON_SPECIES[id].name} ✕`;
-        pill.addEventListener('click', () => {
-          selectedDraftIds = selectedDraftIds.filter((x) => x !== id);
-          renderDraftModal();
-        });
-      } else {
-        pill.className = 'draft-slot-pill empty';
-        pill.textContent = `Slot ${i + 1}`;
-      }
-      draftSlots.appendChild(pill);
+  const searchEl = document.getElementById('roster-search') as HTMLInputElement | null;
+  searchEl?.addEventListener('input', () => {
+    state.searchQuery = searchEl.value;
+    const caret = searchEl.selectionStart ?? state.searchQuery.length;
+    renderLobby();
+    const nextInput = document.getElementById('roster-search') as HTMLInputElement | null;
+    if (nextInput) {
+      nextInput.focus();
+      nextInput.setSelectionRange(caret, caret);
     }
-  }
-  if (draftStartBtn) {
-    draftStartBtn.textContent = `START (${selectedDraftIds.length}/3)`;
-    draftStartBtn.disabled = selectedDraftIds.length !== 3;
-  }
-}
+  });
 
-function renderDraftModal(): void {
-  renderDraftSlotsAndButton();
-  if (!draftGrid) return;
-  const q = (draftSearch?.value ?? '').trim().toLowerCase();
-  draftGrid.innerHTML = '';
+  appEl.querySelectorAll<HTMLButtonElement>('[data-type]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      arenaSfx.uiClick();
+      state.typeFilter = btn.dataset.type as PokemonType | 'all';
+      renderLobby();
+    });
+  });
 
-  draftPool.forEach((sp) => {
-    if (q) {
-      const hay = `${sp.dexNumber} #${String(sp.dexNumber).padStart(3, '0')} ${sp.name} ${sp.types.join(' ')}`.toLowerCase();
-      if (!hay.includes(q)) return;
-    }
-    const isPicked = selectedDraftIds.includes(sp.id);
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = `poke-card${isPicked ? ' picked' : ''}`;
-    card.innerHTML = `
-      <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(sp.id)}')"></div>
-      <div class="poke-card-name">#${String(sp.dexNumber).padStart(3, '0')} ${sp.name}</div>
-      <div class="poke-card-meta">${sp.weightKg}kg • ${sp.types.join('/').toUpperCase()}</div>
-      <div class="poke-card-meta">${isPicked ? '✓ SELECTED' : 'TAP TO PICK'}</div>
-    `;
+  appEl.querySelectorAll<HTMLElement>('[data-species]').forEach((card) => {
     card.addEventListener('click', () => {
-      if (isPicked) {
-        selectedDraftIds = selectedDraftIds.filter((x) => x !== sp.id);
-      } else if (selectedDraftIds.length < 3) {
-        selectedDraftIds.push(sp.id);
+      const speciesId = card.dataset.species!;
+      arenaSfx.uiClick();
+      if (state.selectingSide === 'player') {
+        state.playerTeam[state.selectingSlot] = speciesId;
+        state.selectingSlot = (state.selectingSlot + 1) % teamSize();
+      } else {
+        state.enemyTeam[state.selectingSlot] = speciesId;
+        state.selectingSlot = (state.selectingSlot + 1) % teamSize();
       }
-      renderDraftModal();
+      renderLobby();
     });
-    draftGrid.appendChild(card);
+  });
+
+  document.getElementById('btn-start')?.addEventListener('click', () => {
+    arenaSfx.uiClick();
+    startNewMatch(1, 0, null);
   });
 }
 
-function openDraftModal(): void {
-  if (!draftModal) return;
-  selectedDraftIds = [];
-  if (draftSearch) draftSearch.value = '';
-  draftModal.classList.remove('hidden');
-  renderDraftModal();
-}
+// ==================== BATTLE SCREEN ====================
 
-const draftStoryBtn = document.getElementById('draft-story-btn') as HTMLButtonElement | null;
+function startNewMatch(
+  gauntletRound: number,
+  gauntletStreak: number,
+  carryOverTeam: TeamMemberState[] | null,
+): void {
+  const size = teamSize();
+  const arenaId: ArenaId =
+    state.arenaChoice === 'random' ? pickRandomArenaId() : state.arenaChoice;
+  const playerTeamIds = activePlayerIds();
+  const enemyTeamIds =
+    state.mode === 'gauntlet'
+      ? pickGauntletOpponents(gauntletRound, size, playerTeamIds)
+      : activeEnemyIds();
 
-draftStoryBtn?.addEventListener('click', () => {
-  draftModal?.classList.add('hidden');
-  scene.enterStoryMode();
-  activeMode = 'story';
-  storyScene.closeMenu();
-  storyScene.setVisible(true);
-  storyScene.syncMusic();
-  canvas.focus();
-});
+  currentConfig = {
+    mode: state.mode,
+    format: state.format,
+    arenaId,
+    playerTeamIds,
+    enemyTeamIds,
+    gauntletRound,
+    gauntletStreak,
+  };
 
-draftSearch?.addEventListener('keydown', (e) => e.stopPropagation());
-draftSearch?.addEventListener('input', () => renderDraftModal());
+  state.screen = 'battle';
+  state.activeResult = null;
+  state.gauntletCarryTeam = carryOverTeam;
 
-draftRandomBtn?.addEventListener('click', () => {
-  const copy = [...draftPool];
-  const picks: string[] = [];
-  while (picks.length < 3 && copy.length > 0) {
-    const idx = Math.floor(Math.random() * copy.length);
-    picks.push(copy.splice(idx, 1)[0].id);
+  if (engine) {
+    engine.destroy();
+    engine = null;
   }
-  selectedDraftIds = picks;
-  renderDraftModal();
-});
 
-draftStartBtn?.addEventListener('click', () => {
-  if (selectedDraftIds.length !== 3) return;
-  draftModal?.classList.add('hidden');
-  storyScene.setVisible(false);
-  activeMode = 'battle';
-  scene.startArenaWithTeam(selectedDraftIds);
-  canvas.focus();
-});
+  appEl.innerHTML = `
+    <div class="battle-wrap">
+      <canvas class="battle-canvas" id="arena-canvas"></canvas>
+      <div class="hud-top" id="hud-top"></div>
+      <div class="countdown-banner" id="hud-countdown"></div>
+      <div class="hud-bottom" id="hud-bottom"></div>
+      <div id="hud-overlay"></div>
+    </div>
+  `;
 
-scene.setDraftRequestListener(() => {
-  openDraftModal();
-});
-
-function closeActiveMenu(): void {
-  scene.closeMenu();
-  storyScene.closeMenu();
-  menuEl?.classList.add('hidden');
+  const canvas = document.getElementById('arena-canvas') as HTMLCanvasElement;
+  engine = new ArenaEngine(
+    canvas,
+    currentConfig,
+    {
+      onHudUpdate: (hud) => updateBattleHud(hud),
+      onMatchEnd: (result, survivingTeam) => {
+        state.activeResult = result;
+        state.gauntletCarryTeam = survivingTeam;
+        if (result.config.mode === 'gauntlet' && result.winner === 'player') {
+          saveBestGauntletStreak(result.config.format, result.config.gauntletStreak + 1);
+        }
+        renderMatchResultOverlay(result);
+      },
+    },
+    carryOverTeam ?? undefined,
+  );
 }
 
-function renderMenu(): void {
-  if (!menuEl || !menuTitle || !menuBody || !menuBack) return;
+function updateBattleHud(hud: HudSnapshot): void {
+  const topEl = document.getElementById('hud-top');
+  const bottomEl = document.getElementById('hud-bottom');
+  const cdEl = document.getElementById('hud-countdown');
+  const overlayEl = document.getElementById('hud-overlay');
+  if (!topEl || !bottomEl || !cdEl || !overlayEl) return;
 
-  if (currentMenuView === 'main') {
-    menuTitle.textContent = activeMode === 'story' ? `MENU — ${storyScene.getCurrentMapTitle()}` : 'PAUSE MENU';
-    menuBack.classList.add('hidden');
-    const party = scene.getParty();
-    const inv = scene.getInventory();
-    const summary = scene.getTrainerSummary();
-    const money = scene.getMoney();
-    const caughtIds = scene.getPokedexCaughtIds();
-    const seenIds = scene.getPokedexSeenIds();
-    const hofCount = scene.getHallOfFameCount();
-    const nextHint = getNextFireRedObjective({
-      badges: summary.badges,
-      keyItems: scene.getKeyItems(),
-      storyFlags: scene.getStoryFlags(),
-      hallOfFameCount: hofCount,
-    });
+  const pHpPct = Math.max(0, Math.min(100, (hud.player.hp / hud.player.maxHp) * 100));
+  const pMpPct = Math.max(0, Math.min(100, (hud.player.mp / hud.player.maxMp) * 100));
+  const eHpPct = Math.max(0, Math.min(100, (hud.enemy.hp / hud.enemy.maxHp) * 100));
 
-    menuBody.innerHTML = `
-      ${bagFeedback ? `<div class="bag-toast">${bagFeedback}</div>` : ''}
-      ${activeMode === 'story' ? `<div style="font-size:11px;padding:6px 9px;margin-bottom:8px;border-radius:6px;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.35);color:#fef08a;"><b>NEXT OBJECTIVE:</b> ${nextHint}</div>` : ''}
-      <div class="menu-main-list">
-        <button type="button" class="menu-main-btn" data-nav="pokedex">
-          <span>▶ POKéDEX</span>
-          <span class="menu-main-sub">Caught: ${caughtIds.length}/151 • Seen: ${seenIds.length}/151</span>
-        </button>
-        <button type="button" class="menu-main-btn" data-nav="pokemon">
-          <span>▶ POKéMON</span>
-          <span class="menu-main-sub">${party.length} in party</span>
-        </button>
-        <button type="button" class="menu-main-btn" data-nav="bag">
-          <span>▶ BAG (3 POCKETS)</span>
-          <span class="menu-main-sub">₽${money.toLocaleString()} • Potions ×${inv.potions} • Balls ×${inv.pokeballs} • Keys ×${scene.getKeyItems().length}</span>
-        </button>
-        <button type="button" class="menu-main-btn" data-nav="trainer">
-          <span>▶ TRAINER CARD</span>
-          <span class="menu-main-sub">Badges: ${summary.badges.length}/8 • ₽${money.toLocaleString()}${hofCount > 0 ? ` • ★ CHAMP ×${hofCount}` : ''}</span>
-        </button>
+  topEl.innerHTML = `
+    <div class="fighter-hud">
+      <div class="poke-thumb" style="${spriteThumbStyle(hud.player.speciesId)}"></div>
+      <div class="fighter-hud-body">
+        <div class="fighter-hud-row">
+          <span class="fighter-hud-name">${escapeHtml(hud.player.name)}</span>
+          <span class="fighter-hud-hp-text">${hud.player.hp} / ${hud.player.maxHp}</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill hp-player" style="width:${pHpPct}%"></div></div>
+        <div class="bar-track mp-track"><div class="bar-fill mp-fill" style="width:${pMpPct}%"></div></div>
         ${
-          activeMode === 'story'
-            ? `<button type="button" class="menu-main-btn" data-nav="town_map">
-                <span>▶ KANTO TOWN MAP</span>
-                <span class="menu-main-sub">${storyScene.getCurrentMapTitle()}</span>
-              </button>`
+          hud.player.team.length > 1
+            ? `<div class="team-pips">${hud.player.team
+                .map(
+                  (m, i) =>
+                    `<span class="team-pip ${i === hud.player.activeIndex ? 'active' : ''} ${m.fainted ? 'fainted' : ''}" title="${escapeHtml(m.name)}"></span>`,
+                )
+                .join('')}</div>`
             : ''
         }
-        <button type="button" class="menu-main-btn" data-nav="save_now">
-          <span>▶ SAVE GAME</span>
-          <span class="menu-main-sub">Save Slot ${scene.getActiveSaveSlot()}</span>
-        </button>
-        <button type="button" class="menu-main-btn" data-nav="save_slots">
-          <span>▶ LOAD / NEW / DELETE GAME</span>
-          <span class="menu-main-sub">Manage 3 Save Slots</span>
-        </button>
-        <button type="button" class="menu-main-btn" data-nav="mode_select">
-          <span>▶ MAIN MENU (STORY / ARENA LV.50)</span>
-          <span class="menu-main-sub">Switch between Story Mode &amp; Lv.50 Arena</span>
-        </button>
-        <button type="button" class="menu-main-btn" data-nav="close">
-          <span>▶ RESUME</span>
-          <span class="menu-main-sub">${activeMode === 'story' ? storyScene.getCurrentMapTitle() : 'Back to battle'}</span>
-        </button>
       </div>
-    `;
+    </div>
 
-    menuBody.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const nav = b.dataset.nav;
-        bagFeedback = '';
-        pendingMedicineItemId = null;
-        if (nav === 'pokemon') {
-          currentMenuView = 'pokemon';
-          renderMenu();
-        } else if (nav === 'bag') {
-          currentMenuView = 'bag';
-          renderMenu();
-        } else if (nav === 'trainer') {
-          currentMenuView = 'trainer';
-          renderMenu();
-        } else if (nav === 'pokedex') {
-          currentMenuView = 'pokedex';
-          renderMenu();
-        } else if (nav === 'town_map') {
-          currentMenuView = 'town_map';
-          renderMenu();
-        } else if (nav === 'save_now') {
-          scene.saveStoryState();
-          audio.play('catch_success', 0.2);
-          bagFeedback = `RED saved the game to Slot ${scene.getActiveSaveSlot()}!`;
-          renderMenu();
-        } else if (nav === 'save_slots') {
-          closeActiveMenu();
-          openSaveSlotsModal('pause');
-        } else if (nav === 'mode_select') {
-          closeActiveMenu();
-          modeSelectModal?.classList.remove('hidden');
-        } else {
-          closeActiveMenu();
+    <div class="hud-center">
+      <div class="match-pill">
+        <span>${escapeHtml(hud.arenaName)}</span>
+        <span>•</span>
+        <span>${formatTime(hud.elapsedSec)}</span>
+        ${
+          hud.mode === 'gauntlet'
+            ? `<span>•</span><span style="color:#fde047">Round ${hud.gauntletRound}</span>`
+            : ''
         }
-      });
-    });
-    return;
-  }
-
-  if (currentMenuView === 'mart') {
-    const stockIds = MART_INVENTORIES[activeMartTier] ?? MART_INVENTORIES.early;
-    const money = scene.getMoney();
-    const bag = scene.getItemBag();
-    menuTitle.textContent = `${activeMartTitle} — ₽${money.toLocaleString()}`;
-    menuBack.classList.add('hidden');
-    menuBody.innerHTML = `
-      ${bagFeedback ? `<div class="bag-toast">${bagFeedback}</div>` : ''}
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding:6px 10px;border-radius:6px;background:rgba(37,99,235,0.18);border:1px solid rgba(96,165,250,0.4);font-size:12px;">
-        <span><b>CLERK:</b> Welcome! How may I serve you?</span>
-        <span style="font-weight:800;color:#fde047;">₽${money.toLocaleString()}</span>
       </div>
-      <div class="bag-list">
-        ${stockIds
-          .map((itemId) => {
-            const def = FIRERED_ITEMS[itemId];
-            if (!def) return '';
-            const owned = bag[itemId] ?? 0;
-            const can1 = money >= def.price;
-            const can5 = money >= def.price * 5;
-            return `
-              <div class="bag-row">
-                <div class="bag-info">
-                  <span class="bag-name">${def.name} <span style="color:#fde047;">₽${def.price}</span> <span style="opacity:0.7;font-size:11px;">(In Bag: ${owned})</span></span>
-                  <span class="bag-desc">${def.description}</span>
-                </div>
-                <div style="display:flex;gap:4px;">
-                  <button type="button" class="bag-use-btn" data-buy="${itemId}" data-qty="1" ${can1 ? '' : 'disabled'}>×1</button>
-                  <button type="button" class="bag-use-btn" data-buy="${itemId}" data-qty="5" ${can5 ? '' : 'disabled'}>×5</button>
-                </div>
+      <div class="hud-center-btns">
+        <button class="icon-btn" id="hud-btn-pause">${hud.paused ? 'Resume' : 'Pause'}</button>
+        <button class="icon-btn" id="hud-btn-mute">${arenaSfx.isMuted() ? 'SFX: OFF' : 'SFX: ON'}</button>
+        <button class="icon-btn" id="hud-btn-exit">Lobby</button>
+      </div>
+    </div>
+
+    <div class="fighter-hud enemy">
+      <div class="poke-thumb" style="${spriteThumbStyle(hud.enemy.speciesId)}"></div>
+      <div class="fighter-hud-body">
+        <div class="fighter-hud-row">
+          <span class="fighter-hud-name">${escapeHtml(hud.enemy.name)}</span>
+          <span class="fighter-hud-hp-text">${hud.enemy.hp} / ${hud.enemy.maxHp}</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill hp-enemy" style="width:${eHpPct}%"></div></div>
+        ${
+          hud.enemy.team.length > 1
+            ? `<div class="team-pips">${hud.enemy.team
+                .map(
+                  (m, i) =>
+                    `<span class="team-pip ${i === hud.enemy.activeIndex ? 'active' : ''} ${m.fainted ? 'fainted' : ''}" title="${escapeHtml(m.name)}"></span>`,
+                )
+                .join('')}</div>`
+            : ''
+        }
+      </div>
+    </div>
+  `;
+
+  cdEl.textContent = hud.countdown > 0 ? String(Math.ceil(hud.countdown)) : '';
+
+  const moveKeys = ['LMB / 1', 'RMB / 2', 'Q / 3', 'E / 4'];
+  const benchKeys = ['Z', 'X', 'C'];
+
+  bottomEl.innerHTML = `
+    <div class="dash-widget" id="hud-dash-btn">
+      <div class="dash-label">Dash [Space]</div>
+      <div class="dash-pips">
+        ${Array.from({ length: hud.player.maxDashCharges })
+          .map((_, i) => `<div class="dash-pip ${i < hud.player.dashCharges ? 'ready' : ''}"></div>`)
+          .join('')}
+      </div>
+    </div>
+
+    <div class="moves-bar">
+      ${hud.player.moves
+        .map((m, idx) => {
+          const typeColor = TYPE_COLORS[m.type as PokemonType] ?? '#38bdf8';
+          const onCd = m.cooldown > 0.05;
+          const disabled = onCd || !m.canAfford;
+          return `
+            <button class="move-btn ${disabled ? 'disabled' : ''}" data-move-slot="${idx}">
+              <div class="move-type-stripe" style="background:${typeColor}"></div>
+              <div class="move-head">
+                <span class="move-key">${moveKeys[idx]}</span>
+                <span>${m.mpCost > 0 ? `${m.mpCost} EN` : 'FREE'}</span>
               </div>
+              <div class="move-name">${escapeHtml(m.name)}</div>
+              ${onCd ? `<div class="move-cd-overlay">${m.cooldown.toFixed(1)}s</div>` : ''}
+            </button>
+          `;
+        })
+        .join('')}
+    </div>
+
+    ${
+      hud.player.team.length > 1
+        ? `
+      <div class="bench-bar">
+        ${hud.player.team
+          .map((m, idx) => {
+            const pct = Math.max(0, Math.min(100, (m.hp / m.maxHp) * 100));
+            const isAct = idx === hud.player.activeIndex;
+            return `
+              <button class="bench-btn ${isAct ? 'active' : ''} ${m.fainted ? 'fainted' : ''}" data-switch-slot="${idx}" ${m.fainted || isAct ? 'disabled' : ''}>
+                <div class="poke-thumb sm" style="${spriteThumbStyle(m.speciesId)}"></div>
+                <div class="bench-info">
+                  <div class="bench-name">[${benchKeys[idx]}] ${escapeHtml(m.name)}</div>
+                  <div class="bench-hp"><div style="width:${pct}%"></div></div>
+                </div>
+              </button>
             `;
           })
           .join('')}
       </div>
-    `;
-    menuBody.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const itemId = b.dataset.buy!;
-        const qty = Number(b.dataset.qty || '1');
-        const res = scene.buyItem(itemId, qty);
-        bagFeedback = res.message;
-        if (res.ok) audio.play('catch_success', 0.22);
-        renderMenu();
-      });
-    });
-    return;
-  }
-
-  if (currentMenuView === 'pokedex') {
-    const caughtSet = new Set(scene.getPokedexCaughtIds());
-    const seenSet = new Set(scene.getPokedexSeenIds());
-    menuTitle.textContent = `KANTO POKéDEX — CAUGHT ${caughtSet.size}/151 • SEEN ${seenSet.size}/151`;
-    menuBack.classList.remove('hidden');
-    menuBody.innerHTML = '';
-
-    const search = document.createElement('input');
-    search.type = 'search';
-    search.className = 'menu-search';
-    search.placeholder = 'Filter 151 Kanto Pokémon by name or #...';
-
-    const grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:6px;max-height:300px;overflow-y:auto;padding-right:2px;';
-
-    const drawDex = (q: string) => {
-      grid.innerHTML = '';
-      const term = q.trim().toLowerCase();
-      for (const sp of ALL_SPECIES_SORTED) {
-        const num = String(sp.dexNumber).padStart(3, '0');
-        if (term && !sp.name.toLowerCase().includes(term) && !num.includes(term)) continue;
-        const caught = caughtSet.has(sp.id);
-        const seen = seenSet.has(sp.id);
-        const card = document.createElement('div');
-        card.style.cssText = `display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;border:1px solid ${caught ? 'rgba(74,222,128,0.55)' : seen ? 'rgba(148,163,184,0.35)' : 'rgba(51,65,85,0.4)'};background:${caught ? 'rgba(22,101,52,0.25)' : 'rgba(15,23,42,0.65)'};font-size:11px;`;
-        card.innerHTML = `
-          <div class="poke-thumb pokedex-thumb" style="background-image:url('${getSpriteThumbUrl(sp.id)}');${seen ? '' : 'filter:brightness(0) opacity(0.35);'}"></div>
-          <div style="min-width:0;flex:1;">
-            <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">#${num} ${seen ? sp.name : '?????'}</div>
-            <div style="font-size:10px;opacity:0.75;">${caught ? '● CAUGHT' : seen ? '○ SEEN' : '— UNSEEN'}</div>
-          </div>
-        `;
-        grid.appendChild(card);
-      }
-    };
-    search.addEventListener('input', () => drawDex(search.value));
-    drawDex('');
-    menuBody.appendChild(search);
-    menuBody.appendChild(grid);
-    return;
-  }
-
-  if (currentMenuView === 'town_map') {
-    const curMapId = storyScene.getCurrentMapId();
-    const summary = scene.getTrainerSummary();
-    const nextHint = getNextFireRedObjective({
-      badges: summary.badges,
-      keyItems: scene.getKeyItems(),
-      storyFlags: scene.getStoryFlags(),
-      hallOfFameCount: scene.getHallOfFameCount(),
-    });
-    menuTitle.textContent = 'KANTO TOWN MAP';
-    menuBack.classList.remove('hidden');
-    menuBody.innerHTML = `
-      <div style="position:relative;width:100%;height:210px;border-radius:8px;overflow:hidden;background:linear-gradient(180deg,#1e3a5f 0%,#14532d 35%,#166534 75%,#1d4ed8 100%);border:2px solid rgba(148,163,184,0.45);margin-bottom:8px;">
-        ${KANTO_TOWN_MAP_NODES.map((n) => {
-          const isHere = n.mapIds.includes(curMapId);
-          const bg =
-            n.kind === 'league'
-              ? '#f59e0b'
-              : n.kind === 'city'
-                ? '#ef4444'
-                : '#38bdf8';
-          return `
-            <div title="${n.name} — ${n.subtitle}" style="position:absolute;left:${n.xPct}%;top:${n.yPct}%;transform:translate(-50%,-50%);text-align:center;">
-              <div style="width:${isHere ? 14 : 10}px;height:${isHere ? 14 : 10}px;margin:0 auto;border-radius:50%;background:${isHere ? '#fde047' : bg};border:2px solid #fff;box-shadow:${isHere ? '0 0 10px #fde047' : '0 1px 3px rgba(0,0,0,0.6)'};"></div>
-              <div style="font-size:8px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap;margin-top:1px;">${n.name.replace(' CITY', '').replace(' TOWN', '').replace(' ISLAND', '')}${isHere ? ' ★' : ''}</div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-      <div class="bag-list">
-        <div class="bag-row">
-          <div class="bag-info">
-            <span class="bag-name">CURRENT LOCATION</span>
-            <span class="bag-desc">${storyScene.getCurrentMapTitle()}</span>
-          </div>
-        </div>
-        <div class="bag-row">
-          <div class="bag-info">
-            <span class="bag-name">NEXT FIRERED OBJECTIVE</span>
-            <span class="bag-desc">${nextHint}</span>
-          </div>
-        </div>
-      </div>
-    `;
-    return;
-  }
-
-  if (currentMenuView === 'trainer') {
-    const summary = scene.getTrainerSummary();
-    const money = scene.getMoney();
-    const hofCount = scene.getHallOfFameCount();
-    const caughtIds = scene.getPokedexCaughtIds();
-    menuTitle.textContent = 'TRAINER CARD — RED';
-    menuBack.classList.remove('hidden');
-    menuBody.innerHTML = `
-      <div class="bag-list">
-        <div class="bag-row">
-          <div class="bag-info">
-            <span class="bag-name">RED (PALLET TOWN) ${hofCount > 0 ? `<span style="color:#fde047;">★ CHAMPION ×${hofCount}</span>` : ''}</span>
-            <span class="bag-desc">Money: ₽${money.toLocaleString()} • Pokédex: ${caughtIds.length}/151 • Party: ${summary.partyCount}</span>
-          </div>
-        </div>
-        <div class="bag-row" style="flex-direction:column;align-items:stretch;gap:6px;">
-          <div class="bag-name">KANTO GYM BADGES (${summary.badges.length} / 8)</div>
-          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">
-            ${KANTO_BADGES.map((b) => {
-              const earned = summary.badges.includes(b.id);
-              return `
-                <div style="padding:5px;border-radius:6px;text-align:center;font-size:10px;border:1px solid ${earned ? '#facc15' : 'rgba(148,163,184,0.25)'};background:${earned ? 'rgba(234,179,8,0.22)' : 'rgba(15,23,42,0.55)'};opacity:${earned ? 1 : 0.45};">
-                  <div style="font-weight:800;color:${earned ? '#fef08a' : '#94a3b8'};">${earned ? b.icon + ' ' : ''}${b.id.replace(' Badge', '')}</div>
-                  <div style="font-size:9px;opacity:0.85;">${b.leader}</div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-        <div class="bag-row">
-          <div class="bag-info">
-            <span class="bag-name">CURRENT LOCATION</span>
-            <span class="bag-desc">${activeMode === 'story' ? storyScene.getCurrentMapTitle() : 'BATTLE ARENA (LV. 50)'}</span>
-          </div>
-        </div>
-      </div>
-    `;
-    return;
-  }
-
-  if (currentMenuView === 'pokemon') {
-    const party = scene.getParty();
-    const activeIdx = scene.getActivePartyIndex();
-    menuTitle.textContent = `POKéMON TEAM (${party.length})`;
-    menuBack.classList.remove('hidden');
-
-    menuBody.innerHTML = '';
-    const search = document.createElement('input');
-    search.type = 'search';
-    search.className = 'poke-search';
-    search.placeholder = 'Filter by name, #number, or type...';
-    search.addEventListener('keydown', (e) => e.stopPropagation());
-
-    const grid = document.createElement('div');
-    grid.className = 'poke-grid';
-
-    const drawGrid = (query: string) => {
-      grid.innerHTML = '';
-      const q = query.trim().toLowerCase();
-      party.forEach((m, idx) => {
-        if (q) {
-          const hay = `${m.species.dexNumber} #${String(m.species.dexNumber).padStart(3, '0')} ${m.species.name} ${m.species.types.join(' ')} lv${m.level} lv.${m.level}`.toLowerCase();
-          if (!hay.includes(q)) return;
-        }
-        const maxHp = scene.getMemberMaxHp(m);
-        const pct = Math.max(0, Math.round((m.hp / maxHp) * 100));
-        const genderIcon = m.gender === 'female' ? '♀' : '♂';
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = `poke-card${idx === activeIdx ? ' active' : ''}${m.hp <= 0 ? ' fainted' : ''}`;
-        card.innerHTML = `
-          <div class="poke-thumb" style="background-image:url('${getSpriteThumbUrl(m.species.id)}')"></div>
-          <div class="poke-card-name">${m.species.name} ${genderIcon}</div>
-          <div class="poke-card-meta"><span class="level-pill">Lv.${m.level}</span> • ${m.species.types.join('/').toUpperCase()}</div>
-          <div class="poke-hp-track"><div class="poke-hp-fill" style="width:${pct}%"></div></div>
-          <div class="poke-card-meta">${idx === activeIdx ? '★ LEAD • TAP FOR MOVES' : `HP ${m.hp}/${maxHp} • TAP`}</div>
-        `;
-        card.addEventListener('click', () => {
-          selectedPokemonIdx = idx;
-          selectedMoveSlot = 0;
-          currentMenuView = 'pokemon_detail';
-          renderMenu();
-        });
-        grid.appendChild(card);
-      });
-    };
-
-    search.addEventListener('input', () => drawGrid(search.value));
-    drawGrid('');
-
-    menuBody.appendChild(search);
-    menuBody.appendChild(grid);
-    return;
-  }
-
-  if (currentMenuView === 'pokemon_detail') {
-    const party = scene.getParty();
-    const member = party[selectedPokemonIdx];
-    if (!member) {
-      currentMenuView = 'pokemon';
-      renderMenu();
-      return;
-    }
-    const activeIdx = scene.getActivePartyIndex();
-    const isLead = selectedPokemonIdx === activeIdx;
-    const maxHp = scene.getMemberMaxHp(member);
-    const genderIcon = member.gender === 'female' ? '♀' : '♂';
-    const unlockedMoves = getUnlockedMovesForSpecies(
-      member.species.moves,
-      member.species.types,
-      member.level,
-    );
-    const allLearnable = getLearnableMovesForSpecies(member.species.moves, member.species.types);
-    const nextLocked = allLearnable.find((e) => e.unlockLevel > member.level);
-
-    menuTitle.textContent = `${member.species.name.toUpperCase()} — MOVES & STAGE`;
-    menuBack.classList.remove('hidden');
-
-    const slotLabels = ['[1] BASIC ATK', '[2] SPC 1', '[3] SPC 2', '[4] SPC 3'];
-    const slotsHtml = member.equippedMoves
-      .map((moveId, idx) => {
-        const mv = MOVES[moveId];
-        const typeColor = mv ? TYPE_COLORS[mv.type] : '#64748b';
-        const isSel = idx === selectedMoveSlot;
-        return `
-          <button type="button" class="move-slot-btn${isSel ? ' selected' : ''}" data-slot="${idx}">
-            <span class="move-slot-tag">${slotLabels[idx]}</span>
-            <span class="move-slot-name">${mv ? mv.name : '—'}</span>
-            <span class="move-slot-meta">
-              <span class="move-type-dot" style="background:${typeColor}"></span>
-              ${mv ? `${mv.type.toUpperCase()} • PWR ${mv.power} • ${mv.category === 'physical' ? 'PHY' : 'SPC'}` : ''}
-            </span>
-          </button>
-        `;
-      })
-      .join('');
-
-    const availHtml = unlockedMoves
-      .map((entry) => {
-        const mv = entry.move;
-        const typeColor = TYPE_COLORS[mv.type];
-        const equippedAt = member.equippedMoves.indexOf(entry.moveId);
-        const isCurrentSlot = member.equippedMoves[selectedMoveSlot] === entry.moveId;
-        return `
-          <button type="button" class="move-pick-btn${isCurrentSlot ? ' current' : ''}" data-move-id="${entry.moveId}">
-            <div class="move-pick-top">
-              <span class="move-type-badge" style="background:${typeColor}">${mv.type.toUpperCase()}</span>
-              <span class="move-pick-name">${mv.name}</span>
-            </div>
-            <div class="move-pick-sub">
-              <span>${mv.category === 'physical' ? 'PHY' : 'SPC'} • PWR ${mv.power} • ${mv.mpCost} EN</span>
-              ${equippedAt >= 0 ? `<span class="move-eq-tag">SLOT ${equippedAt + 1}</span>` : ''}
-            </div>
-          </button>
-        `;
-      })
-      .join('');
-
-    const st = member.stats;
-    menuBody.innerHTML = `
-      <div class="poke-detail-wrap">
-        <div class="poke-detail-header">
-          <div class="poke-thumb detail-thumb" style="background-image:url('${getSpriteThumbUrl(member.species.id)}')"></div>
-          <div class="poke-detail-info">
-            <div class="poke-detail-title">
-              ${member.species.name} ${genderIcon}
-              <span class="level-pill">Lv.${member.level}</span>
-            </div>
-            <div class="poke-detail-stats">
-              HP ${member.hp}/${maxHp} • ATK ${st.attack} • DEF ${st.defense} • SP.A ${st.spAttack} • SP.D ${st.spDefense} • SPD ${st.speed} (${st.moveSpeed}px/s)
-            </div>
-            <div class="poke-detail-actions">
-              <button type="button" class="bag-use-btn" id="btn-set-lead" ${isLead || member.hp <= 0 ? 'disabled' : ''}>
-                ${isLead ? '★ ACTIVE LEAD' : member.hp <= 0 ? 'FAINTED' : activeMode === 'story' ? '★ SET AS LEAD' : '★ SEND OUT'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="move-section-title">EQUIPPED MOVES — TAP A SLOT TO REPLACE</div>
-        <div class="move-slots-grid">${slotsHtml}</div>
-
-        <div class="move-section-title">
-          AVAILABLE MOVES (${unlockedMoves.length} UNLOCKED)${nextLocked ? ' • MORE AS YOU GROW' : ' • ALL LEARNED!'}
-        </div>
-        <div class="move-pool-grid">${availHtml}</div>
-      </div>
-    `;
-
-    const leadBtn = menuBody.querySelector<HTMLButtonElement>('#btn-set-lead');
-    leadBtn?.addEventListener('click', () => {
-      scene.selectPartyMember(selectedPokemonIdx);
-      if (activeMode === 'story') renderMenu();
-    });
-
-    menuBody.querySelectorAll<HTMLButtonElement>('[data-slot]').forEach((b) => {
-      b.addEventListener('click', () => {
-        selectedMoveSlot = Number(b.dataset.slot ?? 0);
-        renderMenu();
-      });
-    });
-
-    menuBody.querySelectorAll<HTMLButtonElement>('[data-move-id]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const moveId = b.dataset.moveId;
-        if (!moveId) return;
-        scene.setPartyMemberMove(selectedPokemonIdx, selectedMoveSlot, moveId);
-        renderMenu();
-      });
-    });
-    return;
-  }
-
-  // Bag / Inventory view (Authentic 3-Pocket FireRed Bag in Story Mode!)
-  menuTitle.textContent = `BAG — ₽${scene.getMoney().toLocaleString()}`;
-  menuBack.classList.remove('hidden');
-
-  if (activeMode !== 'story') {
-    const inv = scene.getInventory();
-    menuBody.innerHTML = `
-      ${bagFeedback ? `<div class="bag-toast">${bagFeedback}</div>` : ''}
-      <div class="bag-list">
-        <div class="bag-row">
-          <div class="bag-info">
-            <span class="bag-name">Potion ×${inv.potions}</span>
-            <span class="bag-desc">Restores +70 HP to your active Pokémon.</span>
-          </div>
-          <button type="button" class="bag-use-btn" data-item="potion">USE</button>
-        </div>
-        <div class="bag-row">
-          <div class="bag-info">
-            <span class="bag-name">Ether ×${inv.ethers}</span>
-            <span class="bag-desc">Restores +60 Energy to your active Pokémon.</span>
-          </div>
-          <button type="button" class="bag-use-btn" data-item="ether">USE</button>
-        </div>
-        <div class="bag-row">
-          <div class="bag-info">
-            <span class="bag-name">Poké Ball ×${inv.pokeballs}</span>
-            <span class="bag-desc">Throw immediately to try catching the wild Pokémon!</span>
-          </div>
-          <button type="button" class="bag-use-btn" data-item="pokeball">USE</button>
-        </div>
-      </div>
-    `;
-    menuBody.querySelectorAll<HTMLButtonElement>('[data-item]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const kind = b.dataset.item as 'potion' | 'ether' | 'pokeball';
-        bagFeedback = scene.useInventoryItem(kind);
-        renderMenu();
-      });
-    });
-    return;
-  }
-
-  const bag = scene.getItemBag();
-  const keyItems = scene.getKeyItems();
-  const party = scene.getParty();
-  const pocketTabs: Array<{ id: ItemPocket; label: string }> = [
-    { id: 'medicine', label: 'MEDICINE' },
-    { id: 'pokeballs', label: 'POKé BALLS' },
-    { id: 'key', label: `KEY ITEMS (${keyItems.length})` },
-  ];
-
-  const renderPocketRows = (): string => {
-    if (activeBagPocket === 'key') {
-      if (keyItems.length === 0) {
-        return `<div class="bag-row"><div class="bag-info"><span class="bag-name">No Key Items yet</span><span class="bag-desc">Explore Kanto to collect Oak's Parcel, Pokédex, Bicycle, HMs &amp; more!</span></div></div>`;
-      }
-      return keyItems
-        .map((id) => {
-          const def = FIRERED_ITEMS[id];
-          return `
-            <div class="bag-row">
-              <div class="bag-info">
-                <span class="bag-name">★ ${def?.name ?? id}</span>
-                <span class="bag-desc">${def?.description ?? 'Important FireRed Key Item.'}</span>
-              </div>
-            </div>
-          `;
-        })
-        .join('');
-    }
-    const itemsInPocket = Object.values(FIRERED_ITEMS).filter(
-      (it) => it.category === activeBagPocket && (bag[it.id] ?? 0) > 0,
-    );
-    if (itemsInPocket.length === 0) {
-      return `<div class="bag-row"><div class="bag-info"><span class="bag-name">Pocket is empty</span><span class="bag-desc">Visit any city POKé MART to stock up!</span></div></div>`;
-    }
-    return itemsInPocket
-      .map((it) => {
-        const qty = bag[it.id] ?? 0;
-        const canUse = it.category === 'medicine' && party.length > 0;
-        return `
-          <div class="bag-row">
-            <div class="bag-info">
-              <span class="bag-name">${it.name} ×${qty}</span>
-              <span class="bag-desc">${it.description}</span>
-            </div>
-            ${
-              canUse
-                ? `<button type="button" class="bag-use-btn" data-med-use="${it.id}">USE</button>`
-                : `<span style="font-size:10px;opacity:0.7;">IN BATTLE</span>`
-            }
-          </div>
-        `;
-      })
-      .join('');
-  };
-
-  menuBody.innerHTML = `
-    ${bagFeedback ? `<div class="bag-toast">${bagFeedback}</div>` : ''}
-    <div style="display:flex;gap:6px;margin-bottom:8px;">
-      ${pocketTabs
-        .map(
-          (t) =>
-            `<button type="button" class="bag-use-btn" data-pocket="${t.id}" style="flex:1;${activeBagPocket === t.id ? 'background:#2563eb;color:#fff;border-color:#93c5fd;' : 'opacity:0.65;'}">${t.label}</button>`,
-        )
-        .join('')}
-    </div>
-    ${
-      pendingMedicineItemId && FIRERED_ITEMS[pendingMedicineItemId]
-        ? `
-          <div style="padding:8px;margin-bottom:8px;border-radius:6px;background:rgba(22,163,74,0.18);border:1px solid rgba(74,222,128,0.45);">
-            <div style="font-size:11px;font-weight:700;margin-bottom:6px;">Use ${FIRERED_ITEMS[pendingMedicineItemId].name} on which POKéMON?</div>
-            <div style="display:flex;flex-wrap:wrap;gap:5px;">
-              ${party
-                .map(
-                  (m, idx) =>
-                    `<button type="button" class="bag-use-btn" data-med-target="${idx}">${m.species.name} (${Math.ceil(m.hp)}/${m.stats.maxHp} HP)</button>`,
-                )
-                .join('')}
-              <button type="button" class="bag-use-btn" data-med-cancel="1" style="opacity:0.75;">Cancel</button>
-            </div>
-          </div>
-        `
+    `
         : ''
     }
-    <div class="bag-list">${renderPocketRows()}</div>
   `;
 
-  menuBody.querySelectorAll<HTMLButtonElement>('[data-pocket]').forEach((b) => {
-    b.addEventListener('click', () => {
-      activeBagPocket = b.dataset.pocket as ItemPocket;
-      pendingMedicineItemId = null;
-      bagFeedback = '';
-      renderMenu();
+  document.getElementById('hud-btn-pause')?.addEventListener('click', () => engine?.togglePause());
+  document.getElementById('hud-btn-mute')?.addEventListener('click', () => {
+    arenaSfx.toggleMute();
+    updateBattleHud(hud);
+  });
+  document.getElementById('hud-btn-exit')?.addEventListener('click', () => renderLobby());
+  document.getElementById('hud-dash-btn')?.addEventListener('click', () => engine?.triggerDash());
+
+  bottomEl.querySelectorAll<HTMLButtonElement>('[data-move-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => engine?.triggerMove(Number(btn.dataset.moveSlot)));
+  });
+
+  bottomEl.querySelectorAll<HTMLButtonElement>('[data-switch-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => engine?.triggerSwitch(Number(btn.dataset.switchSlot)));
+  });
+
+  if (hud.paused && !state.activeResult) {
+    overlayEl.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal-card">
+          <div class="modal-title">PAUSED</div>
+          <div class="modal-sub">${escapeHtml(hud.arenaName)} • ${hud.format.toUpperCase()}</div>
+          <div class="modal-actions">
+            <button class="launch-btn" id="pause-resume">Resume Fight</button>
+            <button class="secondary-btn" id="pause-restart">Restart Match</button>
+            <button class="secondary-btn" id="pause-lobby">Back to Arena Select</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.getElementById('pause-resume')?.addEventListener('click', () => engine?.setPaused(false));
+    document.getElementById('pause-restart')?.addEventListener('click', () => {
+      if (currentConfig) {
+        startNewMatch(currentConfig.gauntletRound, currentConfig.gauntletStreak, null);
+      }
     });
-  });
-  menuBody.querySelectorAll<HTMLButtonElement>('[data-med-use]').forEach((b) => {
-    b.addEventListener('click', () => {
-      pendingMedicineItemId = b.dataset.medUse ?? null;
-      bagFeedback = '';
-      renderMenu();
-    });
-  });
-  menuBody.querySelectorAll<HTMLButtonElement>('[data-med-target]').forEach((b) => {
-    b.addEventListener('click', () => {
-      if (!pendingMedicineItemId) return;
-      const idx = Number(b.dataset.medTarget ?? '0');
-      const res = scene.useMedicineItem(pendingMedicineItemId, idx);
-      bagFeedback = res.message;
-      if (res.ok) audio.play('catch_success', 0.22);
-      pendingMedicineItemId = null;
-      renderMenu();
-    });
-  });
-  menuBody.querySelector<HTMLButtonElement>('[data-med-cancel]')?.addEventListener('click', () => {
-    pendingMedicineItemId = null;
-    renderMenu();
-  });
+    document.getElementById('pause-lobby')?.addEventListener('click', () => renderLobby());
+  } else if (!state.activeResult) {
+    overlayEl.innerHTML = '';
+  }
 }
 
-const handleMenuToggle = (open: boolean) => {
-  if (!menuEl) return;
-  if (open) {
-    currentMenuView = 'main';
-    bagFeedback = '';
-    menuEl.classList.remove('hidden');
-    renderMenu();
-  } else {
-    menuEl.classList.add('hidden');
-  }
-};
+function renderMatchResultOverlay(result: MatchResult): void {
+  const overlayEl = document.getElementById('hud-overlay');
+  if (!overlayEl) return;
 
-const wildChoiceModal = document.getElementById('wild-choice-modal') as HTMLDivElement | null;
-const wildChoiceTitle = document.getElementById('wild-choice-title') as HTMLSpanElement | null;
-const wildChoiceFeedback = document.getElementById('wild-choice-feedback') as HTMLDivElement | null;
-const wildBallsSub = document.getElementById('wild-balls-sub') as HTMLSpanElement | null;
-const wildBtnCapture = document.getElementById('wild-btn-capture') as HTMLButtonElement | null;
-const wildBtnLeave = document.getElementById('wild-btn-leave') as HTMLButtonElement | null;
-const wildBtnFatality = document.getElementById('wild-btn-fatality') as HTMLButtonElement | null;
+  const isWin = result.winner === 'player';
+  const isGauntlet = result.config.mode === 'gauntlet';
+  const nextStreak = isWin ? result.config.gauntletStreak + 1 : result.config.gauntletStreak;
+  const bestStreak = getBestGauntletStreak(result.config.format);
 
-scene.setStoryBattleListeners(
-  (enemyName, pokeballs, isTrainerBattle) => {
-    if (wildChoiceTitle) {
-      wildChoiceTitle.textContent = isTrainerBattle
-        ? `TRAINER'S ${enemyName.toUpperCase()} FAINTED!`
-        : `${enemyName.toUpperCase()} FAINTED!`;
-    }
-    if (wildBtnCapture) {
-      wildBtnCapture.classList.toggle('hidden', Boolean(isTrainerBattle));
-    }
-    if (wildBtnLeave) {
-      const lbl = wildBtnLeave.querySelector('span:first-child');
-      const sub = wildBtnLeave.querySelector('.menu-main-sub');
-      if (lbl) lbl.textContent = isTrainerBattle ? '🏃 SPARE & CONTINUE' : '🏃 LEAVE BATTLEFIELD';
-      if (sub) {
-        sub.textContent = isTrainerBattle
-          ? 'Spare the Pokémon and continue the trainer battle'
-          : 'Leave fainted & return to overworld';
-      }
-    }
-    if (wildBallsSub) wildBallsSub.textContent = `Poké Balls left: ×${pokeballs}`;
-    if (wildChoiceFeedback) {
-      wildChoiceFeedback.textContent = '';
-      wildChoiceFeedback.classList.add('hidden');
-    }
-    wildChoiceModal?.classList.remove('hidden');
-  },
-  () => {
-    wildChoiceModal?.classList.add('hidden');
-    for (const m of scene.getParty()) {
-      m.hp = m.stats.maxHp;
-    }
-    scene.saveStoryState();
-    activeMode = 'story';
-    storyScene.onBattleVictoryReturn();
-    canvas.focus();
-  },
-  (revertedEvolution) => {
-    wildChoiceModal?.classList.add('hidden');
-    activeMode = 'story';
-    storyScene.onBattleDefeatReturn(revertedEvolution);
-    canvas.focus();
-  },
-);
-
-wildBtnCapture?.addEventListener('click', () => {
-  const res = scene.captureDefeatedWild();
-  if (wildBallsSub) wildBallsSub.textContent = `Poké Balls left: ×${res.pokeballs}`;
-  if (res.started) {
-    wildChoiceModal?.classList.add('hidden');
-    canvas.focus();
-  } else if (wildChoiceFeedback) {
-    wildChoiceFeedback.textContent = res.message;
-    wildChoiceFeedback.classList.remove('hidden');
-  }
-});
-
-wildBtnLeave?.addEventListener('click', () => {
-  wildChoiceModal?.classList.add('hidden');
-  scene.leaveWildBattle();
-});
-
-const fatalitySelectModal = document.getElementById('fatality-select-modal') as HTMLDivElement | null;
-const fatalitySelectBody = document.getElementById('fatality-select-body') as HTMLDivElement | null;
-const fatalityRandomBtn = document.getElementById('fatality-random-btn') as HTMLButtonElement | null;
-const fatalityBackBtn = document.getElementById('fatality-back-btn') as HTMLButtonElement | null;
-
-function openFatalitySelectModal(): void {
-  if (!fatalitySelectModal || !fatalitySelectBody) {
-    scene.executeFatality();
-    canvas.focus();
-    return;
-  }
-  fatalitySelectBody.innerHTML = `
-    <div class="fatality-grid">
-      ${FATALITY_CATALOG.map(
-        (item) => `
-          <button type="button" class="fatality-pick-btn" data-fatality="${item.id}">
-            <span class="fatality-pick-icon">${item.icon}</span>
-            <span class="fatality-pick-name">${item.name}</span>
-            <span class="fatality-pick-desc">${item.desc}</span>
-          </button>
-        `,
-      ).join('')}
+  overlayEl.innerHTML = `
+    <div class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-title ${isWin ? 'win' : 'lose'}">${isWin ? 'VICTORY!' : 'DEFEAT'}</div>
+        <div class="modal-sub">
+          ${
+            isGauntlet
+              ? isWin
+                ? `Round ${result.config.gauntletRound} cleared! Streak: ${nextStreak} (Best: ${bestStreak})`
+                : `Gauntlet ended on Round ${result.config.gauntletRound} • Final Streak: ${nextStreak}`
+              : isWin
+                ? 'You dominated the arena!'
+                : 'Your opponent claimed the ring.'
+          }
+        </div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-val">${result.damageDealt}</div>
+            <div class="stat-lbl">Damage Dealt</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val">${result.kosScored}</div>
+            <div class="stat-lbl">KOs Scored</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val">${formatTime(result.durationSec)}</div>
+            <div class="stat-lbl">Time</div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          ${
+            isGauntlet && isWin
+              ? `<button class="launch-btn gauntlet-btn" id="res-next">Next Round (Round ${result.config.gauntletRound + 1})</button>`
+              : `<button class="launch-btn" id="res-rematch">${isGauntlet ? 'Retry Gauntlet' : 'Rematch'}</button>`
+          }
+          <button class="secondary-btn" id="res-lobby">Back to Arena Select</button>
+        </div>
+      </div>
     </div>
   `;
-  fatalitySelectBody.querySelectorAll<HTMLButtonElement>('[data-fatality]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const variant = btn.dataset.fatality as FatalityVariant;
-      fatalitySelectModal.classList.add('hidden');
-      scene.executeFatality(variant);
-      canvas.focus();
-    });
+
+  document.getElementById('res-next')?.addEventListener('click', () => {
+    arenaSfx.uiClick();
+    startNewMatch(
+      result.config.gauntletRound + 1,
+      nextStreak,
+      state.gauntletCarryTeam,
+    );
   });
-  fatalitySelectModal.classList.remove('hidden');
+
+  document.getElementById('res-rematch')?.addEventListener('click', () => {
+    arenaSfx.uiClick();
+    startNewMatch(1, 0, null);
+  });
+
+  document.getElementById('res-lobby')?.addEventListener('click', () => {
+    arenaSfx.uiClick();
+    renderLobby();
+  });
 }
 
-fatalityRandomBtn?.addEventListener('click', () => {
-  fatalitySelectModal?.classList.add('hidden');
-  scene.executeFatality();
-  canvas.focus();
-});
-
-fatalityBackBtn?.addEventListener('click', () => {
-  fatalitySelectModal?.classList.add('hidden');
-  wildChoiceModal?.classList.remove('hidden');
-});
-
-wildBtnFatality?.addEventListener('click', () => {
-  wildChoiceModal?.classList.add('hidden');
-  openFatalitySelectModal();
-});
-
-scene.setMenuToggleListener(handleMenuToggle);
-storyScene.setMenuToggleListener(handleMenuToggle);
-storyScene.setHealPartyListener(() => scene.healPartyFull());
-storyScene.setKilledTrainerLookup((trainerName) => scene.getKilledTrainerSpecies(trainerName));
-storyScene.setProgressChecks(
-  () => scene.hasStarterChosen(),
-  (badgeName) => scene.hasBadge(badgeName),
-);
-storyScene.setMartListener((tier, cityName) => {
-  activeMartTier = tier;
-  activeMartTitle = cityName;
-  currentMenuView = 'mart';
-  bagFeedback = '';
-  menuEl?.classList.remove('hidden');
-  renderMenu();
-});
-storyScene.setStarterPickListener((speciesId) => {
-  openStarterPickModal(speciesId);
-});
-storyScene.setGymChallengeListener((leaderInfo, roster, randomTeamCount, allowedObstacles) => {
-  wildChoiceModal?.classList.add('hidden');
-  storyScene.setVisible(false);
-  activeMode = 'battle';
-  scene.startGymBattle(leaderInfo, roster, randomTeamCount, allowedObstacles);
-  canvas.focus();
-});
-storyScene.setWildEncounterListener((speciesId, level, isGymBattle, allowedObstacles) => {
-  wildChoiceModal?.classList.add('hidden');
-  storyScene.setVisible(false);
-  activeMode = 'battle';
-  scene.startWildStoryBattle(speciesId, level, isGymBattle, allowedObstacles);
-  canvas.focus();
-});
-
-menuBack?.addEventListener('click', () => {
-  if (currentMenuView === 'pokemon_detail') {
-    currentMenuView = 'pokemon';
-  } else {
-    currentMenuView = 'main';
-  }
-  renderMenu();
-});
-
-menuClose?.addEventListener('click', () => {
-  closeActiveMenu();
-});
-
-canvas.focus();
-
-let lastTime = performance.now();
-
-let loopErrorCount = 0;
-
-function loop(now: number): void {
-  // Always schedule the next frame FIRST so a single thrown exception can never freeze the game.
-  requestAnimationFrame(loop);
-  const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000) || 0);
-  lastTime = now;
-
-  try {
-    if (activeMode === 'story') {
-      storyScene.update(dt);
-    } else {
-      scene.update(dt);
-      ctx!.setTransform(CANVAS_DPR, 0, 0, CANVAS_DPR, 0, 0);
-      ctx!.imageSmoothingEnabled = true;
-      ctx!.imageSmoothingQuality = 'high';
-      scene.render(ctx!, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-      const ui = scene.getUiSnapshot();
-      if (basicSub) basicSub.textContent = ui.canAdvance ? 'Next ▶' : ui.basicMoveName;
-      if (atkSub) atkSub.textContent = ui.canAdvance ? 'Next ▶' : ui.selectedMoveName;
-      if (dashSub) {
-        const filled = '●'.repeat(Math.max(0, ui.dashCharges));
-        const empty = '○'.repeat(Math.max(0, ui.maxDashCharges - ui.dashCharges));
-        dashSub.textContent = ui.maxDashCharges > 1 ? `${filled}${empty}` : 'Dash';
-      }
-    }
-  } catch (err) {
-    loopErrorCount += 1;
-    if (loopErrorCount <= 5) console.error('[PokemonBattle] frame error (recovered):', err);
-    // Reset any half-applied canvas state so the next frame renders cleanly
-    try {
-      for (let i = 0; i < 64; i++) ctx!.restore(); // unwind any leaked save() calls (no-op when empty)
-      ctx!.setTransform(1, 0, 0, 1, 0, 0);
-      ctx!.globalAlpha = 1;
-      ctx!.globalCompositeOperation = 'source-over';
-      ctx!.filter = 'none';
-    } catch {
-      // ignore
-    }
-    if (activeMode !== 'story') scene.recoverFromFrameError();
-  }
-
-  input.endFrame();
-}
-
-requestAnimationFrame(loop);
+// Boot into the Arena Lobby!
+renderLobby();
