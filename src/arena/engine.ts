@@ -20,6 +20,7 @@ import {
   ArenaDef,
   ArenaObstacle,
   ArenaTrap,
+  AttackTier,
   Fighter,
   FloatingText,
   GroundDecal,
@@ -41,9 +42,41 @@ const DASH_SPEED_MULT = 2.45;
 const SWITCH_COOLDOWN_SEC = 2.0;
 const NINJA_ART_COOLDOWN_SEC = 10.0;
 const NINJA_ART_MP_COST = 48;
-const MAX_SPECIAL_CHARGE_SEC = 1.05;
+const SPECIAL_OVERCHARGE_BONUS_SEC = 0.8;
 const BEAM_EXTEND_SEC = 0.48;
 const CONE_EXTEND_SEC = 0.36;
+
+/**
+ * Every special attack (slots 1..3) demands charging before it can fire:
+ * weaker specials require ~2.0s, medium ~3.5-4.8s, and massive ultimates up to 7.0s.
+ */
+function getMoveRequiredChargeSec(move: MoveDef, slot: number): number {
+  if (slot === 0) return 0;
+  const powerT = Math.max(0, Math.min(1, (move.power - 35) / 105));
+  const tierBonus =
+    move.sizeTier === 'huge'
+      ? 0.65
+      : move.sizeTier === 'large'
+        ? 0.3
+        : move.sizeTier === 'small'
+          ? -0.25
+          : 0;
+  const raw = 2.0 + powerT * 4.5 + tierBonus;
+  return Number(Math.max(2.0, Math.min(7.0, raw)).toFixed(1));
+}
+
+/**
+ * Attack power hierarchy (Tier 1 -> Tier 4):
+ * Higher-tier attacks nullify/trump weaker opposing attacks on contact.
+ * Same-tier attacks detonate in a dramatic mutual clash explosion!
+ */
+function getAttackTier(move: MoveDef, chargeMult = 1.0): AttackTier {
+  const effPower = move.power * (chargeMult >= 1.2 ? 1.08 : 1.0);
+  if (effPower >= 110 || move.sizeTier === 'huge') return 4;
+  if (effPower >= 80 || move.sizeTier === 'large') return 3;
+  if (effPower >= 55 || move.sizeTier === 'medium') return 2;
+  return 1;
+}
 
 /** Mana spends noticeably on every attack so players & AI must manage energy strategically. */
 function getEffectiveMoveMpCost(move: MoveDef, slot: number): number {
@@ -337,6 +370,9 @@ export class ArenaEngine {
       isMoving: false,
       isChargingEnergy: false,
       specialChargeTimer: 0,
+      specialChargeSlot: null,
+      specialChargeRequired: 0,
+      specialAutoChannel: false,
       specialFullBurstDone: false,
       hitFlashTimer: 0,
       invulnTimer: 0.4,
@@ -834,20 +870,27 @@ export class ArenaEngine {
       this.tryUseNinjaArt(f, aimX, aimY);
     }
 
-    // Direct cast (1/2/3/4 or clicking a move chip)
+    // Direct cast (1 = basic instant, 2/3/4 or clicking a special move chip = start 2-7s channel charge!)
     if (inp.directCastSlot !== null) {
-      if (f.castTimer <= 0) {
-        this.tryCastMove(f, inp.directCastSlot, aimX, aimY, 1.0);
-        f.specialChargeTimer = 0;
-        f.specialFullBurstDone = false;
-        this.inputBuffer = null;
-        return;
+      if (inp.directCastSlot === 0) {
+        this.resetSpecialCharge(f);
+        if (f.castTimer <= 0) {
+          this.tryCastMove(f, 0, aimX, aimY, 1.0);
+          this.inputBuffer = null;
+          return;
+        }
+        this.inputBuffer = { kind: 'direct', slot: 0, timer: 0.15 };
+      } else {
+        f.selectedSpecialSlot = inp.directCastSlot;
+        if (f.castTimer <= 0 && f.dashTimer <= 0) {
+          this.beginSpecialCharge(f, inp.directCastSlot, true);
+        }
       }
-      this.inputBuffer = { kind: 'direct', slot: inp.directCastSlot, timer: 0.15 };
     }
 
-    // Basic Attack (ATK [H / Z / LMB])
+    // Basic Attack (ATK [H / Z / LMB]) — cancels any in-progress special charge
     if (inp.basicPressed) {
+      this.resetSpecialCharge(f);
       if (f.castTimer <= 0) {
         this.tryCastMove(f, 0, aimX, aimY, 1.0);
         this.inputBuffer = null;
@@ -856,61 +899,120 @@ export class ArenaEngine {
       }
     }
 
-    // Hold-to-Overcharge Special Attack (SPC [J / L / X / RMB])
-    if (inp.specialHeld && f.castTimer <= 0) {
-      f.specialChargeTimer = Math.min(MAX_SPECIAL_CHARGE_SEC, f.specialChargeTimer + dt);
-      const mv = this.getMoveDef(member.species, f.selectedSpecialSlot);
-      if (f.specialChargeTimer >= MAX_SPECIAL_CHARGE_SEC && !f.specialFullBurstDone) {
-        f.specialFullBurstDone = true;
-        this.spawnShockRing(f.x, f.y, mv.coreColor, 14, 62, 0.28);
-        this.spawnBurst(f.x, f.y, '#fef08a', 12, 185, 'spark');
-        this.spawnFloatingText(f.x, f.y - 42, 'MAX POWER!', '#fde047', 1.05);
-      }
-      if (f.specialChargeTimer > 0.2 && Math.random() < 0.55) {
-        this.particles.push({
-          x: f.x + (Math.random() - 0.5) * 34,
-          y: f.y + (Math.random() - 0.5) * 26,
-          vx: (Math.random() - 0.5) * 45,
-          vy: -42 - Math.random() * 32,
-          size: 3 + Math.random() * 2.5,
-          color: mv.color,
-          alpha: 0.95,
-          life: 0.24,
-          maxLife: 0.24,
-          kind: Math.random() < 0.5 ? 'spark' : 'orb',
-          additive: true,
-        });
-      }
-    } else if (inp.specialReleased) {
-      const ratio = Math.min(1, f.specialChargeTimer / MAX_SPECIAL_CHARGE_SEC);
-      const chargeMult = ratio > 0.2 ? 1 + ratio * 0.58 : 1.0;
-      f.specialChargeTimer = 0;
-      f.specialFullBurstDone = false;
-      if (f.castTimer <= 0) {
-        this.tryCastMove(f, f.selectedSpecialSlot, aimX, aimY, chargeMult);
-        this.inputBuffer = null;
+    // Required 2s-7s Special Attack Charging (Hold SPC [J / L / X / RMB] OR auto-channel from [2]/[3]/[4])
+    if (inp.specialHeld && f.castTimer <= 0 && f.dashTimer <= 0) {
+      if (f.specialChargeSlot === null || f.specialChargeSlot !== f.selectedSpecialSlot) {
+        this.beginSpecialCharge(f, f.selectedSpecialSlot, false);
       } else {
-        this.inputBuffer = { kind: 'special', chargeMult, timer: 0.15 };
+        f.specialAutoChannel = false;
       }
-    } else if (!inp.specialHeld) {
-      f.specialChargeTimer = 0;
-      f.specialFullBurstDone = false;
     }
 
-    // Flush buffered attack/special as soon as recovery ends
+    if (f.specialChargeSlot !== null && f.castTimer <= 0 && f.dashTimer <= 0) {
+      const slot = f.specialChargeSlot;
+      const mv = this.getMoveDef(member.species, slot);
+      const mpCost = getEffectiveMoveMpCost(mv, slot);
+      if (member.cooldowns[slot] > 0 || member.mp < mpCost) {
+        this.resetSpecialCharge(f);
+      } else if (f.specialAutoChannel || inp.specialHeld) {
+        const req = Math.max(2.0, f.specialChargeRequired);
+        f.specialChargeTimer = Math.min(req + SPECIAL_OVERCHARGE_BONUS_SEC, f.specialChargeTimer + dt);
+
+        if (f.specialChargeTimer >= req && !f.specialFullBurstDone) {
+          f.specialFullBurstDone = true;
+          arenaSfx.chargeReady();
+          this.spawnShockRing(f.x, f.y, mv.coreColor, 14, 62, 0.28);
+          this.spawnBurst(f.x, f.y, '#fef08a', 12, 185, 'spark');
+          this.spawnFloatingText(f.x, f.y - 44, 'CHARGED!', '#fde047', 1.1);
+          if (f.specialAutoChannel) {
+            this.resetSpecialCharge(f);
+            this.tryCastMove(f, slot, aimX, aimY, 1.15);
+            this.inputBuffer = null;
+          }
+        }
+
+        if (f.specialChargeSlot !== null && f.specialChargeTimer > 0.12 && Math.random() < 0.55) {
+          this.particles.push({
+            x: f.x + (Math.random() - 0.5) * 34,
+            y: f.y + (Math.random() - 0.5) * 26,
+            vx: (Math.random() - 0.5) * 45,
+            vy: -42 - Math.random() * 32,
+            size: 3 + Math.random() * 2.5,
+            color: mv.color,
+            alpha: 0.95,
+            life: 0.24,
+            maxLife: 0.24,
+            kind: Math.random() < 0.5 ? 'spark' : 'orb',
+            additive: true,
+          });
+        }
+      } else if (inp.specialReleased) {
+        const req = Math.max(2.0, f.specialChargeRequired);
+        if (f.specialChargeTimer >= req) {
+          const overRatio = Math.min(1, (f.specialChargeTimer - req) / SPECIAL_OVERCHARGE_BONUS_SEC);
+          const chargeMult = 1.15 + overRatio * 0.25;
+          this.resetSpecialCharge(f);
+          this.tryCastMove(f, slot, aimX, aimY, chargeMult);
+          this.inputBuffer = null;
+        } else {
+          if (f.specialChargeTimer > 0.18) {
+            this.spawnFloatingText(f.x, f.y - 38, `NEED ${req.toFixed(1)}s CHG!`, '#fbbf24', 0.95);
+          }
+          this.resetSpecialCharge(f);
+        }
+      } else {
+        this.resetSpecialCharge(f);
+      }
+    } else if (!inp.specialHeld && !f.specialAutoChannel) {
+      this.resetSpecialCharge(f);
+    }
+
+    // Flush buffered basic attack as soon as recovery ends
     if (f.castTimer <= 0 && this.inputBuffer) {
       const buf = this.inputBuffer;
-      if (buf.kind === 'basic') {
+      if (buf.kind === 'basic' || (buf.kind === 'direct' && buf.slot === 0)) {
         this.tryCastMove(f, 0, aimX, aimY, 1.0);
-        this.inputBuffer = null;
-      } else if (buf.kind === 'direct' && buf.slot !== undefined) {
-        this.tryCastMove(f, buf.slot, aimX, aimY, 1.0);
-        this.inputBuffer = null;
-      } else if (buf.kind === 'special') {
-        this.tryCastMove(f, f.selectedSpecialSlot, aimX, aimY, buf.chargeMult ?? 1.0);
         this.inputBuffer = null;
       }
     }
+  }
+
+  private resetSpecialCharge(f: Fighter): void {
+    f.specialChargeTimer = 0;
+    f.specialChargeSlot = null;
+    f.specialChargeRequired = 0;
+    f.specialAutoChannel = false;
+    f.specialFullBurstDone = false;
+  }
+
+  private beginSpecialCharge(f: Fighter, slot: number, autoChannel: boolean): boolean {
+    const member = this.getActiveMember(f);
+    if (member.fainted || slot <= 0) return false;
+    const move = this.getMoveDef(member.species, slot);
+    if (member.cooldowns[slot] > 0) {
+      if (f.side === 'player') {
+        this.spawnFloatingText(f.x, f.y - 34, `CD ${member.cooldowns[slot].toFixed(1)}s`, '#94a3b8', 0.85);
+      }
+      return false;
+    }
+    const mpCost = getEffectiveMoveMpCost(move, slot);
+    if (member.mp < mpCost) {
+      if (f.side === 'player') {
+        this.spawnFloatingText(f.x, f.y - 34, 'LOW MANA', '#94a3b8', 0.85);
+      }
+      return false;
+    }
+    if (f.specialChargeSlot === slot) {
+      f.specialAutoChannel = autoChannel;
+      return true;
+    }
+    const req = getMoveRequiredChargeSec(move, slot);
+    f.specialChargeSlot = slot;
+    f.specialChargeRequired = req;
+    f.specialChargeTimer = 0;
+    f.specialAutoChannel = autoChannel;
+    f.specialFullBurstDone = false;
+    return true;
   }
 
   private updateEnemyAi(dt: number): void {
@@ -1038,7 +1140,7 @@ export class ArenaEngine {
 
       const mlen = Math.hypot(mx, my);
       if (mlen > 0.05) {
-        let speedMult = ai.castTimer > 0 ? 0.34 : 0.86;
+        let speedMult = ai.castTimer > 0 ? 0.34 : ai.specialChargeSlot !== null ? 0.44 : 0.86;
         if (ai.snaredTimer > 0) speedMult *= 0.45;
         if (ai.confusedTimer > 0) speedMult *= 0.72;
         const speed = aiMember.stats.moveSpeed * speedMult;
@@ -1049,6 +1151,43 @@ export class ArenaEngine {
         ai.vx = 0;
         ai.vy = 0;
         ai.isMoving = false;
+      }
+    }
+
+    // 3. Advance active Enemy AI special charge (same 2s-7s rule as player!)
+    if (ai.specialChargeSlot !== null && ai.castTimer <= 0 && ai.dashTimer <= 0) {
+      const slot = ai.specialChargeSlot;
+      const mv = this.getMoveDef(aiMember.species, slot);
+      const mpCost = getEffectiveMoveMpCost(mv, slot);
+      if (aiMember.cooldowns[slot] > 0 || aiMember.mp < mpCost) {
+        this.resetSpecialCharge(ai);
+      } else {
+        const req = Math.max(2.0, ai.specialChargeRequired);
+        ai.specialChargeTimer += dt;
+        if (ai.specialChargeTimer > 0.12 && Math.random() < 0.5) {
+          this.particles.push({
+            x: ai.x + (Math.random() - 0.5) * 34,
+            y: ai.y + (Math.random() - 0.5) * 26,
+            vx: (Math.random() - 0.5) * 42,
+            vy: -40 - Math.random() * 30,
+            size: 3 + Math.random() * 2.2,
+            color: mv.color,
+            alpha: 0.92,
+            life: 0.24,
+            maxLife: 0.24,
+            kind: Math.random() < 0.5 ? 'spark' : 'orb',
+            additive: true,
+          });
+        }
+        if (ai.specialChargeTimer >= req) {
+          const jitter = (Math.random() - 0.5) * 0.12;
+          const cos = Math.cos(jitter);
+          const sin = Math.sin(jitter);
+          const chargeMult = Math.random() < profile.overchargeChance ? 1.25 : 1.15;
+          this.resetSpecialCharge(ai);
+          this.tryCastMove(ai, slot, dirX * cos - dirY * sin, dirX * sin + dirY * cos, chargeMult);
+        }
+        return;
       }
     }
 
@@ -1081,6 +1220,7 @@ export class ArenaEngine {
         profile.id === 'counter' &&
         !counterOpportunity &&
         target.castTimer <= 0 &&
+        target.specialChargeSlot === null &&
         dist > 110 &&
         aiMember.mp < aiMember.maxMp * 0.75 &&
         Math.random() < 0.45
@@ -1088,7 +1228,7 @@ export class ArenaEngine {
         return;
       }
 
-      if (ai.castTimer <= 0 && !ai.isChargingEnergy) {
+      if (ai.castTimer <= 0 && !ai.isChargingEnergy && ai.specialChargeSlot === null) {
         let bestSlot = -1;
         let bestScore = -1;
         for (let slot = 0; slot < 4; slot++) {
@@ -1115,12 +1255,15 @@ export class ArenaEngine {
           }
         }
         if (bestSlot !== -1) {
-          const jitter = (Math.random() - 0.5) * 0.12;
-          const cos = Math.cos(jitter);
-          const sin = Math.sin(jitter);
-          const chargeMult =
-            bestSlot > 0 && Math.random() < profile.overchargeChance ? 1.28 : 1.0;
-          this.tryCastMove(ai, bestSlot, dirX * cos - dirY * sin, dirX * sin + dirY * cos, chargeMult);
+          if (bestSlot === 0) {
+            const jitter = (Math.random() - 0.5) * 0.12;
+            const cos = Math.cos(jitter);
+            const sin = Math.sin(jitter);
+            this.tryCastMove(ai, 0, dirX * cos - dirY * sin, dirX * sin + dirY * cos, 1.0);
+          } else {
+            // Specials require charging 2s-7s!
+            this.beginSpecialCharge(ai, bestSlot, true);
+          }
         }
       }
     }
@@ -1164,7 +1307,7 @@ export class ArenaEngine {
     f.castTimer = 0;
     f.castMove = null;
     f.dashTimer = 0;
-    f.specialChargeTimer = 0;
+    this.resetSpecialCharge(f);
     this.syncFighterProfile(f);
 
     const next = this.getActiveMember(f);
@@ -1176,6 +1319,7 @@ export class ArenaEngine {
   }
 
   private performDash(f: Fighter, dirX: number, dirY: number): void {
+    this.resetSpecialCharge(f);
     const member = this.getActiveMember(f);
     const len = Math.hypot(dirX, dirY) || 1;
     const dx = dirX / len;
@@ -1417,6 +1561,7 @@ export class ArenaEngine {
       this.spawnBurst(ox, oy, move.color, 6, 145, 'spark');
     }
 
+    const attackTier = getAttackTier(move, chargeMult);
     const pushAtk = (partial: Partial<ActiveAttack> & { x: number; y: number; duration: number; radius: number }) => {
       const isMovingBlast = Boolean(partial.vx || partial.vy);
       const scaledDuration = isMovingBlast ? partial.duration * 1.45 : partial.duration;
@@ -1424,6 +1569,7 @@ export class ArenaEngine {
         id: this.nextEntityId++,
         owner: f.side,
         move,
+        tier: attackTier,
         originX: f.x,
         originY: f.y,
         vx: 0,
@@ -1968,19 +2114,190 @@ export class ArenaEngine {
         atk.y = ownerFighter.y;
       }
 
-      // Hit check against opponent
-      if (this.checkAttackHit(atk, targetFighter)) {
-        this.applyAttackHit(atk, ownerFighter, targetFighter);
-        if (isOrbPattern || atk.move.archetype === 'projectile') {
-          this.attacks.splice(i, 1);
-          continue;
-        }
-      }
-
       if (atk.elapsed >= atk.duration) {
         this.attacks.splice(i, 1);
       }
     }
+
+    // Attack Power Hierarchy: stronger attacks trump weaker ones; same-tier attacks CLASH EXPLODE!
+    this.resolveAttackClashes();
+
+    // Hit checks against fighters for all surviving attacks
+    for (let i = this.attacks.length - 1; i >= 0; i--) {
+      const atk = this.attacks[i];
+      const ownerFighter = atk.owner === 'player' ? this.player : this.enemy;
+      const targetFighter = atk.owner === 'player' ? this.enemy : this.player;
+      const isOrbPattern =
+        atk.pattern === 'single_blast' ||
+        atk.pattern === 'twin_helix' ||
+        atk.pattern === 'cross4' ||
+        atk.pattern === 'cone_horiz' ||
+        atk.pattern === 'homing_30' ||
+        atk.pattern === 'nova_ring' ||
+        atk.pattern === 'guided_barrage' ||
+        atk.pattern === 'spiral_vortex';
+
+      if (this.checkAttackHit(atk, targetFighter)) {
+        this.applyAttackHit(atk, ownerFighter, targetFighter);
+        if (isOrbPattern || atk.move.archetype === 'projectile') {
+          this.attacks.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  private resolveAttackClashes(): void {
+    const n = this.attacks.length;
+    if (n < 2) return;
+    const destroyed = new Set<number>();
+
+    for (let i = 0; i < n; i++) {
+      const a = this.attacks[i];
+      if (destroyed.has(a.id) || !this.isClashableAttack(a)) continue;
+
+      for (let j = i + 1; j < n; j++) {
+        const b = this.attacks[j];
+        if (b.owner === a.owner || destroyed.has(b.id) || !this.isClashableAttack(b)) continue;
+
+        const hitPt = this.getAttackCollisionPoint(a, b);
+        if (!hitPt) continue;
+
+        if (a.tier > b.tier) {
+          // Stronger attack nullifies/trumps the weaker attack!
+          destroyed.add(b.id);
+          arenaSfx.attackTrumped();
+          this.spawnShockRing(hitPt.x, hitPt.y, a.move.coreColor, 8, Math.max(30, b.radius * 1.8), 0.24);
+          this.spawnBurst(hitPt.x, hitPt.y, b.move.color, 12, 165, 'spark');
+          this.spawnFloatingText(hitPt.x, hitPt.y - 24, 'TRUMPED!', a.move.coreColor, 1.05);
+        } else if (b.tier > a.tier) {
+          destroyed.add(a.id);
+          arenaSfx.attackTrumped();
+          this.spawnShockRing(hitPt.x, hitPt.y, b.move.coreColor, 8, Math.max(30, a.radius * 1.8), 0.24);
+          this.spawnBurst(hitPt.x, hitPt.y, a.move.color, 12, 165, 'spark');
+          this.spawnFloatingText(hitPt.x, hitPt.y - 24, 'TRUMPED!', b.move.coreColor, 1.05);
+          break;
+        } else {
+          // Same power tier -> MASSIVE CLASH EXPLOSION (ElevenLabs SFX + Big Explosion VFX!)
+          destroyed.add(a.id);
+          destroyed.add(b.id);
+          arenaSfx.clashExplosion();
+          this.spawnVfxBurst('big-explosion', hitPt.x, hitPt.y, 1.25 + a.tier * 0.2, 0, true);
+          this.spawnShockRing(hitPt.x, hitPt.y, '#fde047', 12, 72 + a.tier * 18, 0.36);
+          this.spawnShockRing(hitPt.x, hitPt.y, '#ffffff', 6, 46 + a.tier * 12, 0.26);
+          this.spawnBurst(hitPt.x, hitPt.y, '#fde047', 22, 240, 'spark');
+          this.spawnBurst(hitPt.x, hitPt.y, a.move.color, 10, 175, 'smoke');
+          this.decals.push({
+            x: hitPt.x,
+            y: hitPt.y,
+            radius: 32 + a.tier * 8,
+            kind: 'crater',
+            color: '#f97316',
+            life: 6.0,
+            maxLife: 6.0,
+            seed: Math.random() * 100,
+          });
+          this.shakeIntensity = Math.max(this.shakeIntensity, 10 + a.tier * 3);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.065);
+          this.camZoomKick = Math.max(this.camZoomKick, 0.045);
+          this.spawnFloatingText(hitPt.x, hitPt.y - 30, 'CLASH!!', '#fde047', 1.45);
+          break;
+        }
+      }
+    }
+
+    if (destroyed.size > 0) {
+      for (let i = this.attacks.length - 1; i >= 0; i--) {
+        if (destroyed.has(this.attacks[i].id)) {
+          this.attacks.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  private isClashableAttack(atk: ActiveAttack): boolean {
+    if (atk.move.archetype === 'teleport') return false;
+    if (atk.pattern === 'sky_drop' || atk.pattern === 'area_eruption') {
+      const delay = atk.skyFallDelay ?? 1.1;
+      return atk.elapsed >= delay;
+    }
+    return true;
+  }
+
+  private getAttackEffectiveRadius(atk: ActiveAttack): number {
+    if (atk.move.archetype === 'aoe') {
+      const progress = Math.min(1, atk.elapsed / Math.max(0.05, atk.duration));
+      return atk.radius * (0.35 + 0.65 * progress);
+    }
+    if (atk.move.archetype === 'cone') {
+      return atk.radius * Math.min(1, atk.elapsed / CONE_EXTEND_SEC);
+    }
+    return atk.radius;
+  }
+
+  private getAttackCollisionPoint(a: ActiveAttack, b: ActiveAttack): { x: number; y: number } | null {
+    const aBeam = a.move.archetype === 'beam';
+    const bBeam = b.move.archetype === 'beam';
+
+    if (aBeam && bBeam) {
+      const lenA = a.length * Math.min(1, a.elapsed / BEAM_EXTEND_SEC);
+      const lenB = b.length * Math.min(1, b.elapsed / BEAM_EXTEND_SEC);
+      const steps = 6;
+      const threshold = a.radius + b.radius + 6;
+      for (let sa = 1; sa <= steps; sa++) {
+        const ax = a.originX + a.dirX * ((lenA * sa) / steps);
+        const ay = a.originY + a.dirY * ((lenA * sa) / steps);
+        const dx = ax - b.originX;
+        const dy = ay - b.originY;
+        const proj = Math.max(0, Math.min(lenB, dx * b.dirX + dy * b.dirY));
+        const cx = b.originX + b.dirX * proj;
+        const cy = b.originY + b.dirY * proj;
+        if (Math.hypot(ax - cx, ay - cy) <= threshold) {
+          return { x: (ax + cx) * 0.5, y: (ay + cy) * 0.5 };
+        }
+      }
+      return null;
+    }
+
+    if (aBeam || bBeam) {
+      const beam = aBeam ? a : b;
+      const other = aBeam ? b : a;
+      const len = beam.length * Math.min(1, beam.elapsed / BEAM_EXTEND_SEC);
+      if (len < 8) return null;
+      const dx = other.x - beam.originX;
+      const dy = other.y - beam.originY;
+      const proj = Math.max(0, Math.min(len, dx * beam.dirX + dy * beam.dirY));
+      const cx = beam.originX + beam.dirX * proj;
+      const cy = beam.originY + beam.dirY * proj;
+      const otherR = this.getAttackEffectiveRadius(other);
+      if (Math.hypot(other.x - cx, other.y - cy) <= beam.radius + otherR + 4) {
+        return { x: (other.x + cx) * 0.5, y: (other.y + cy) * 0.5 };
+      }
+      return null;
+    }
+
+    if (a.move.archetype === 'cone' || b.move.archetype === 'cone') {
+      const cone = a.move.archetype === 'cone' ? a : b;
+      const other = a.move.archetype === 'cone' ? b : a;
+      const curR = this.getAttackEffectiveRadius(cone);
+      const otherR = this.getAttackEffectiveRadius(other);
+      const dx = other.x - cone.originX;
+      const dy = other.y - cone.originY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > curR + otherR) return null;
+      const dot = (dx / Math.max(1, dist)) * cone.dirX + (dy / Math.max(1, dist)) * cone.dirY;
+      const halfAngle = cone.move.coneAngle ?? 0.52;
+      if (dot >= Math.cos(halfAngle + 0.12)) {
+        return { x: other.x, y: other.y };
+      }
+      return null;
+    }
+
+    const rA = this.getAttackEffectiveRadius(a);
+    const rB = this.getAttackEffectiveRadius(b);
+    if (Math.hypot(a.x - b.x, a.y - b.y) <= rA + rB + 4) {
+      return { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+    }
+    return null;
   }
 
   private checkAttackHit(atk: ActiveAttack, target: Fighter): boolean {
@@ -2213,6 +2530,7 @@ export class ArenaEngine {
           id: this.nextEntityId++,
           owner: c.owner,
           move: mv,
+          tier: 1,
           pattern: 'single_blast',
           x: c.x + c.facingX * 16,
           y: c.y + c.facingY * 16,
@@ -2901,7 +3219,8 @@ export class ArenaEngine {
     }
 
     // Actual Pokémon animated sprite at exact Pokédex scale!
-    const chargeRatio = Math.min(1, f.specialChargeTimer / MAX_SPECIAL_CHARGE_SEC);
+    const chargeReq = Math.max(0.1, f.specialChargeRequired || 2.0);
+    const chargeRatio = f.specialChargeSlot !== null ? Math.min(1, f.specialChargeTimer / chargeReq) : 0;
     drawPokemonSprite(ctx, {
       species,
       x: f.x,
@@ -2913,7 +3232,7 @@ export class ArenaEngine {
       animState: f.animState,
       animStateTime: f.animStateTime,
       isMoving: f.isMoving,
-      isCharging: f.isChargingEnergy || f.specialChargeTimer > 0.15,
+      isCharging: f.isChargingEnergy || f.specialChargeSlot !== null,
       chargeRatio: f.isChargingEnergy ? Math.max(0.6, chargeRatio) : chargeRatio,
       isCasting: f.castTimer > 0,
       castColor: f.castMove?.color,
@@ -2956,6 +3275,32 @@ export class ArenaEngine {
             : '#f87171'
         : '#fb7185';
     ctx.fillRect(barX, barY, barW * hpRatio, barH);
+
+    // Floating Special Charge gauge right above HP bar (visible for both Player & Enemy!)
+    if (f.specialChargeSlot !== null && f.specialChargeRequired > 0) {
+      const mv = this.getMoveDef(species, f.specialChargeSlot);
+      const isReady = f.specialChargeTimer >= f.specialChargeRequired;
+      const cBarW = Math.max(barW, 56);
+      const cBarH = 5;
+      const cBarX = f.x - cBarW / 2;
+      const cBarY = barY - 10;
+
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+      ctx.fillRect(cBarX - 1, cBarY - 1, cBarW + 2, cBarH + 2);
+      ctx.fillStyle = isReady ? '#fde047' : mv.color;
+      ctx.fillRect(cBarX, cBarY, cBarW * chargeRatio, cBarH);
+
+      ctx.font = '800 10px "Space Grotesk", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.9)';
+      const label = isReady
+        ? 'READY!'
+        : `${mv.name.slice(0, 10)} ${f.specialChargeTimer.toFixed(1)}/${f.specialChargeRequired.toFixed(1)}s`;
+      ctx.strokeText(label, f.x, cBarY - 4);
+      ctx.fillStyle = isReady ? '#fef08a' : '#e2e8f0';
+      ctx.fillText(label, f.x, cBarY - 4);
+    }
     ctx.restore();
   }
 
@@ -3066,7 +3411,21 @@ export class ArenaEngine {
         canTeleportDash: this.player.canTeleportDash,
         powerTierLabel: pPower.tierLabel,
         isChargingEnergy: this.player.isChargingEnergy,
-        specialChargeRatio: Math.min(1, this.player.specialChargeTimer / MAX_SPECIAL_CHARGE_SEC),
+        specialChargeRatio:
+          this.player.specialChargeSlot !== null && this.player.specialChargeRequired > 0
+            ? Math.min(1, this.player.specialChargeTimer / this.player.specialChargeRequired)
+            : 0,
+        specialChargeSec: this.player.specialChargeTimer,
+        specialChargeRequiredSec:
+          this.player.specialChargeSlot !== null
+            ? this.player.specialChargeRequired
+            : getMoveRequiredChargeSec(
+                this.getMoveDef(pActive.species, this.player.selectedSpecialSlot),
+                this.player.selectedSpecialSlot,
+              ),
+        specialChargeReady:
+          this.player.specialChargeSlot !== null &&
+          this.player.specialChargeTimer >= this.player.specialChargeRequired,
         selectedSpecialSlot: this.player.selectedSpecialSlot,
         ninjaArt: this.player.ninjaArt,
         ninjaArtCooldown: this.player.ninjaArtCooldown,
@@ -3086,6 +3445,8 @@ export class ArenaEngine {
           const mv = this.getMoveDef(pActive.species, slot);
           const mpCost = getEffectiveMoveMpCost(mv, slot);
           const maxCooldown = getEffectiveMoveCooldown(mv, slot, pActive.species);
+          const chargeSec = getMoveRequiredChargeSec(mv, slot);
+          const tier = getAttackTier(mv, 1.0);
           return {
             id: mv.id,
             name: mv.name,
@@ -3093,6 +3454,8 @@ export class ArenaEngine {
             mpCost,
             cooldown: pActive.cooldowns[slot],
             maxCooldown,
+            chargeSec,
+            tier,
             canAfford: pActive.mp >= mpCost,
             pattern: getMoveSpecialPattern(mv) ?? 'single_blast',
           };

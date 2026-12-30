@@ -1,16 +1,31 @@
 /**
- * Lightweight procedural Web Audio SFX + seamless looping BGM engine for Pokémon Arena.
- * Unlocks cleanly on first user gesture and plays `public/audio/bgm-cyberpunk.mp3`
- * on a sample-accurate zero-gap Web Audio loop with subtle crossfade at the seam.
+ * Lightweight procedural Web Audio SFX + rotating seamless-loop BGM engine for Pokémon Arena.
+ * Rotates across 4 ElevenLabs 80s dark synthwave tracks (one per battle, new song every match)
+ * and plays the ElevenLabs energy-clash explosion SFX on same-tier attack clashes.
  */
+const BGM_TRACKS = [
+  './audio/bgm-cyberpunk.mp3',
+  './audio/bgm-neon-pulse.mp3',
+  './audio/bgm-upside-down.mp3',
+  './audio/bgm-arcade-overdrive.mp3',
+] as const;
+
+const CLASH_EXPLOSION_URL = './audio/sfx-clash-explosion.mp3';
+
 class ArenaSfx {
   private ctx: AudioContext | null = null;
   private muted = false;
-  private bgmBuffer: AudioBuffer | null = null;
-  private bgmLoading = false;
+  private bgmCache = new Map<string, AudioBuffer>();
+  private bgmOrder: string[] = [];
+  private bgmOrderIdx = -1;
+  private currentBgmUrl: string | null = null;
+  private bgmRequestId = 0;
   private bgmSource: AudioBufferSourceNode | null = null;
   private bgmGain: GainNode | null = null;
   private bgmWanted = false;
+
+  private clashBuffer: AudioBuffer | null = null;
+  private clashLoading = false;
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -23,15 +38,70 @@ class ArenaSfx {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    if (this.ctx && !this.clashBuffer && !this.clashLoading) {
+      this.preloadClashSfx(this.ctx);
+    }
     return this.ctx;
   }
 
+  private preloadClashSfx(ctx: AudioContext): void {
+    this.clashLoading = true;
+    void (async () => {
+      try {
+        const res = await fetch(CLASH_EXPLOSION_URL);
+        if (!res.ok) {
+          this.clashLoading = false;
+          return;
+        }
+        const arr = await res.arrayBuffer();
+        this.clashBuffer = await ctx.decodeAudioData(arr);
+      } catch {
+        // Fallback procedural explosion remains active
+      } finally {
+        this.clashLoading = false;
+      }
+    })();
+  }
+
+  private pickNextBattleTrack(): string {
+    if (this.bgmOrder.length === 0 || this.bgmOrderIdx + 1 >= this.bgmOrder.length) {
+      const prev = this.currentBgmUrl;
+      const shuffled = [...BGM_TRACKS];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      // Guarantee we never repeat the immediately previous battle's track
+      if (prev && shuffled.length > 1 && shuffled[0] === prev) {
+        [shuffled[0], shuffled[1]] = [shuffled[1], shuffled[0]];
+      }
+      this.bgmOrder = shuffled;
+      this.bgmOrderIdx = 0;
+    } else {
+      this.bgmOrderIdx++;
+    }
+    return this.bgmOrder[this.bgmOrderIdx];
+  }
+
   /**
-   * Starts the looping Stranger Things / cyberpunk synthwave background track.
-   * Safe to call on any user interaction; uses Web Audio PCM loop for a zero-gap seam.
+   * Starts a fresh battle track — rotates to a new song on every battle and loops it seamlessly.
+   */
+  public startBattleBgm(): void {
+    this.currentBgmUrl = this.pickNextBattleTrack();
+    this.bgmWanted = true;
+    this.stopBgmNode();
+    if (this.muted) return;
+    this.playTrackUrl(this.currentBgmUrl);
+  }
+
+  /**
+   * Resumes the current battle track (or starts one if none has been selected yet).
    */
   public startBgm(): void {
     this.bgmWanted = true;
+    if (!this.currentBgmUrl) {
+      this.currentBgmUrl = this.pickNextBattleTrack();
+    }
     if (this.muted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -40,31 +110,35 @@ class ArenaSfx {
       if (this.bgmGain) this.bgmGain.gain.setTargetAtTime(0.28, ctx.currentTime, 0.15);
       return;
     }
+    this.playTrackUrl(this.currentBgmUrl);
+  }
 
-    if (this.bgmBuffer) {
-      this.playBgmBuffer(ctx, this.bgmBuffer);
+  private playTrackUrl(url: string): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const cached = this.bgmCache.get(url);
+    if (cached) {
+      this.stopBgmNode();
+      this.playBgmBuffer(ctx, cached);
       return;
     }
 
-    if (this.bgmLoading) return;
-    this.bgmLoading = true;
+    const reqId = ++this.bgmRequestId;
     void (async () => {
       try {
-        const res = await fetch('./audio/bgm-cyberpunk.mp3');
-        if (!res.ok) {
-          this.bgmLoading = false;
-          return;
-        }
+        const res = await fetch(url);
+        if (!res.ok) return;
         const arr = await res.arrayBuffer();
         const decoded = await ctx.decodeAudioData(arr);
-        // Bake a subtle 0.6s crossfade at the tail->head seam for an imperceptible loop!
-        this.bgmBuffer = this.makeSeamlessLoopBuffer(ctx, decoded, 0.6);
-        this.bgmLoading = false;
-        if (this.bgmWanted && !this.muted && !this.bgmSource) {
-          this.playBgmBuffer(ctx, this.bgmBuffer);
+        const seamless = this.makeSeamlessLoopBuffer(ctx, decoded, 0.6);
+        this.bgmCache.set(url, seamless);
+        if (this.bgmWanted && !this.muted && this.bgmRequestId === reqId) {
+          this.stopBgmNode();
+          this.playBgmBuffer(ctx, seamless);
         }
       } catch {
-        this.bgmLoading = false;
+        // Ignore fetch/decode errors cleanly
       }
     })();
   }
@@ -268,6 +342,41 @@ class ArenaSfx {
 
   public uiClick(): void {
     this.playTone(640, 780, 0.05, 'sine', 0.06);
+  }
+
+  public chargeReady(): void {
+    this.playTone(523.25, 1046.5, 0.16, 'triangle', 0.12);
+    this.playTone(783.99, 1318.5, 0.18, 'sine', 0.09, 0.05);
+  }
+
+  public attackTrumped(): void {
+    this.playTone(420, 140, 0.14, 'sawtooth', 0.11);
+    this.playNoise(0.12, 0.1, 1600);
+  }
+
+  /**
+   * Plays the ElevenLabs-generated anime energy-clash explosion SFX when two
+   * attacks of the same power tier collide!
+   */
+  public clashExplosion(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    if (this.clashBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.clashBuffer;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.62, ctx.currentTime);
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(0);
+      return;
+    }
+
+    // Fallback punchy layered boom while MP3 is still decoding
+    this.playTone(160, 36, 0.45, 'sawtooth', 0.22);
+    this.playNoise(0.38, 0.2, 850);
+    this.playTone(520, 180, 0.22, 'square', 0.1, 0.03);
   }
 }
 

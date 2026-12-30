@@ -434,7 +434,7 @@ function startNewMatch(
   gauntletStreak: number,
   carryOverTeam: TeamMemberState[] | null,
 ): void {
-  arenaSfx.startBgm();
+  arenaSfx.startBattleBgm();
   const size = teamSize();
   const arenaId: ArenaId =
     state.arenaChoice === 'random' ? pickRandomArenaId() : state.arenaChoice;
@@ -764,15 +764,16 @@ function updateBattleHud(hud: HudSnapshot): void {
     btnBasic.classList.toggle('on-cd', basicMove.cooldown > 0.05 || !basicMove.canAfford);
   }
   if (spcSub && spcMove) {
-    spcSub.textContent =
-      hud.player.specialChargeRatio > 0.18
-        ? `CHG ${Math.round(hud.player.specialChargeRatio * 100)}%`
+    spcSub.textContent = hud.player.specialChargeReady
+      ? 'RELEASE!'
+      : hud.player.specialChargeRatio > 0.02
+        ? `${hud.player.specialChargeSec.toFixed(1)}/${hud.player.specialChargeRequiredSec.toFixed(1)}s`
         : spcMove.cooldown > 0.05
           ? `${spcMove.cooldown.toFixed(1)}s`
-          : spcMove.name;
+          : `${spcMove.name} (${spcMove.chargeSec.toFixed(1)}s)`;
   }
   if (btnSpc) {
-    btnSpc.classList.toggle('charging', hud.player.specialChargeRatio > 0.18);
+    btnSpc.classList.toggle('charging', hud.player.specialChargeRatio > 0.02);
     if (spcMove) btnSpc.classList.toggle('on-cd', spcMove.cooldown > 0.05 || !spcMove.canAfford);
   }
   if (chgSub) {
@@ -818,11 +819,11 @@ function updateBattleHud(hud: HudSnapshot): void {
             const isSelected = hud.player.selectedSpecialSlot === slot;
             const onCd = m.cooldown > 0.05;
             return `
-              <button class="spc-chip ${isSelected ? 'selected' : ''} ${onCd || !m.canAfford ? 'dim' : ''}" id="spc-chip-${slot}" data-select-special="${slot}">
+              <button class="spc-chip ${isSelected ? 'selected' : ''} ${onCd || !m.canAfford ? 'dim' : ''}" id="spc-chip-${slot}" data-select-special="${slot}" title="Tier ${m.tier} • Charge ${m.chargeSec.toFixed(1)}s • ${m.mpCost} EN">
                 <span class="spc-dot" style="background:${typeColor}"></span>
                 <span class="spc-chip-key">[${slot + 1}]</span>
                 <span class="spc-chip-name">${escapeHtml(m.name)}</span>
-                <span class="spc-chip-cost" id="spc-chip-cost-${slot}">${onCd ? `${m.cooldown.toFixed(1)}s` : `${m.mpCost}EN`}</span>
+                <span class="spc-chip-cost" id="spc-chip-cost-${slot}">${onCd ? `${m.cooldown.toFixed(1)}s` : `T${m.tier} • ${m.chargeSec.toFixed(1)}s • ${m.mpCost}EN`}</span>
               </button>
             `;
           })
@@ -864,7 +865,7 @@ function updateBattleHud(hud: HudSnapshot): void {
         chip.classList.toggle('dim', onCd || !m.canAfford);
       }
       if (costEl) {
-        costEl.textContent = onCd ? `${m.cooldown.toFixed(1)}s` : `${m.mpCost}EN`;
+        costEl.textContent = onCd ? `${m.cooldown.toFixed(1)}s` : `T${m.tier} • ${m.chargeSec.toFixed(1)}s • ${m.mpCost}EN`;
       }
     }
     if (hud.player.team.length > 1) {

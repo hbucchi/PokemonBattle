@@ -73,6 +73,9 @@ export interface Fighter {
   isMoving: boolean;
   isChargingEnergy: boolean;
   specialChargeTimer: number;
+  specialChargeSlot: number | null;
+  specialChargeRequired: number;
+  specialAutoChannel: boolean;
   specialFullBurstDone: boolean;
   hitFlashTimer: number;
   invulnTimer: number;
@@ -108,10 +111,13 @@ export interface Fighter {
   }>;
 }
 
+export type AttackTier = 1 | 2 | 3 | 4;
+
 export interface ActiveAttack {
   id: number;
   owner: 'player' | 'enemy';
   move: MoveDef;
+  tier: AttackTier;
   pattern?: MovePattern;
   x: number;
   y: number;
@@ -264,6 +270,9 @@ export interface HudSnapshot {
     powerTierLabel: string;
     isChargingEnergy: boolean;
     specialChargeRatio: number;
+    specialChargeSec: number;
+    specialChargeRequiredSec: number;
+    specialChargeReady: boolean;
     selectedSpecialSlot: number;
     ninjaArt: NinjaArtKind;
     ninjaArtCooldown: number;
@@ -286,6 +295,8 @@ export interface HudSnapshot {
       mpCost: number;
       cooldown: number;
       maxCooldown: number;
+      chargeSec: number;
+      tier: AttackTier;
       canAfford: boolean;
       pattern: MovePattern;
     }>;
