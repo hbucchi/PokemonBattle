@@ -87,8 +87,8 @@ function resolveImpactPixelFx(elem: ElementVfxKey): PixelFxId {
   }
 }
 
-export function preloadVfxSprites(): void {
-  preloadPixelFx();
+export function preloadVfxSprites(types?: string[]): void {
+  preloadPixelFx(types);
   getVfxSheet('vfx_fire');
   getVfxSheet('vfx_water');
   getVfxSheet('vfx_grass');
@@ -99,6 +99,32 @@ export function preloadVfxSprites(): void {
       getVfxSheet(`vfx_drop_${elem}`);
     }
   }
+}
+
+const glowSpriteCache = new Map<string, HTMLCanvasElement>();
+
+/**
+ * Returns a pre-baked 64x64 radial glow canvas for (innerColor, outerColor),
+ * avoiding per-frame ctx.createRadialGradient() allocations on the hot render path.
+ */
+export function getCachedGlowSprite(innerColor: string, outerColor: string): HTMLCanvasElement {
+  const key = `${innerColor}|${outerColor}`;
+  const cached = glowSpriteCache.get(key);
+  if (cached) return cached;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d');
+  if (g) {
+    const grad = g.createRadialGradient(32, 32, 3, 32, 32, 32);
+    grad.addColorStop(0, innerColor);
+    grad.addColorStop(0.45, outerColor);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+  }
+  glowSpriteCache.set(key, c);
+  return c;
 }
 
 /**
@@ -112,15 +138,9 @@ export function drawGroundDecal(ctx: CanvasRenderingContext2D, d: GroundDecal): 
   ctx.scale(1, 0.62); // Isometric arena floor perspective
 
   if (d.kind === 'scorch') {
-    const grad = ctx.createRadialGradient(0, 0, d.radius * 0.1, 0, 0, d.radius);
-    grad.addColorStop(0, 'rgba(15, 23, 42, 0.62)');
-    grad.addColorStop(0.55, 'rgba(124, 45, 18, 0.42)');
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    const glow = getCachedGlowSprite('rgba(15, 23, 42, 0.68)', 'rgba(124, 45, 18, 0.42)');
     ctx.globalAlpha = alpha * 0.8;
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, d.radius, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.drawImage(glow, -d.radius, -d.radius, d.radius * 2, d.radius * 2);
   } else if (d.kind === 'frost') {
     ctx.globalAlpha = alpha * 0.68;
     ctx.strokeStyle = '#bae6fd';
@@ -328,20 +348,13 @@ function drawElementalOrbEffect(
   // Scale visibly with Pokémon power tier + charge level!
   const sz = Math.max(18, Math.min(62, a.radius * 2.45 * chargeVisualScale * (0.85 + pScale * 0.15)));
 
-  // Soft additive elemental bloom behind projectile
+  // Soft additive elemental bloom behind projectile (cached glow sprite, zero per-frame gradient!)
+  const glow = getCachedGlowSprite(a.move.coreColor, a.move.color);
+  const glowR = sz * 0.78;
   ctx.save();
-  ctx.translate(a.x, a.y);
   ctx.globalCompositeOperation = 'lighter';
-  const grad = ctx.createRadialGradient(0, 0, sz * 0.08, 0, 0, sz * 0.78);
-  grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(0.32, a.move.coreColor);
-  grad.addColorStop(0.68, a.move.color);
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.globalAlpha = Math.min(0.85, alpha * 0.62);
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(0, 0, sz * 0.78, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.drawImage(glow, a.x - glowR, a.y - glowR, glowR * 2, glowR * 2);
   ctx.restore();
 
   // Preferred: real multi-frame animated PixelFX power attack sprite sheet!

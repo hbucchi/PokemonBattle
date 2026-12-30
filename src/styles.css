@@ -68,12 +68,13 @@ input {
 
 /* ==================== LOBBY SCREEN ==================== */
 .lobby {
-  display: grid;
-  grid-template-rows: auto auto 1fr;
-  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  height: auto;
   max-width: 1320px;
   margin: 0 auto;
-  padding: 16px 22px 18px;
+  padding: 16px 22px 32px;
   gap: 14px;
 }
 
@@ -222,19 +223,17 @@ input {
 .lobby-body {
   display: grid;
   grid-template-columns: 330px 1fr;
+  align-items: start;
   gap: 16px;
-  min-height: 0;
 }
 
 .panel {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden;
 }
 
 /* Left Panel: Teams & Launch */
@@ -242,29 +241,14 @@ input {
   padding: 14px;
   gap: 12px;
   justify-content: flex-start;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .teams-scroll {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
-  padding-right: 4px;
-}
-
-.teams-scroll::-webkit-scrollbar {
-  width: 6px;
-}
-
-.teams-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.4);
-  border-radius: 999px;
+  overflow: visible;
 }
 
 .teams-footer {
@@ -546,6 +530,7 @@ input {
 .roster-grid {
   flex: 1;
   min-height: 0;
+  max-height: 68vh;
   overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(134px, 1fr));
@@ -660,7 +645,7 @@ input {
   border: 1px solid var(--border);
   border-radius: 13px;
   padding: 9px 12px;
-  backdrop-filter: blur(10px);
+  /* blur removed for 60fps canvas performance */
   display: flex;
   align-items: center;
   gap: 10px;
@@ -784,7 +769,7 @@ input {
   display: flex;
   align-items: center;
   gap: 10px;
-  backdrop-filter: blur(10px);
+  /* blur removed for 60fps canvas performance */
 }
 
 .hud-center-btns {
@@ -818,7 +803,7 @@ input {
   border-radius: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  backdrop-filter: blur(10px);
+  /* blur removed for 60fps canvas performance */
   text-align: left;
   cursor: pointer;
   overflow: hidden;
@@ -885,7 +870,7 @@ input {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 8px 12px;
-  backdrop-filter: blur(10px);
+  /* blur removed for 60fps canvas performance */
   pointer-events: auto;
   cursor: pointer;
 }
@@ -930,7 +915,7 @@ input {
   border-radius: 11px;
   background: var(--surface);
   border: 1px solid var(--border);
-  backdrop-filter: blur(10px);
+  /* blur removed for 60fps canvas performance */
   cursor: pointer;
   transition: border-color 0.15s;
 }
@@ -990,7 +975,7 @@ input {
   position: absolute;
   inset: 0;
   background: rgba(2, 6, 23, 0.74);
-  backdrop-filter: blur(8px);
+  /* blur removed for 60fps canvas performance */
   display: grid;
   place-items: center;
   z-index: 20;
@@ -1132,6 +1117,9 @@ input {
   }
 
   .panel {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     overflow: visible;
     min-height: auto;
   }
@@ -1402,7 +1390,7 @@ input {
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.86);
   border: 1px solid var(--border);
-  backdrop-filter: blur(8px);
+  /* blur removed for 60fps canvas performance */
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;

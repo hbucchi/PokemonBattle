@@ -394,19 +394,19 @@ function renderLobby(): void {
     });
   });
 
-  appEl.querySelectorAll<HTMLElement>('[data-species]').forEach((card) => {
-    card.addEventListener('click', () => {
-      const speciesId = card.dataset.species!;
-      arenaSfx.uiClick();
-      if (state.selectingSide === 'player') {
-        state.playerTeam[state.selectingSlot] = speciesId;
-        state.selectingSlot = (state.selectingSlot + 1) % teamSize();
-      } else {
-        state.enemyTeam[state.selectingSlot] = speciesId;
-        state.selectingSlot = (state.selectingSlot + 1) % teamSize();
-      }
-      renderLobby();
-    });
+  document.getElementById('roster-grid')?.addEventListener('click', (e) => {
+    const card = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-species]');
+    if (!card?.dataset.species) return;
+    const speciesId = card.dataset.species;
+    arenaSfx.uiClick();
+    if (state.selectingSide === 'player') {
+      state.playerTeam[state.selectingSlot] = speciesId;
+      state.selectingSlot = (state.selectingSlot + 1) % teamSize();
+    } else {
+      state.enemyTeam[state.selectingSlot] = speciesId;
+      state.selectingSlot = (state.selectingSlot + 1) % teamSize();
+    }
+    renderLobby();
   });
 
   document.getElementById('btn-start')?.addEventListener('click', () => {
@@ -615,6 +615,10 @@ function startNewMatch(
     stickEl.addEventListener('pointercancel', resetStick);
   }
 
+  hudTopStructKey = '';
+  hudBottomStructKey = '';
+  hudPausedState = null;
+
   engine = new ArenaEngine(
     canvas,
     currentConfig,
@@ -633,6 +637,10 @@ function startNewMatch(
   );
 }
 
+let hudTopStructKey = '';
+let hudBottomStructKey = '';
+let hudPausedState: boolean | null = null;
+
 function updateBattleHud(hud: HudSnapshot): void {
   const topEl = document.getElementById('hud-top');
   const centerBottomEl = document.getElementById('hud-center-bottom');
@@ -644,70 +652,93 @@ function updateBattleHud(hud: HudSnapshot): void {
   const pMpPct = Math.max(0, Math.min(100, (hud.player.mp / hud.player.maxMp) * 100));
   const eHpPct = Math.max(0, Math.min(100, (hud.enemy.hp / hud.enemy.maxHp) * 100));
 
-  topEl.innerHTML = `
-    <div class="fighter-hud">
-      <div class="poke-thumb" style="${spriteThumbStyle(hud.player.speciesId)}"></div>
-      <div class="fighter-hud-body">
-        <div class="fighter-hud-row">
-          <span class="fighter-hud-name">${escapeHtml(hud.player.name)} <span class="tier-tag">${hud.player.powerTierLabel}</span></span>
-          <span class="fighter-hud-hp-text">${hud.player.hp} / ${hud.player.maxHp}</span>
+  // Only rebuild Top HUD DOM when fighter/team/pause/mute structure actually changes!
+  const pFaintMask = hud.player.team.map((m) => (m.fainted ? '1' : '0')).join('');
+  const eFaintMask = hud.enemy.team.map((m) => (m.fainted ? '1' : '0')).join('');
+  const topKey = `${hud.player.speciesId}|${hud.player.activeIndex}|${pFaintMask}|${hud.enemy.speciesId}|${hud.enemy.activeIndex}|${eFaintMask}|${hud.paused}|${arenaSfx.isMuted()}|${hud.gauntletRound}`;
+
+  if (topKey !== hudTopStructKey) {
+    hudTopStructKey = topKey;
+    topEl.innerHTML = `
+      <div class="fighter-hud">
+        <div class="poke-thumb" style="${spriteThumbStyle(hud.player.speciesId)}"></div>
+        <div class="fighter-hud-body">
+          <div class="fighter-hud-row">
+            <span class="fighter-hud-name">${escapeHtml(hud.player.name)} <span class="tier-tag">${hud.player.powerTierLabel}</span></span>
+            <span class="fighter-hud-hp-text" id="hud-p-hp-text">${hud.player.hp} / ${hud.player.maxHp}</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill hp-player" id="hud-p-hp-fill" style="width:${pHpPct}%"></div></div>
+          <div class="bar-track mp-track"><div class="bar-fill mp-fill" id="hud-p-mp-fill" style="width:${pMpPct}%"></div></div>
+          ${
+            hud.player.team.length > 1
+              ? `<div class="team-pips">${hud.player.team
+                  .map(
+                    (m, i) =>
+                      `<span class="team-pip ${i === hud.player.activeIndex ? 'active' : ''} ${m.fainted ? 'fainted' : ''}" title="${escapeHtml(m.name)}"></span>`,
+                  )
+                  .join('')}</div>`
+              : ''
+          }
         </div>
-        <div class="bar-track"><div class="bar-fill hp-player" style="width:${pHpPct}%"></div></div>
-        <div class="bar-track mp-track"><div class="bar-fill mp-fill" style="width:${pMpPct}%"></div></div>
-        ${
-          hud.player.team.length > 1
-            ? `<div class="team-pips">${hud.player.team
-                .map(
-                  (m, i) =>
-                    `<span class="team-pip ${i === hud.player.activeIndex ? 'active' : ''} ${m.fainted ? 'fainted' : ''}" title="${escapeHtml(m.name)}"></span>`,
-                )
-                .join('')}</div>`
-            : ''
-        }
       </div>
-    </div>
 
-    <div class="hud-center">
-      <div class="match-pill">
-        <span>${escapeHtml(hud.arenaName)}</span>
-        <span>•</span>
-        <span>${formatTime(hud.elapsedSec)}</span>
-        ${
-          hud.mode === 'gauntlet'
-            ? `<span>•</span><span style="color:#fde047">Round ${hud.gauntletRound}</span>`
-            : ''
-        }
-      </div>
-      <div class="hud-center-btns">
-        <button class="icon-btn" id="hud-btn-pause">${hud.paused ? 'Resume' : 'Pause'}</button>
-        <button class="icon-btn" id="hud-btn-mute">${arenaSfx.isMuted() ? 'SFX: OFF' : 'SFX: ON'}</button>
-        <button class="icon-btn" id="hud-btn-exit">Lobby</button>
-      </div>
-    </div>
-
-    <div class="fighter-hud enemy">
-      <div class="poke-thumb" style="${spriteThumbStyle(hud.enemy.speciesId)}"></div>
-      <div class="fighter-hud-body">
-        <div class="fighter-hud-row">
-          <span class="fighter-hud-name">${escapeHtml(hud.enemy.name)}</span>
-          <span class="fighter-hud-hp-text">${hud.enemy.hp} / ${hud.enemy.maxHp}</span>
+      <div class="hud-center">
+        <div class="match-pill">
+          <span>${escapeHtml(hud.arenaName)}</span>
+          <span>•</span>
+          <span id="hud-timer">${formatTime(hud.elapsedSec)}</span>
+          ${
+            hud.mode === 'gauntlet'
+              ? `<span>•</span><span style="color:#fde047">Round ${hud.gauntletRound}</span>`
+              : ''
+          }
         </div>
-        <div class="bar-track"><div class="bar-fill hp-enemy" style="width:${eHpPct}%"></div></div>
-        ${
-          hud.enemy.team.length > 1
-            ? `<div class="team-pips">${hud.enemy.team
-                .map(
-                  (m, i) =>
-                    `<span class="team-pip ${i === hud.enemy.activeIndex ? 'active' : ''} ${m.fainted ? 'fainted' : ''}" title="${escapeHtml(m.name)}"></span>`,
-                )
-                .join('')}</div>`
-            : ''
-        }
+        <div class="hud-center-btns">
+          <button class="icon-btn" id="hud-btn-pause">${hud.paused ? 'Resume' : 'Pause'}</button>
+          <button class="icon-btn" id="hud-btn-mute">${arenaSfx.isMuted() ? 'SFX: OFF' : 'SFX: ON'}</button>
+          <button class="icon-btn" id="hud-btn-exit">Lobby</button>
+        </div>
       </div>
-    </div>
-  `;
 
-  cdEl.textContent = hud.countdown > 0 ? String(Math.ceil(hud.countdown)) : '';
+      <div class="fighter-hud enemy">
+        <div class="poke-thumb" style="${spriteThumbStyle(hud.enemy.speciesId)}"></div>
+        <div class="fighter-hud-body">
+          <div class="fighter-hud-row">
+            <span class="fighter-hud-name">${escapeHtml(hud.enemy.name)}</span>
+            <span class="fighter-hud-hp-text" id="hud-e-hp-text">${hud.enemy.hp} / ${hud.enemy.maxHp}</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill hp-enemy" id="hud-e-hp-fill" style="width:${eHpPct}%"></div></div>
+          ${
+            hud.enemy.team.length > 1
+              ? `<div class="team-pips">${hud.enemy.team
+                  .map(
+                    (m, i) =>
+                      `<span class="team-pip ${i === hud.enemy.activeIndex ? 'active' : ''} ${m.fainted ? 'fainted' : ''}" title="${escapeHtml(m.name)}"></span>`,
+                  )
+                  .join('')}</div>`
+              : ''
+          }
+        </div>
+      </div>
+    `;
+  } else {
+    // Fast in-place updates — ZERO innerHTML thrashing!
+    const pHpText = document.getElementById('hud-p-hp-text');
+    const pHpFill = document.getElementById('hud-p-hp-fill');
+    const pMpFill = document.getElementById('hud-p-mp-fill');
+    const eHpText = document.getElementById('hud-e-hp-text');
+    const eHpFill = document.getElementById('hud-e-hp-fill');
+    const timerEl = document.getElementById('hud-timer');
+    if (pHpText) pHpText.textContent = `${hud.player.hp} / ${hud.player.maxHp}`;
+    if (pHpFill) pHpFill.style.width = `${pHpPct}%`;
+    if (pMpFill) pMpFill.style.width = `${pMpPct}%`;
+    if (eHpText) eHpText.textContent = `${hud.enemy.hp} / ${hud.enemy.maxHp}`;
+    if (eHpFill) eHpFill.style.width = `${eHpPct}%`;
+    if (timerEl) timerEl.textContent = formatTime(hud.elapsedSec);
+  }
+
+  const cdStr = hud.countdown > 0 ? String(Math.ceil(hud.countdown)) : '';
+  if (cdEl.textContent !== cdStr) cdEl.textContent = cdStr;
 
   // Update persistent Game Boy Action Diamond labels (zero DOM destruction!)
   const basicMove = hud.player.moves[0];
@@ -762,75 +793,105 @@ function updateBattleHud(hud: HudSnapshot): void {
     btnArt.classList.toggle('on-cd', hud.player.ninjaArtCooldown > 0.05 || hud.player.mp < 24);
   }
 
-  // Bottom-center: Special Move selector chips ([2], [3], [4]) + 3v3 Bench
+  // Bottom-center: Special Move selector chips ([2], [3], [4]) + 3v3 Bench — rebuild ONLY on team/species change!
   const specialMoves = hud.player.moves.slice(1);
-  centerBottomEl.innerHTML = `
-    <div class="special-strip">
-      ${specialMoves
-        .map((m, i) => {
-          const slot = i + 1;
-          const typeColor = TYPE_COLORS[m.type as PokemonType] ?? '#38bdf8';
-          const isSelected = hud.player.selectedSpecialSlot === slot;
-          const onCd = m.cooldown > 0.05;
-          return `
-            <button class="spc-chip ${isSelected ? 'selected' : ''} ${onCd || !m.canAfford ? 'dim' : ''}" data-select-special="${slot}">
-              <span class="spc-dot" style="background:${typeColor}"></span>
-              <span class="spc-chip-key">[${slot + 1}]</span>
-              <span class="spc-chip-name">${escapeHtml(m.name)}</span>
-              <span class="spc-chip-cost">${onCd ? `${m.cooldown.toFixed(1)}s` : `${m.mpCost}EN`}</span>
-            </button>
-          `;
-        })
-        .join('')}
-    </div>
-    ${
-      hud.player.team.length > 1
-        ? `
-      <div class="bench-bar">
-        ${hud.player.team
-          .map((m, idx) => {
-            const pct = Math.max(0, Math.min(100, (m.hp / m.maxHp) * 100));
-            const isAct = idx === hud.player.activeIndex;
+  const bottomKey = `${hud.player.speciesId}|${hud.player.activeIndex}|${pFaintMask}|${hud.player.team.length}`;
+  if (bottomKey !== hudBottomStructKey) {
+    hudBottomStructKey = bottomKey;
+    centerBottomEl.innerHTML = `
+      <div class="special-strip">
+        ${specialMoves
+          .map((m, i) => {
+            const slot = i + 1;
+            const typeColor = TYPE_COLORS[m.type as PokemonType] ?? '#38bdf8';
+            const isSelected = hud.player.selectedSpecialSlot === slot;
+            const onCd = m.cooldown > 0.05;
             return `
-              <button class="bench-btn ${isAct ? 'active' : ''} ${m.fainted ? 'fainted' : ''}" data-switch-slot="${idx}" ${m.fainted || isAct ? 'disabled' : ''}>
-                <div class="poke-thumb sm" style="${spriteThumbStyle(m.speciesId)}"></div>
-                <div class="bench-info">
-                  <div class="bench-name">${escapeHtml(m.name)}</div>
-                  <div class="bench-hp"><div style="width:${pct}%"></div></div>
-                </div>
+              <button class="spc-chip ${isSelected ? 'selected' : ''} ${onCd || !m.canAfford ? 'dim' : ''}" id="spc-chip-${slot}" data-select-special="${slot}">
+                <span class="spc-dot" style="background:${typeColor}"></span>
+                <span class="spc-chip-key">[${slot + 1}]</span>
+                <span class="spc-chip-name">${escapeHtml(m.name)}</span>
+                <span class="spc-chip-cost" id="spc-chip-cost-${slot}">${onCd ? `${m.cooldown.toFixed(1)}s` : `${m.mpCost}EN`}</span>
               </button>
             `;
           })
           .join('')}
       </div>
-    `
-        : ''
+      ${
+        hud.player.team.length > 1
+          ? `
+        <div class="bench-bar">
+          ${hud.player.team
+            .map((m, idx) => {
+              const pct = Math.max(0, Math.min(100, (m.hp / m.maxHp) * 100));
+              const isAct = idx === hud.player.activeIndex;
+              return `
+                <button class="bench-btn ${isAct ? 'active' : ''} ${m.fainted ? 'fainted' : ''}" data-switch-slot="${idx}" ${m.fainted || isAct ? 'disabled' : ''}>
+                  <div class="poke-thumb sm" style="${spriteThumbStyle(m.speciesId)}"></div>
+                  <div class="bench-info">
+                    <div class="bench-name">${escapeHtml(m.name)}</div>
+                    <div class="bench-hp"><div id="bench-hp-${idx}" style="width:${pct}%"></div></div>
+                  </div>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      `
+          : ''
+      }
+    `;
+  } else {
+    for (let i = 0; i < specialMoves.length; i++) {
+      const slot = i + 1;
+      const m = specialMoves[i];
+      const onCd = m.cooldown > 0.05;
+      const chip = document.getElementById(`spc-chip-${slot}`);
+      const costEl = document.getElementById(`spc-chip-cost-${slot}`);
+      if (chip) {
+        chip.classList.toggle('selected', hud.player.selectedSpecialSlot === slot);
+        chip.classList.toggle('dim', onCd || !m.canAfford);
+      }
+      if (costEl) {
+        costEl.textContent = onCd ? `${m.cooldown.toFixed(1)}s` : `${m.mpCost}EN`;
+      }
     }
-  `;
+    if (hud.player.team.length > 1) {
+      for (let idx = 0; idx < hud.player.team.length; idx++) {
+        const m = hud.player.team[idx];
+        const bar = document.getElementById(`bench-hp-${idx}`);
+        if (bar) bar.style.width = `${Math.max(0, Math.min(100, (m.hp / m.maxHp) * 100))}%`;
+      }
+    }
+  }
 
-  if (hud.paused && !state.activeResult) {
-    overlayEl.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="modal-card">
-          <div class="modal-title">PAUSED</div>
-          <div class="modal-sub">${escapeHtml(hud.arenaName)} • ${hud.format.toUpperCase()}</div>
-          <div class="modal-actions">
-            <button class="launch-btn" id="pause-resume">Resume Fight</button>
-            <button class="secondary-btn" id="pause-restart">Restart Match</button>
-            <button class="secondary-btn" id="pause-lobby">Back to Arena Select</button>
+  // Only mutate pause overlay when paused state actually toggles!
+  if (hud.paused !== hudPausedState && !state.activeResult) {
+    hudPausedState = hud.paused;
+    if (hud.paused) {
+      overlayEl.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-card">
+            <div class="modal-title">PAUSED</div>
+            <div class="modal-sub">${escapeHtml(hud.arenaName)} • ${hud.format.toUpperCase()}</div>
+            <div class="modal-actions">
+              <button class="launch-btn" id="pause-resume">Resume Fight</button>
+              <button class="secondary-btn" id="pause-restart">Restart Match</button>
+              <button class="secondary-btn" id="pause-lobby">Back to Arena Select</button>
+            </div>
           </div>
         </div>
-      </div>
-    `;
-    document.getElementById('pause-resume')?.addEventListener('click', () => engine?.setPaused(false));
-    document.getElementById('pause-restart')?.addEventListener('click', () => {
-      if (currentConfig) {
-        startNewMatch(currentConfig.gauntletRound, currentConfig.gauntletStreak, null);
-      }
-    });
-    document.getElementById('pause-lobby')?.addEventListener('click', () => renderLobby());
-  } else if (!state.activeResult) {
-    overlayEl.innerHTML = '';
+      `;
+      document.getElementById('pause-resume')?.addEventListener('click', () => engine?.setPaused(false));
+      document.getElementById('pause-restart')?.addEventListener('click', () => {
+        if (currentConfig) {
+          startNewMatch(currentConfig.gauntletRound, currentConfig.gauntletStreak, null);
+        }
+      });
+      document.getElementById('pause-lobby')?.addEventListener('click', () => renderLobby());
+    } else {
+      overlayEl.innerHTML = '';
+    }
   }
 }
 

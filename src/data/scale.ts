@@ -28,7 +28,13 @@ export interface PokemonScaleMetrics {
   shadowRadiusY: number;
 }
 
+const scaleCache = new Map<string, PokemonScaleMetrics>();
+
 export function computePokemonScale(heightM: number, widthRatio = 1.0): PokemonScaleMetrics {
+  const key = `${heightM}|${widthRatio}`;
+  const cached = scaleCache.get(key);
+  if (cached) return cached;
+
   let drawHeight: number;
 
   if (heightM <= 2.5) {
@@ -42,11 +48,13 @@ export function computePokemonScale(heightM: number, widthRatio = 1.0): PokemonS
   const drawWidth = Math.round(drawHeight * widthRatio);
   const hitboxRadius = Math.round(Math.max(10, Math.min(48, drawHeight * 0.27)));
 
-  return {
+  const res: PokemonScaleMetrics = {
     drawWidth,
     drawHeight,
     hitboxRadius,
     shadowRadiusX: Math.round(drawWidth * 0.36),
     shadowRadiusY: Math.round(drawHeight * 0.13),
   };
+  scaleCache.set(key, res);
+  return res;
 }

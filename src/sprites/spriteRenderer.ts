@@ -3,6 +3,7 @@ import { computePokemonScale } from '../data/scale';
 import { TYPE_COLORS } from '../data/types';
 import { drawPixelFxFrame } from './pixelfxPlayer';
 import { FighterAnimState, preloadPmdPokemon, resolvePmdFrame } from './pmdSprites';
+import { getCachedGlowSprite } from './vfxRenderer';
 
 export type { FighterAnimState };
 
@@ -123,24 +124,11 @@ function drawElementalPowerAura(
     ctx.stroke();
   }
 
-  // 2. Soft rising elemental aura flame / bloom behind Pokémon
+  // 2. Soft rising elemental aura flame / bloom behind Pokémon (cached glow sprite!)
   const auraR = Math.max(drawW, drawH) * (0.68 + pulse * 0.12 + chargeRatio * 0.22);
-  const grad = ctx.createRadialGradient(
-    x,
-    liftedY - drawH * 0.22,
-    auraR * 0.1,
-    x,
-    liftedY - drawH * 0.25,
-    auraR,
-  );
-  grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(0.28, typeColor);
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.globalAlpha = (0.24 + pulse * 0.14) * intensity;
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(x, liftedY - drawH * 0.25, auraR, 0, Math.PI * 2);
-  ctx.fill();
+  const glow = getCachedGlowSprite('#ffffff', typeColor);
+  ctx.globalAlpha = (0.28 + pulse * 0.14) * intensity;
+  ctx.drawImage(glow, x - auraR, liftedY - drawH * 0.25 - auraR, auraR * 2, auraR * 2);
 
   // 3. Type-specific rising streaks or crackling arcs
   const streakCount = chargeRatio >= 0.85 ? 8 : 5;

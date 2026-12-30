@@ -187,6 +187,11 @@ export class ArenaEngine {
   private damageTaken = 0;
   private kosScored = 0;
 
+  // Offscreen static arena cache (baked once, zero per-frame pattern/gradient/clip!)
+  private arenaCacheCanvas: HTMLCanvasElement | null = null;
+  private arenaCacheHasFloor = false;
+  private arenaCacheSize = 0;
+
   // AI internal timers
   private aiDecisionTimer = 0;
   private aiStrafeSign = 1;
@@ -200,7 +205,7 @@ export class ArenaEngine {
     carryOverPlayerTeam?: TeamMemberState[],
   ) {
     this.canvas = canvas;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('Could not initialize 2D canvas context');
     this.ctx = ctx;
     this.config = config;
@@ -210,9 +215,16 @@ export class ArenaEngine {
     this.arena = ARENAS[config.arenaId];
     this.obstacles = this.arena.buildObstacles(ARENA_CENTER.x, ARENA_CENTER.y, this.arena.radius);
 
+    const allTeamIds = [...config.playerTeamIds, ...config.enemyTeamIds];
+    const matchTypes: string[] = [];
+    for (const id of allTeamIds) {
+      const sp = POKEMON_SPECIES[id];
+      if (sp) matchTypes.push(...sp.types);
+    }
+
     preloadArenaSprites();
-    preloadVfxSprites();
-    preloadPokemonSprites([...config.playerTeamIds, ...config.enemyTeamIds]);
+    preloadVfxSprites(matchTypes);
+    preloadPokemonSprites(allTeamIds);
 
     const playerTeam = carryOverPlayerTeam
       ? carryOverPlayerTeam.map((m) => this.prepareCarryOverMember(m))
@@ -343,7 +355,8 @@ export class ArenaEngine {
     const parent = this.canvas.parentElement;
     const width = parent ? parent.clientWidth : window.innerWidth;
     const height = parent ? parent.clientHeight : window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = width <= 900 ? 1.25 : 1.5;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.canvas.width = Math.max(1, Math.floor(width * dpr));
     this.canvas.height = Math.max(1, Math.floor(height * dpr));
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -405,9 +418,11 @@ export class ArenaEngine {
 
     if (!this.paused && !this.ended) {
       this.update(dt, inp);
+      this.render();
+    } else if (this.ended) {
+      this.render();
     }
 
-    this.render();
     this.rafId = requestAnimationFrame(this.loop);
   };
 
@@ -484,7 +499,7 @@ export class ArenaEngine {
     this.updateCamera(dt);
 
     this.hudEmitTimer += dt;
-    if (this.hudEmitTimer >= 0.05) {
+    if (this.hudEmitTimer >= 0.1) {
       this.hudEmitTimer = 0;
       this.emitHud();
     }
@@ -2345,11 +2360,20 @@ export class ArenaEngine {
   }
 
   private updateParticles(dt: number): void {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
+    // Cap particle count to keep mobile frame times rock-solid
+    if (this.particles.length > 100) {
+      this.particles.length = 100;
+    }
+    let i = this.particles.length - 1;
+    while (i >= 0) {
       const p = this.particles[i];
       p.life -= dt;
       if (p.life <= 0) {
-        this.particles.splice(i, 1);
+        const last = this.particles.pop()!;
+        if (i < this.particles.length) {
+          this.particles[i] = last;
+        }
+        i--;
         continue;
       }
       p.x += p.vx * dt;
@@ -2361,6 +2385,7 @@ export class ArenaEngine {
         p.rotation += p.vRot * dt;
       }
       p.alpha = p.life / p.maxLife;
+      i--;
     }
   }
 
@@ -2478,43 +2503,53 @@ export class ArenaEngine {
     ctx.restore();
   }
 
-  private drawArena(ctx: CanvasRenderingContext2D): void {
-    const cx = ARENA_CENTER.x;
-    const cy = ARENA_CENTER.y;
+  private ensureArenaCache(floorImg: HTMLImageElement | null): HTMLCanvasElement {
     const radius = this.arena.radius;
-    const floorImg = getArenaSprite(this.arena.floorSprite);
-    const floorPattern = floorImg ? ctx.createPattern(floorImg, 'repeat') : null;
+    const pad = 420;
+    const size = Math.ceil((radius + pad) * 2);
+    const hasFloor = Boolean(floorImg);
 
-    ctx.save();
+    if (this.arenaCacheCanvas && this.arenaCacheSize === size && (!hasFloor || this.arenaCacheHasFloor)) {
+      return this.arenaCacheCanvas;
+    }
 
-    const pad = 900;
-    const outerGrad = ctx.createRadialGradient(cx, cy, radius * 0.85, cx, cy, radius + 380);
+    const off = this.arenaCacheCanvas ?? document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const g = off.getContext('2d');
+    if (!g) return off;
+
+    const cx = size / 2;
+    const cy = size / 2;
+
+    const outerGrad = g.createRadialGradient(cx, cy, radius * 0.85, cx, cy, radius + 360);
     outerGrad.addColorStop(0, this.arena.outerColors[0]);
     outerGrad.addColorStop(0.5, this.arena.outerColors[1]);
     outerGrad.addColorStop(1, this.arena.outerColors[2]);
-    ctx.fillStyle = outerGrad;
-    ctx.fillRect(cx - radius - pad, cy - radius - pad, (radius + pad) * 2, (radius + pad) * 2);
+    g.fillStyle = outerGrad;
+    g.fillRect(0, 0, size, size);
 
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius + 16, 0, Math.PI * 2);
-    ctx.fillStyle = this.arena.rimOuterColor;
-    ctx.fill();
+    g.beginPath();
+    g.arc(cx, cy, radius + 16, 0, Math.PI * 2);
+    g.fillStyle = this.arena.rimOuterColor;
+    g.fill();
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.clip();
+    g.save();
+    g.beginPath();
+    g.arc(cx, cy, radius, 0, Math.PI * 2);
+    g.clip();
 
+    const floorPattern = floorImg ? g.createPattern(floorImg, 'repeat') : null;
     if (floorPattern) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = floorPattern;
-      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+      g.imageSmoothingEnabled = false;
+      g.fillStyle = floorPattern;
+      g.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
     } else {
-      ctx.fillStyle = this.arena.fallbackFloorColor;
-      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+      g.fillStyle = this.arena.fallbackFloorColor;
+      g.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
     }
 
-    const glow = ctx.createRadialGradient(cx, cy - 20, 20, cx, cy, radius);
+    const glow = g.createRadialGradient(cx, cy - 20, 20, cx, cy, radius);
     if (this.arena.theme === 'gym') {
       glow.addColorStop(0, 'rgba(186, 230, 253, 0.14)');
       glow.addColorStop(0.68, 'rgba(15, 23, 42, 0.04)');
@@ -2524,43 +2559,59 @@ export class ArenaEngine {
       glow.addColorStop(0.68, 'rgba(20, 83, 45, 0.04)');
       glow.addColorStop(1, 'rgba(5, 22, 12, 0.36)');
     }
-    ctx.fillStyle = glow;
-    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    g.fillStyle = glow;
+    g.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
 
-    ctx.strokeStyle = this.arena.lineColor;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - radius + 14);
-    ctx.lineTo(cx, cy + radius - 14);
-    ctx.stroke();
+    g.strokeStyle = this.arena.lineColor;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(cx, cy - radius + 14);
+    g.lineTo(cx, cy + radius - 14);
+    g.stroke();
 
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 38);
-    ctx.lineTo(cx + 38, cy);
-    ctx.lineTo(cx, cy + 38);
-    ctx.lineTo(cx - 38, cy);
-    ctx.closePath();
-    ctx.stroke();
+    g.beginPath();
+    g.moveTo(cx, cy - 38);
+    g.lineTo(cx + 38, cy);
+    g.lineTo(cx, cy + 38);
+    g.lineTo(cx - 38, cy);
+    g.closePath();
+    g.stroke();
+    g.restore();
 
+    g.strokeStyle = this.arena.rimOuterColor;
+    g.lineWidth = 10;
+    g.beginPath();
+    g.arc(cx, cy, radius + 4, 0, Math.PI * 2);
+    g.stroke();
+
+    g.strokeStyle = this.arena.rimInnerColor;
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.arc(cx, cy, radius, 0, Math.PI * 2);
+    g.stroke();
+
+    this.arenaCacheCanvas = off;
+    this.arenaCacheSize = size;
+    this.arenaCacheHasFloor = hasFloor;
+    return off;
+  }
+
+  private drawArena(ctx: CanvasRenderingContext2D): void {
+    const cx = ARENA_CENTER.x;
+    const cy = ARENA_CENTER.y;
+    const floorImg = getArenaSprite(this.arena.floorSprite);
+    const cache = this.ensureArenaCache(floorImg);
+    const half = this.arenaCacheSize / 2;
+
+    // Fill outer void cheaply in case camera pans past cache edge
+    ctx.fillStyle = this.arena.outerColors[2];
+    ctx.fillRect(cx - half - 400, cy - half - 400, this.arenaCacheSize + 800, this.arenaCacheSize + 800);
+    ctx.drawImage(cache, cx - half, cy - half);
+
+    // Draw animated lake obstacles on top of cached arena floor
     for (const obs of this.obstacles) {
       if (obs.kind === 'lake') this.drawObstacle(ctx, obs);
     }
-
-    ctx.restore();
-
-    ctx.strokeStyle = this.arena.rimOuterColor;
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius + 4, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = this.arena.rimInnerColor;
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.restore();
   }
 
   private drawTraps(ctx: CanvasRenderingContext2D): void {
@@ -2806,57 +2857,48 @@ export class ArenaEngine {
   }
 
   private drawParticles(ctx: CanvasRenderingContext2D): void {
-    for (const p of this.particles) {
+    if (this.particles.length === 0) return;
+
+    const drawOne = (p: Particle) => {
       const progress = 1 - p.life / Math.max(0.001, p.maxLife);
-      ctx.save();
-      if (p.additive) {
-        ctx.globalCompositeOperation = 'lighter';
-      }
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
+      const alpha = Math.max(0, Math.min(1, p.alpha));
+      ctx.globalAlpha = p.kind === 'smoke' ? alpha * 0.48 : alpha;
 
       if (p.kind === 'ring') {
         const endR = p.endSize ?? p.size * 3.5;
-        const rad = p.size + (endR - p.size) * (1 - Math.pow(1 - progress, 2));
+        const rad = p.size + (endR - p.size) * (1 - (1 - progress) * (1 - progress));
         ctx.strokeStyle = p.color;
         ctx.lineWidth = Math.max(1.2, 4.5 * (1 - progress));
         ctx.beginPath();
         ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
         ctx.stroke();
       } else if (p.kind === 'spark') {
-        const speed = Math.hypot(p.vx, p.vy);
+        const speed = Math.hypot(p.vx, p.vy) || 1;
+        const dx = p.vx / speed;
+        const dy = p.vy / speed;
         const len = Math.max(p.size * 1.8, Math.min(26, speed * 0.085));
-        const ang = Math.atan2(p.vy, p.vx);
-        ctx.translate(p.x, p.y);
-        ctx.rotate(ang);
         ctx.strokeStyle = p.color;
         ctx.lineWidth = Math.max(1.4, p.size * 0.65);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(-len * 0.65, 0);
-        ctx.lineTo(len * 0.35, 0);
-        ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(0.8, p.size * 0.28);
-        ctx.beginPath();
-        ctx.moveTo(-len * 0.2, 0);
-        ctx.lineTo(len * 0.35, 0);
+        ctx.moveTo(p.x - dx * len * 0.65, p.y - dy * len * 0.65);
+        ctx.lineTo(p.x + dx * len * 0.35, p.y + dy * len * 0.35);
         ctx.stroke();
       } else if (p.kind === 'shard') {
         const s = p.size * (1 - progress * 0.45);
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rotation ?? 0);
+        const cos = Math.cos(p.rotation ?? 0);
+        const sin = Math.sin(p.rotation ?? 0);
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.moveTo(0, -s * 1.4);
-        ctx.lineTo(s * 0.85, 0);
-        ctx.lineTo(0, s * 1.4);
-        ctx.lineTo(-s * 0.85, 0);
+        ctx.moveTo(p.x + sin * s * 1.4, p.y - cos * s * 1.4);
+        ctx.lineTo(p.x + cos * s * 0.85, p.y + sin * s * 0.85);
+        ctx.lineTo(p.x - sin * s * 1.4, p.y + cos * s * 1.4);
+        ctx.lineTo(p.x - cos * s * 0.85, p.y - sin * s * 0.85);
         ctx.closePath();
         ctx.fill();
       } else if (p.kind === 'smoke') {
         const endR = p.endSize ?? p.size * 2.2;
         const rad = p.size + (endR - p.size) * progress;
-        ctx.globalAlpha = p.alpha * 0.48;
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
@@ -2867,8 +2909,21 @@ export class ArenaEngine {
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.restore();
+    };
+
+    ctx.save();
+    // Pass 1: standard alpha particles (smoke, shards, normal orbs)
+    for (let i = 0; i < this.particles.length; i++) {
+      const p = this.particles[i];
+      if (!p.additive) drawOne(p);
     }
+    // Pass 2: additive glowing particles (sparks, shock rings, energy wisps)
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < this.particles.length; i++) {
+      const p = this.particles[i];
+      if (p.additive) drawOne(p);
+    }
+    ctx.restore();
   }
 
   private drawFloatingTexts(ctx: CanvasRenderingContext2D): void {

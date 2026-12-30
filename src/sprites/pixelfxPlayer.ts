@@ -58,31 +58,26 @@ export interface WorldVfxBurst {
 
 const cache = new Map<PixelFxId, PixelFxAsset>();
 
-const PRELOAD_IDS: PixelFxId[] = [
-  'fireball',
-  'water-orb',
-  'ball-lightning',
-  'ice-lance',
-  'leaf-storm',
-  'boulder',
-  'arcane-orb',
-  'void-orb',
-  'energy-disc',
-  'flamethrower',
-  'water-jet',
-  'arcane-beam',
-  'chain-lightning',
-  'frost-breath',
-  'plasma-explosion',
-  'big-explosion',
-  'lightning-strike',
-  'flame-pillar',
-  'frost-nova',
-  'quake',
-  'crit-hit',
-  'claw-swipe',
-  'charge-up',
-];
+const CORE_FX_IDS: PixelFxId[] = ['charge-up', 'crit-hit', 'claw-swipe', 'plasma-explosion'];
+
+const TYPE_TO_FX: Record<string, PixelFxId[]> = {
+  fire: ['fireball', 'flamethrower', 'flame-pillar'],
+  water: ['water-orb', 'water-jet'],
+  electric: ['ball-lightning', 'chain-lightning', 'lightning-strike'],
+  ice: ['ice-lance', 'frost-breath', 'frost-nova'],
+  grass: ['leaf-storm'],
+  bug: ['leaf-storm'],
+  rock: ['boulder', 'quake'],
+  ground: ['boulder', 'quake'],
+  psychic: ['arcane-orb', 'arcane-beam'],
+  dragon: ['arcane-orb', 'arcane-beam'],
+  fairy: ['arcane-orb'],
+  poison: ['void-orb'],
+  ghost: ['void-orb'],
+  normal: ['energy-disc'],
+  flying: ['energy-disc'],
+  fighting: ['energy-disc'],
+};
 
 function ensureLoaded(id: PixelFxId): PixelFxAsset {
   const existing = cache.get(id);
@@ -116,7 +111,7 @@ function ensureLoaded(id: PixelFxId): PixelFxAsset {
       const firstW = pfx?.frameSize?.[0] ?? json.frames?.[0]?.frame.w ?? 64;
       const firstH = pfx?.frameSize?.[1] ?? json.frames?.[0]?.frame.h ?? 64;
       asset.meta = {
-        fps: pfx?.fps ?? 24,
+        fps: pfx?.fps ?? 15,
         loop: pfx?.loop ?? true,
         frames: pfx?.frames ?? json.frames?.length ?? 1,
         frameWidth: firstW,
@@ -143,9 +138,20 @@ function ensureLoaded(id: PixelFxId): PixelFxAsset {
   return asset;
 }
 
-export function preloadPixelFx(): void {
-  for (const id of PRELOAD_IDS) {
+export function preloadPixelFx(types?: string[]): void {
+  for (const id of CORE_FX_IDS) {
     ensureLoaded(id);
+  }
+  if (types) {
+    const seen = new Set<PixelFxId>();
+    for (const t of types) {
+      for (const id of TYPE_TO_FX[t] ?? []) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          ensureLoaded(id);
+        }
+      }
+    }
   }
 }
 
