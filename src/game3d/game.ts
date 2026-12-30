@@ -64,6 +64,8 @@ export class PokemonBattle3DGame {
   private projectiles: ActiveProjectile[] = [];
 
   private keys = new Set<string>();
+  private virtualMoveX = 0; // -1 left .. +1 right
+  private virtualMoveY = 0; // -1 back .. +1 forward
   private clock = new THREE.Clock();
   private elapsedTime = 0;
   private callbacks: HudCallbacks;
@@ -276,6 +278,29 @@ export class PokemonBattle3DGame {
     this.executeMove(this.player, this.enemy, moveId, aimDir);
   }
 
+  public setVirtualMove(x: number, y: number): void {
+    this.virtualMoveX = Math.max(-1, Math.min(1, x));
+    this.virtualMoveY = Math.max(-1, Math.min(1, y));
+  }
+
+  public jumpPlayer(): void {
+    if (this.mode !== 'battle') return;
+    sfx.unlock();
+    this.tryJump(this.player);
+  }
+
+  public dashPlayer(): void {
+    if (this.mode !== 'battle') return;
+    sfx.unlock();
+    this.tryDash(this.player);
+  }
+
+  public toggleLockOn(): void {
+    if (this.mode !== 'battle') return;
+    this.camCtrl.lockOn = !this.camCtrl.lockOn;
+    this.callbacks.onCallout(this.camCtrl.lockOn ? 'TARGET LOCK-ON' : '360° FREE CAMERA', '#38bdf8');
+  }
+
   private tryJump(f: FighterState | null): void {
     if (!f || !f.grounded || f.hp <= 0) return;
     f.vel.y = f.species.jumpForce;
@@ -294,6 +319,10 @@ export class PokemonBattle3DGame {
       if (this.keys.has('KeyS')) dir.sub(fwd);
       if (this.keys.has('KeyD')) dir.add(right);
       if (this.keys.has('KeyA')) dir.sub(right);
+      if (Math.abs(this.virtualMoveX) > 0.05 || Math.abs(this.virtualMoveY) > 0.05) {
+        dir.addScaledVector(fwd, this.virtualMoveY);
+        dir.addScaledVector(right, this.virtualMoveX);
+      }
       if (dir.lengthSq() < 0.01) dir.copy(fwd);
     } else {
       dir.set(Math.sin(f.facingYaw), 0, Math.cos(f.facingYaw));
@@ -612,10 +641,18 @@ export class PokemonBattle3DGame {
     if (this.keys.has('KeyD')) moveDir.add(right);
     if (this.keys.has('KeyA')) moveDir.sub(right);
 
+    const hasStick = Math.hypot(this.virtualMoveX, this.virtualMoveY) > 0.08;
+    if (hasStick) {
+      moveDir.addScaledVector(fwd, this.virtualMoveY);
+      moveDir.addScaledVector(right, this.virtualMoveX);
+    }
+
     if (moveDir.lengthSq() > 0.001) {
+      const mag = Math.min(1, moveDir.length());
       moveDir.normalize();
-      p.vel.x = THREE.MathUtils.lerp(p.vel.x, moveDir.x * p.species.moveSpeed, Math.min(1, dt * 12));
-      p.vel.z = THREE.MathUtils.lerp(p.vel.z, moveDir.z * p.species.moveSpeed, Math.min(1, dt * 12));
+      const targetSpeed = p.species.moveSpeed * (hasStick ? Math.max(0.35, mag) : 1);
+      p.vel.x = THREE.MathUtils.lerp(p.vel.x, moveDir.x * targetSpeed, Math.min(1, dt * 12));
+      p.vel.z = THREE.MathUtils.lerp(p.vel.z, moveDir.z * targetSpeed, Math.min(1, dt * 12));
     }
 
     // Fortnite rule: Pokemon ALWAYS faces away from camera (player looking at its back) unless free-orbiting with RMB!

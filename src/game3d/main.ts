@@ -59,8 +59,23 @@ function buildHotbar(species: SpeciesDef, game: PokemonBattle3DGame): void {
       <div class="slot-name">${move.name}</div>
       <div class="slot-cd-overlay hidden"></div>
     `;
+    let touched = false;
+    btn.addEventListener(
+      'touchstart',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        touched = true;
+        game.castPlayerSlot(idx);
+      },
+      { passive: false }
+    );
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (touched) {
+        touched = false;
+        return;
+      }
       game.castPlayerSlot(idx);
     });
     const cdEl = btn.querySelector('.slot-cd-overlay') as HTMLDivElement;
@@ -221,5 +236,152 @@ document.getElementById('btn-lobby')!.addEventListener('click', () => {
   hudEl.classList.add('hidden');
   crosshairEl.classList.add('hidden');
   lobbyEl.classList.remove('hidden');
+  game.setVirtualMove(0, 0);
   game.setupLobbyShowcase(game.selectedPlayerSpecies);
 });
+
+// ===== MOBILE TOUCH CONTROLS (Shown only on mobile/touch viewports) =====
+function syncMobileClass(): void {
+  const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+  const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const isCompact = window.innerWidth <= 900;
+  document.body.classList.toggle('is-mobile', isCoarse || (hasTouch && isCompact) || isCompact);
+}
+syncMobileClass();
+window.addEventListener('resize', syncMobileClass);
+
+const joystickEl = document.getElementById('mobile-joystick');
+const knobEl = document.getElementById('joystick-knob');
+const btnMStrike = document.getElementById('btn-m-strike');
+const btnMJump = document.getElementById('btn-m-jump');
+const btnMDash = document.getElementById('btn-m-dash');
+const btnMLock = document.getElementById('btn-m-lock');
+const mDashCdEl = document.getElementById('m-dash-cd');
+
+if (joystickEl && knobEl) {
+  let stickTouchId: number | null = null;
+  const maxRadius = 42;
+
+  const updateStickFromClient = (clientX: number, clientY: number) => {
+    const rect = joystickEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxRadius) {
+      dx = (dx / dist) * maxRadius;
+      dy = (dy / dist) * maxRadius;
+    }
+    knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+    // Screen +X is right, Screen -Y is forward (+1)
+    game.setVirtualMove(dx / maxRadius, -dy / maxRadius);
+  };
+
+  const resetStick = () => {
+    stickTouchId = null;
+    knobEl.style.transform = 'translate(0px, 0px)';
+    game.setVirtualMove(0, 0);
+  };
+
+  joystickEl.addEventListener(
+    'touchstart',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (stickTouchId === null && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        stickTouchId = t.identifier;
+        updateStickFromClient(t.clientX, t.clientY);
+      }
+    },
+    { passive: false }
+  );
+
+  joystickEl.addEventListener(
+    'touchmove',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      for (let i = 0; i < e.touches.length; i++) {
+        const t = e.touches[i];
+        if (t.identifier === stickTouchId) {
+          updateStickFromClient(t.clientX, t.clientY);
+          break;
+        }
+      }
+    },
+    { passive: false }
+  );
+
+  const onStickEnd = (e: TouchEvent) => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === stickTouchId) {
+        resetStick();
+        break;
+      }
+    }
+  };
+  joystickEl.addEventListener('touchend', onStickEnd, { passive: true });
+  joystickEl.addEventListener('touchcancel', onStickEnd, { passive: true });
+
+  // Also support pointer drag for mouse-emulated mobile testing
+  let mouseSticking = false;
+  joystickEl.addEventListener('mousedown', (e) => {
+    e.stopPropagation();
+    mouseSticking = true;
+    updateStickFromClient(e.clientX, e.clientY);
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (mouseSticking) updateStickFromClient(e.clientX, e.clientY);
+  });
+  window.addEventListener('mouseup', () => {
+    if (mouseSticking) {
+      mouseSticking = false;
+      resetStick();
+    }
+  });
+}
+
+function bindInstantTouchButton(el: HTMLElement | null, handler: () => void): void {
+  if (!el) return;
+  let handledByTouch = false;
+  el.addEventListener(
+    'touchstart',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handledByTouch = true;
+      el.classList.add('pressed');
+      handler();
+    },
+    { passive: false }
+  );
+  el.addEventListener('touchend', () => el.classList.remove('pressed'), { passive: true });
+  el.addEventListener('touchcancel', () => el.classList.remove('pressed'), { passive: true });
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (handledByTouch) {
+      handledByTouch = false;
+      return;
+    }
+    handler();
+  });
+}
+
+bindInstantTouchButton(btnMStrike, () => game.castPlayerMove('basic_strike'));
+bindInstantTouchButton(btnMJump, () => game.jumpPlayer());
+bindInstantTouchButton(btnMDash, () => game.dashPlayer());
+bindInstantTouchButton(btnMLock, () => {
+  game.toggleLockOn();
+  btnMLock?.classList.toggle('active', game.camCtrl.lockOn);
+});
+
+// Sync mobile dash cooldown visual with desktop dashCdEl
+if (mDashCdEl) {
+  const observer = new MutationObserver(() => {
+    mDashCdEl.style.transform = dashCdEl.style.transform;
+  });
+  observer.observe(dashCdEl, { attributes: true, attributeFilter: ['style'] });
+}
+

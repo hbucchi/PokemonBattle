@@ -156,6 +156,39 @@
           </div>
           <div class="hotbar" id="move-hotbar"></div>
         </div>
+
+        <!-- MOBILE-ONLY ON-SCREEN CONTROLS (Hidden on Desktop) -->
+        <div id="mobile-controls" aria-label="Touch Controls">
+          <!-- Left Thumb Directional Stick -->
+          <div id="mobile-joystick" class="joystick-base">
+            <span class="joy-arrow joy-up">▲</span>
+            <span class="joy-arrow joy-down">▼</span>
+            <span class="joy-arrow joy-left">◀</span>
+            <span class="joy-arrow joy-right">▶</span>
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+
+          <!-- Right Thumb Action Buttons -->
+          <div id="mobile-actions" class="mobile-actions">
+            <button id="btn-m-lock" class="m-btn m-btn-lock" type="button">
+              <span class="m-icon">🎯</span>
+              <span class="m-label">LOCK</span>
+            </button>
+            <button id="btn-m-jump" class="m-btn m-btn-jump" type="button">
+              <span class="m-icon">⬆️</span>
+              <span class="m-label">JUMP</span>
+            </button>
+            <button id="btn-m-dash" class="m-btn m-btn-dash" type="button">
+              <span class="m-icon">💨</span>
+              <span class="m-label">DASH</span>
+              <div id="m-dash-cd" class="m-cd-overlay"></div>
+            </button>
+            <button id="btn-m-strike" class="m-btn m-btn-strike" type="button">
+              <span class="m-icon">💥</span>
+              <span class="m-label">STRIKE</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- LOBBY / CHARACTER SELECT OVERLAY -->

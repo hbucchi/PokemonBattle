@@ -856,3 +856,275 @@ kbd {
   gap: 14px;
   justify-content: center;
 }
+
+/* ===== MOBILE / TOUCH CONTROLS (Hidden on Desktop!) ===== */
+#game-canvas {
+  touch-action: none;
+}
+
+#mobile-controls {
+  display: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 22;
+}
+
+body.is-mobile #mobile-controls {
+  display: block;
+}
+
+/* Virtual Directional Joystick (Bottom-Left) */
+.joystick-base {
+  position: absolute;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.72) 100%);
+  border: 2.5px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(56, 189, 248, 0.16);
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  touch-action: none;
+  backdrop-filter: blur(4px);
+}
+
+.joy-arrow {
+  position: absolute;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.42);
+  pointer-events: none;
+}
+.joy-up { top: 8px; }
+.joy-down { bottom: 8px; }
+.joy-left { left: 10px; }
+.joy-right { right: 10px; }
+
+.joystick-knob {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f8fafc 0%, #38bdf8 65%, #0284c7 100%);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Right Thumb Action Cluster (Fortnite Mobile layout) */
+.mobile-actions {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(108px, calc(env(safe-area-inset-bottom) + 96px));
+  width: 176px;
+  height: 158px;
+  pointer-events: none;
+}
+
+.m-btn {
+  position: absolute;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.55);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: auto;
+  touch-action: none;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  transition: transform 0.08s ease;
+}
+
+.m-btn.pressed,
+.m-btn:active {
+  transform: scale(0.9);
+}
+
+.m-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.m-label {
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.6px;
+  line-height: 1;
+}
+
+.m-btn-strike {
+  width: 78px;
+  height: 78px;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, #facc15 0%, #f97316 100%);
+  color: #0f172a;
+  border-color: #ffffff;
+}
+.m-btn-strike .m-icon { font-size: 26px; }
+.m-btn-strike .m-label { font-size: 16px; font-weight: 800; }
+
+.m-btn-jump {
+  width: 58px;
+  height: 58px;
+  right: 86px;
+  bottom: 4px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.88), rgba(2, 132, 199, 0.92));
+}
+
+.m-btn-dash {
+  width: 58px;
+  height: 58px;
+  right: 70px;
+  bottom: 72px;
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.88), rgba(109, 40, 217, 0.92));
+}
+
+.m-btn-lock {
+  width: 54px;
+  height: 54px;
+  right: 4px;
+  bottom: 90px;
+  background: rgba(15, 23, 42, 0.82);
+}
+
+.m-btn-lock.active {
+  background: linear-gradient(180deg, #38bdf8, #0284c7);
+  border-color: #fde047;
+}
+
+.m-cd-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 13, 24, 0.72);
+  transform-origin: left;
+  transform: scaleX(0);
+  pointer-events: none;
+}
+
+/* Mobile Responsive HUD & Lobby Adjustments */
+body.is-mobile .mini-hints,
+body.is-mobile .utility-pills,
+body.is-mobile .cam-pill {
+  display: none;
+}
+
+body.is-mobile .hud-top {
+  top: 8px;
+  width: min(320px, 64vw);
+  gap: 4px;
+}
+
+body.is-mobile .compass-bar {
+  width: 210px;
+  height: 20px;
+}
+
+body.is-mobile .enemy-bar-wrap {
+  padding: 5px 10px 7px;
+}
+
+body.is-mobile .fighter-name {
+  font-size: 20px;
+}
+
+/* Move Player Vitals Card to top-left below Switch Mode on mobile so it never touches the joystick */
+body.is-mobile .hud-bottom-left {
+  bottom: auto;
+  top: 52px;
+  left: 10px;
+}
+
+body.is-mobile .player-card {
+  min-width: 190px;
+  padding: 6px 10px;
+  gap: 8px;
+}
+
+body.is-mobile .player-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+body.is-mobile #player-avatar img {
+  width: 32px;
+  height: 32px;
+}
+
+body.is-mobile .vital-nums {
+  width: 48px;
+  font-size: 10px;
+}
+
+body.is-mobile .hud-bottom-right {
+  bottom: max(14px, env(safe-area-inset-bottom));
+  right: max(12px, env(safe-area-inset-right));
+}
+
+body.is-mobile .hotbar {
+  gap: 5px;
+}
+
+body.is-mobile .move-slot {
+  width: 66px;
+  height: 70px;
+  padding: 4px 3px;
+}
+
+body.is-mobile .slot-icon {
+  font-size: 20px;
+  margin-top: 12px;
+}
+
+body.is-mobile .slot-name {
+  font-size: 11.5px;
+}
+
+body.is-mobile .slot-key {
+  display: none;
+}
+
+body.is-mobile #lobby-overlay {
+  padding: 56px 16px 20px !important;
+  overflow-y: auto;
+  justify-content: flex-start;
+  gap: 14px;
+  background: linear-gradient(180deg, rgba(10, 20, 46, 0.78) 0%, rgba(10, 20, 46, 0.62) 55%, rgba(10, 20, 46, 0.88) 100%);
+}
+
+body.is-mobile .lobby-content {
+  max-width: 100%;
+}
+
+body.is-mobile .card-name {
+  font-size: 22px;
+}
+
+body.is-mobile .card-sprite {
+  width: 34px;
+  height: 34px;
+}
+
+body.is-mobile .fn-play-btn {
+  font-size: 30px;
+  padding: 12px 20px;
+}
+
+/* Narrow Mobile Portrait (<= 580px): stack top bar below Switch Mode and place player card above joystick */
+@media (max-width: 580px) {
+  body.is-mobile .hud-top {
+    top: 48px;
+    width: calc(100vw - 24px);
+  }
+  body.is-mobile .hud-bottom-left {
+    top: auto;
+    bottom: max(162px, calc(env(safe-area-inset-bottom) + 158px));
+    left: 12px;
+  }
+}

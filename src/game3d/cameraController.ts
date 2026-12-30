@@ -70,23 +70,46 @@ export class ThirdPersonCamera {
       { passive: false }
     );
 
-    // Touch drag 360° orbit support
+    // Multi-touch 360° orbit + two-finger pinch zoom (independent of joystick touches)
     let touchId: number | null = null;
+    let pinchDist = 0;
+
     this.domElement.addEventListener(
       'touchstart',
       (e) => {
-        if (touchId === null && e.touches.length > 0) {
-          const t = e.touches[0];
+        if (e.target !== this.domElement) return;
+        e.preventDefault();
+        if (e.touches.length === 2) {
+          const [a, b] = [e.touches[0], e.touches[1]];
+          pinchDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+          touchId = null;
+          return;
+        }
+        if (touchId === null && e.changedTouches.length > 0) {
+          const t = e.changedTouches[0];
           touchId = t.identifier;
           this.lastX = t.clientX;
           this.lastY = t.clientY;
         }
       },
-      { passive: true }
+      { passive: false }
     );
+
     this.domElement.addEventListener(
       'touchmove',
       (e) => {
+        if (e.target !== this.domElement) return;
+        e.preventDefault();
+        if (e.touches.length === 2) {
+          const [a, b] = [e.touches[0], e.touches[1]];
+          const nextDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+          if (pinchDist > 0) {
+            const delta = pinchDist - nextDist;
+            this.distance = THREE.MathUtils.clamp(this.distance + delta * 0.025, this.minDistance, this.maxDistance);
+          }
+          pinchDist = nextDist;
+          return;
+        }
         for (let i = 0; i < e.touches.length; i++) {
           const t = e.touches[i];
           if (t.identifier === touchId) {
@@ -94,17 +117,26 @@ export class ThirdPersonCamera {
             const dy = t.clientY - this.lastY;
             this.lastX = t.clientX;
             this.lastY = t.clientY;
-            this.yaw -= dx * 0.0075;
-            this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.006, -1.05, 1.38);
+            this.yaw -= dx * 0.0085;
+            this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.007, -1.05, 1.38);
             break;
           }
         }
       },
-      { passive: true }
+      { passive: false }
     );
-    this.domElement.addEventListener('touchend', (e) => {
-      if (e.touches.length === 0) touchId = null;
-    });
+
+    const endTouch = (e: TouchEvent) => {
+      pinchDist = 0;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === touchId) {
+          touchId = null;
+          break;
+        }
+      }
+    };
+    this.domElement.addEventListener('touchend', endTouch, { passive: true });
+    this.domElement.addEventListener('touchcancel', endTouch, { passive: true });
 
     document.addEventListener('pointerlockchange', () => {
       this.isPointerLocked = document.pointerLockElement === this.domElement;
