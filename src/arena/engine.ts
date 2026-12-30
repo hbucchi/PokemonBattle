@@ -11,6 +11,7 @@ import {
   drawTeleportWarpEffect,
   preloadVfxSprites,
 } from '../sprites/vfxRenderer';
+import { AI_PERSONALITIES, rollPersonalityForSpecies } from './aiPersonalities';
 import { ARENA_CENTER, ARENAS, clampToRoundArena, getArenaSprite, preloadArenaSprites } from './arenas';
 import { ArenaInput, VirtualButtonName } from './input';
 import { arenaSfx } from './sfx';
@@ -38,9 +39,25 @@ const BATTLE_LEVEL = 50;
 const DASH_DURATION = 0.19;
 const DASH_SPEED_MULT = 2.42;
 const SWITCH_COOLDOWN_SEC = 2.0;
-const NINJA_ART_COOLDOWN_SEC = 6.5;
-const NINJA_ART_MP_COST = 24;
+const NINJA_ART_COOLDOWN_SEC = 8.5;
+const NINJA_ART_MP_COST = 36;
 const MAX_SPECIAL_CHARGE_SEC = 1.05;
+
+/** Strategic mana cost scaling: all attacks cost mana, power moves cost substantial EN. */
+function getEffectiveMoveMpCost(move: MoveDef, slot: number): number {
+  if (slot === 0) {
+    return move.mpCost > 0 ? Math.max(8, Math.round(move.mpCost * 1.15)) : 8;
+  }
+  return Math.round(Math.max(28, (move.mpCost || 18) * 1.85));
+}
+
+/** Strategic cooldown scaling: prevents power spam and makes every cast deliberate. */
+function getEffectiveMoveCooldown(move: MoveDef, slot: number): number {
+  if (slot === 0) {
+    return Number(Math.max(0.85, (move.cooldown || 0.5) * 1.6).toFixed(2));
+  }
+  return Number(Math.max(2.6, Math.min(7.5, (move.cooldown || 1.4) * 2.25)).toFixed(2));
+}
 
 const TELEPORT_DASH_IDS = new Set([
   'abra',
@@ -258,6 +275,7 @@ export class ArenaEngine {
       maxMp: stats.maxMp,
       cooldowns: [0, 0, 0, 0],
       fainted: false,
+      aiPersonality: rollPersonalityForSpecies(species),
     };
   }
 
@@ -580,12 +598,12 @@ export class ArenaEngine {
     f.confusedTimer = Math.max(0, f.confusedTimer - dt);
     f.snaredTimer = Math.max(0, f.snaredTimer - dt);
 
-    // Passive energy regen (plus rapid regen when actively holding CHG!)
+    // Strategic energy regen (modest passive regen, strong reward for holding CHG!)
     for (let i = 0; i < f.team.length; i++) {
       const m = f.team[i];
       if (m.fainted) continue;
       const isAct = i === f.activeIndex;
-      const regenRate = isAct ? (f.isChargingEnergy ? 50 : 12) : 8;
+      const regenRate = isAct ? (f.isChargingEnergy ? 38 : 6.5) : 4.5;
       m.mp = Math.min(m.maxMp, m.mp + regenRate * dt);
       for (let c = 0; c < 4; c++) {
         m.cooldowns[c] = Math.max(0, m.cooldowns[c] - dt * m.stats.cooldownRecoveryRate);
@@ -888,6 +906,7 @@ export class ArenaEngine {
     const target = this.player;
     const aiMember = this.getActiveMember(ai);
     const targetMember = this.getActiveMember(target);
+    const profile = AI_PERSONALITIES[aiMember.aiPersonality] ?? AI_PERSONALITIES.tactician;
 
     // Naruto Shadow Clones & Illusions can distract the Enemy AI!
     let targetX = target.x;
@@ -924,52 +943,84 @@ export class ArenaEngine {
       this.aiStrafeSign = Math.random() < 0.5 ? -1 : 1;
     }
 
-    // Evade incoming projectiles or sky-drop danger zones using Dash / Teleport-Dash or Jump!
+    // 1. Personality-aware evasion & Counter-reactivity!
+    let counterOpportunity = false;
+    if (profile.counterReactive && target.castTimer > 0 && !target.castFired && dist < 290) {
+      counterOpportunity = true;
+      if (ai.dashTimer <= 0 && ai.dashCharges > 0 && Math.random() < profile.dodgeChance * 0.35) {
+        this.performDash(ai, -dirY * this.aiStrafeSign, dirX * this.aiStrafeSign);
+        this.aiDecisionTimer = Math.min(this.aiDecisionTimer, 0.14);
+      }
+    }
+
     if (ai.dashTimer <= 0 && ai.dashCharges > 0) {
       for (const atk of this.attacks) {
         if (atk.owner !== 'player') continue;
         const adx = ai.x - atk.x;
         const ady = ai.y - atk.y;
         const adist = Math.hypot(adx, ady);
-        if ((atk.pattern === 'sky_drop' || atk.pattern === 'area_eruption') && adist < atk.radius + 26) {
+        if ((atk.pattern === 'sky_drop' || atk.pattern === 'area_eruption') && adist < atk.radius + 30) {
           this.performDash(ai, adx || 1, ady || 0);
+          if (profile.counterReactive) this.aiDecisionTimer = Math.min(this.aiDecisionTimer, 0.16);
           break;
         }
-        if (adist < 125 && (atk.vx !== 0 || atk.vy !== 0)) {
+        if (adist < 135 && (atk.vx !== 0 || atk.vy !== 0)) {
           const dot = (adx * atk.dirX + ady * atk.dirY) / Math.max(1, adist);
-          if (dot > 0.7 && Math.random() < 0.16) {
+          if (dot > 0.7 && Math.random() < profile.dodgeChance * 0.38) {
             this.performDash(ai, -atk.dirY * this.aiStrafeSign, atk.dirX * this.aiStrafeSign);
+            if (profile.counterReactive) this.aiDecisionTimer = Math.min(this.aiDecisionTimer, 0.16);
             break;
           }
         }
       }
     }
 
-    // Charge energy briefly if very low MP and at safe distance
-    ai.isChargingEnergy = aiMember.mp < 22 && dist > 210 && ai.castTimer <= 0 && ai.dashTimer <= 0;
+    // 2. Strategic Energy Charging (Magical / Defensive / Tactician actively charge EN when safe!)
+    const safeChargeDist = profile.id === 'arcane' || profile.id === 'defensive' ? 185 : 225;
+    ai.isChargingEnergy =
+      aiMember.mp < profile.chargeMpThreshold &&
+      dist > safeChargeDist &&
+      ai.castTimer <= 0 &&
+      ai.dashTimer <= 0;
 
     const moves = [0, 1, 2, 3].map((i) => this.getMoveDef(aiMember.species, i));
     const hasRanged = moves.some((m) => m.archetype !== 'melee' && m.archetype !== 'dash');
-    const desiredDist = hasRanged ? 205 : 70;
+
+    // Ambusher alternates between wide flanking orbit (2.6s) and sudden close-range burst dive (1.8s)
+    const ambushDive = profile.hitAndRun && this.arenaAnimTime % 4.4 > 2.6;
+    let desiredDist = ambushDive ? 74 : profile.desiredDist;
+    if (!hasRanged) desiredDist = Math.min(desiredDist, 82);
+
+    // Aggressive / Brawler / Ambusher burst-dash forward to close distance
+    if (
+      (profile.aggressiveDashIn || ambushDive) &&
+      ai.dashTimer <= 0 &&
+      ai.dashCharges >= 2 &&
+      !ai.isChargingEnergy &&
+      dist > desiredDist + 105 &&
+      Math.random() < 0.03
+    ) {
+      this.performDash(ai, dirX, dirY);
+    }
 
     if (ai.dashTimer <= 0) {
       let mx = 0;
       let my = 0;
       if (!ai.isChargingEnergy) {
-        if (dist > desiredDist + 40) {
+        if (dist > desiredDist + 36) {
           mx += dirX;
           my += dirY;
-        } else if (dist < desiredDist - 42) {
-          mx -= dirX * 0.85;
-          my -= dirY * 0.85;
+        } else if (dist < desiredDist - 38) {
+          mx -= dirX * 0.9;
+          my -= dirY * 0.9;
         }
-        mx += -dirY * this.aiStrafeSign * 0.65;
-        my += dirX * this.aiStrafeSign * 0.65;
+        mx += -dirY * this.aiStrafeSign * profile.strafeWeight;
+        my += dirX * this.aiStrafeSign * profile.strafeWeight;
 
         const edgeDist = Math.hypot(ai.x - ARENA_CENTER.x, ai.y - ARENA_CENTER.y);
         if (edgeDist > this.arena.radius - 75) {
-          mx += ((ARENA_CENTER.x - ai.x) / Math.max(1, edgeDist)) * 1.1;
-          my += ((ARENA_CENTER.y - ai.y) / Math.max(1, edgeDist)) * 1.1;
+          mx += ((ARENA_CENTER.x - ai.x) / Math.max(1, edgeDist)) * 1.15;
+          my += ((ARENA_CENTER.y - ai.y) / Math.max(1, edgeDist)) * 1.15;
         }
       }
 
@@ -991,20 +1042,37 @@ export class ArenaEngine {
 
     this.aiDecisionTimer -= dt;
     if (this.aiDecisionTimer <= 0) {
-      this.aiDecisionTimer = 0.25 + Math.random() * 0.24;
+      const span = profile.decisionIntervalMax - profile.decisionIntervalMin;
+      this.aiDecisionTimer = profile.decisionIntervalMin + Math.random() * span;
 
-      // Tactical 3v3 switch
-      if (ai.team.length > 1 && ai.switchCooldown <= 0 && aiMember.hp < aiMember.maxHp * 0.32) {
+      // Tactical 3v3 switch based on personality HP threshold
+      if (ai.team.length > 1 && ai.switchCooldown <= 0 && aiMember.hp < aiMember.maxHp * profile.switchHpThreshold) {
         const bestSwitch = this.findBestAiSwitch(ai, targetMember.species);
-        if (bestSwitch !== -1 && Math.random() < 0.35) {
+        if (bestSwitch !== -1 && Math.random() < (profile.id === 'tactician' ? 0.65 : 0.38)) {
           this.trySwitchMember(ai, bestSwitch);
           return;
         }
       }
 
-      // Occasionally use Naruto Ninja Art!
-      if (ai.ninjaArtCooldown <= 0 && aiMember.mp >= NINJA_ART_MP_COST + 10 && Math.random() < 0.22) {
+      // Personality-driven Ninja Art (Clone / Illusion / Trap)
+      if (
+        ai.ninjaArtCooldown <= 0 &&
+        aiMember.mp >= NINJA_ART_MP_COST + 14 &&
+        Math.random() < profile.ninjaArtChance
+      ) {
         this.tryUseNinjaArt(ai, dirX, dirY);
+        return;
+      }
+
+      // Counter personality waits briefly if player isn't attacking unless close or full MP
+      if (
+        profile.id === 'counter' &&
+        !counterOpportunity &&
+        target.castTimer <= 0 &&
+        dist > 110 &&
+        aiMember.mp < aiMember.maxMp * 0.75 &&
+        Math.random() < 0.45
+      ) {
         return;
       }
 
@@ -1013,7 +1081,8 @@ export class ArenaEngine {
         let bestScore = -1;
         for (let slot = 0; slot < 4; slot++) {
           const m = moves[slot];
-          if (aiMember.cooldowns[slot] > 0 || aiMember.mp < m.mpCost) continue;
+          const cost = getEffectiveMoveMpCost(m, slot);
+          if (aiMember.cooldowns[slot] > 0 || aiMember.mp < cost) continue;
           const effRange =
             m.archetype === 'melee'
               ? 95 * ai.powerScale
@@ -1023,17 +1092,22 @@ export class ArenaEngine {
           if (dist > effRange * 1.15 && m.archetype !== 'dash' && m.archetype !== 'teleport') continue;
 
           const typeMult = getTypeMultiplier(m.type, targetMember.species.types);
-          const score = (m.power + 25) * Math.max(0.25, typeMult) * (0.85 + Math.random() * 0.35);
+          const typeScore = Math.pow(Math.max(0.25, typeMult), profile.typeMatchupWeight);
+          const categoryBias = m.category === 'physical' ? profile.physicalBias : profile.specialBias;
+          const counterBonus = counterOpportunity && slot > 0 ? 1.35 : 1.0;
+          const score =
+            (m.power + 25) * typeScore * categoryBias * counterBonus * (0.85 + Math.random() * 0.3);
           if (score > bestScore) {
             bestScore = score;
             bestSlot = slot;
           }
         }
         if (bestSlot !== -1) {
-          const jitter = (Math.random() - 0.5) * 0.14;
+          const jitter = (Math.random() - 0.5) * 0.12;
           const cos = Math.cos(jitter);
           const sin = Math.sin(jitter);
-          const chargeMult = bestSlot > 0 && Math.random() < 0.25 ? 1.25 : 1.0;
+          const chargeMult =
+            bestSlot > 0 && Math.random() < profile.overchargeChance ? 1.28 : 1.0;
           this.tryCastMove(ai, bestSlot, dirX * cos - dirY * sin, dirX * sin + dirY * cos, chargeMult);
         }
       }
@@ -1267,15 +1341,25 @@ export class ArenaEngine {
     if (member.cooldowns[slot] > 0) return false;
 
     const move = this.getMoveDef(member.species, slot);
-    if (member.mp < move.mpCost) {
+    const mpCost = getEffectiveMoveMpCost(move, slot);
+    if (member.mp < mpCost) {
       if (f.side === 'player') {
-        this.spawnFloatingText(f.x, f.y - 34, 'LOW ENERGY', '#94a3b8', 0.85);
+        this.spawnFloatingText(f.x, f.y - 34, 'LOW MANA', '#94a3b8', 0.85);
       }
       return false;
     }
 
-    member.mp -= move.mpCost;
-    member.cooldowns[slot] = Math.max(0.3, move.cooldown);
+    member.mp -= mpCost;
+    member.cooldowns[slot] = getEffectiveMoveCooldown(move, slot);
+
+    // Prevent power-spam bursts: casting any special puts other specials on a short 0.65s global pacing delay
+    if (slot > 0) {
+      for (let s = 1; s < 4; s++) {
+        if (s !== slot && member.cooldowns[s] < 0.65) {
+          member.cooldowns[s] = 0.65;
+        }
+      }
+    }
 
     const len = Math.hypot(dirX, dirY) || 1;
     f.castDirX = dirX / len;
@@ -1283,7 +1367,7 @@ export class ArenaEngine {
     f.facingX = f.castDirX;
     f.facingY = f.castDirY;
     f.castMove = move;
-    f.castDuration = Math.max(0.15, Math.min(0.36, move.castTime + 0.09));
+    f.castDuration = Math.max(0.2, Math.min(0.42, move.castTime + 0.12));
     f.castTimer = f.castDuration;
     f.castFired = false;
     f.castChargeMult = chargeMult;
@@ -2946,6 +3030,7 @@ export class ArenaEngine {
     const pActive = this.getActiveMember(this.player);
     const eActive = this.getActiveMember(this.enemy);
     const pPower = computePowerScale(pActive.species.dexNumber);
+    const ePersonality = AI_PERSONALITIES[eActive.aiPersonality] ?? AI_PERSONALITIES.tactician;
 
     this.callbacks.onHudUpdate({
       player: {
@@ -2980,14 +3065,16 @@ export class ArenaEngine {
         })),
         moves: [0, 1, 2, 3].map((slot) => {
           const mv = this.getMoveDef(pActive.species, slot);
+          const mpCost = getEffectiveMoveMpCost(mv, slot);
+          const maxCooldown = getEffectiveMoveCooldown(mv, slot);
           return {
             id: mv.id,
             name: mv.name,
             type: mv.type,
-            mpCost: mv.mpCost,
+            mpCost,
             cooldown: pActive.cooldowns[slot],
-            maxCooldown: Math.max(0.3, mv.cooldown),
-            canAfford: pActive.mp >= mv.mpCost,
+            maxCooldown,
+            canAfford: pActive.mp >= mpCost,
             pattern: getMoveSpecialPattern(mv) ?? 'single_blast',
           };
         }),
@@ -3003,6 +3090,8 @@ export class ArenaEngine {
         activeIndex: this.enemy.activeIndex,
         confused: this.enemy.confusedTimer > 0,
         snared: this.enemy.snaredTimer > 0,
+        aiPersonalityLabel: ePersonality.label,
+        aiPersonalityColor: ePersonality.color,
         team: this.enemy.team.map((m) => ({
           speciesId: m.species.id,
           name: m.species.name,

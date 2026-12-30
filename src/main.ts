@@ -652,10 +652,10 @@ function updateBattleHud(hud: HudSnapshot): void {
   const pMpPct = Math.max(0, Math.min(100, (hud.player.mp / hud.player.maxMp) * 100));
   const eHpPct = Math.max(0, Math.min(100, (hud.enemy.hp / hud.enemy.maxHp) * 100));
 
-  // Only rebuild Top HUD DOM when fighter/team/pause/mute structure actually changes!
+  // Only rebuild Top HUD DOM when fighter/team/pause/mute/personality structure actually changes!
   const pFaintMask = hud.player.team.map((m) => (m.fainted ? '1' : '0')).join('');
   const eFaintMask = hud.enemy.team.map((m) => (m.fainted ? '1' : '0')).join('');
-  const topKey = `${hud.player.speciesId}|${hud.player.activeIndex}|${pFaintMask}|${hud.enemy.speciesId}|${hud.enemy.activeIndex}|${eFaintMask}|${hud.paused}|${arenaSfx.isMuted()}|${hud.gauntletRound}`;
+  const topKey = `${hud.player.speciesId}|${hud.player.activeIndex}|${pFaintMask}|${hud.enemy.speciesId}|${hud.enemy.activeIndex}|${eFaintMask}|${hud.enemy.aiPersonalityLabel}|${hud.paused}|${arenaSfx.isMuted()}|${hud.gauntletRound}`;
 
   if (topKey !== hudTopStructKey) {
     hudTopStructKey = topKey;
@@ -704,7 +704,7 @@ function updateBattleHud(hud: HudSnapshot): void {
         <div class="poke-thumb" style="${spriteThumbStyle(hud.enemy.speciesId)}"></div>
         <div class="fighter-hud-body">
           <div class="fighter-hud-row">
-            <span class="fighter-hud-name">${escapeHtml(hud.enemy.name)}</span>
+            <span class="fighter-hud-name">${escapeHtml(hud.enemy.name)} <span class="tier-tag" style="color:${hud.enemy.aiPersonalityColor};border-color:${hud.enemy.aiPersonalityColor};background:rgba(15,23,42,0.75)">${escapeHtml(hud.enemy.aiPersonalityLabel.toUpperCase())}</span></span>
             <span class="fighter-hud-hp-text" id="hud-e-hp-text">${hud.enemy.hp} / ${hud.enemy.maxHp}</span>
           </div>
           <div class="bar-track"><div class="bar-fill hp-enemy" id="hud-e-hp-fill" style="width:${eHpPct}%"></div></div>
@@ -790,7 +790,7 @@ function updateBattleHud(hud: HudSnapshot): void {
         : artNames[hud.player.ninjaArt] ?? 'Jutsu';
   }
   if (btnArt) {
-    btnArt.classList.toggle('on-cd', hud.player.ninjaArtCooldown > 0.05 || hud.player.mp < 24);
+    btnArt.classList.toggle('on-cd', hud.player.ninjaArtCooldown > 0.05 || hud.player.mp < 36);
   }
 
   // Bottom-center: Special Move selector chips ([2], [3], [4]) + 3v3 Bench — rebuild ONLY on team/species change!

@@ -179,7 +179,7 @@ export function computeBattleStats(
   const jumpGravity = Math.round(920 * gravityMult * (0.94 + t * 0.12));
 
   const critChance = Number((0.04 + t * 0.08 + lvProgress * 0.06).toFixed(3));
-  const cooldownRecoveryRate = Number((0.72 + t * 0.44 + lvProgress * 0.36).toFixed(2));
+  const cooldownRecoveryRate = Number((0.68 + t * 0.22 + lvProgress * 0.14).toFixed(2));
   const maxDashCharges = Math.max(1, Math.min(5, Math.floor(t * 5) + 1));
 
   return {

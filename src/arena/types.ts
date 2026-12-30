@@ -35,6 +35,8 @@ export interface ArenaDef {
   buildObstacles: (cx: number, cy: number, radius: number) => ArenaObstacle[];
 }
 
+import { AiPersonalityId } from './aiPersonalities';
+
 export interface TeamMemberState {
   species: PokemonSpecies;
   stats: ComputedStats;
@@ -44,6 +46,7 @@ export interface TeamMemberState {
   maxMp: number;
   cooldowns: [number, number, number, number];
   fainted: boolean;
+  aiPersonality: AiPersonalityId;
 }
 
 import { FighterAnimState } from '../sprites/pmdSprites';
@@ -298,6 +301,8 @@ export interface HudSnapshot {
     activeIndex: number;
     confused: boolean;
     snared: boolean;
+    aiPersonalityLabel: string;
+    aiPersonalityColor: string;
     team: Array<{
       speciesId: string;
       name: string;
