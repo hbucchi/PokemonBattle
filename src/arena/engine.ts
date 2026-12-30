@@ -3,6 +3,7 @@ import { POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
 import { computePokemonScale } from '../data/scale';
 import { calculateDamage, computeBattleStats, getBaseStats } from '../data/stats';
 import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
+import { drawPixelFxFrame, getPixelFxDuration, PixelFxId, WorldVfxBurst } from '../sprites/pixelfxPlayer';
 import { drawPokemonSprite, FighterAnimState, preloadPokemonSprites } from '../sprites/spriteRenderer';
 import {
   drawAttackEffect,
@@ -33,8 +34,9 @@ import {
 } from './types';
 
 const BATTLE_LEVEL = 50;
-const DASH_DURATION = 0.17;
-const DASH_SPEED_MULT = 2.95;
+// GBA Dragon Ball (Legacy of Goku II / Buu's Fury) pacing: slightly slower, weightier & more readable
+const DASH_DURATION = 0.19;
+const DASH_SPEED_MULT = 2.42;
 const SWITCH_COOLDOWN_SEC = 2.0;
 const NINJA_ART_COOLDOWN_SEC = 6.5;
 const NINJA_ART_MP_COST = 24;
@@ -85,11 +87,11 @@ function computeDashProfile(species: PokemonSpecies): {
   const canTeleport = TELEPORT_DASH_IDS.has(species.id) || spd >= 115;
 
   // Fast Pokemon dash up to 4x more often without rest!
-  if (spd >= 120) return { maxCharges: 6, rechargeSec: 0.6, canTeleport };
-  if (spd >= 95) return { maxCharges: 5, rechargeSec: 0.85, canTeleport };
-  if (spd >= 75) return { maxCharges: 4, rechargeSec: 1.15, canTeleport };
-  if (spd >= 55) return { maxCharges: 3, rechargeSec: 1.65, canTeleport };
-  return { maxCharges: 2, rechargeSec: 2.45, canTeleport };
+  if (spd >= 120) return { maxCharges: 6, rechargeSec: 0.72, canTeleport };
+  if (spd >= 95) return { maxCharges: 5, rechargeSec: 0.98, canTeleport };
+  if (spd >= 75) return { maxCharges: 4, rechargeSec: 1.3, canTeleport };
+  if (spd >= 55) return { maxCharges: 3, rechargeSec: 1.8, canTeleport };
+  return { maxCharges: 2, rechargeSec: 2.6, canTeleport };
 }
 
 function pickNinjaArtForSpecies(species: PokemonSpecies): NinjaArtKind {
@@ -97,14 +99,18 @@ function pickNinjaArtForSpecies(species: PokemonSpecies): NinjaArtKind {
   if (types.includes('psychic') || types.includes('ghost') || types.includes('fairy')) {
     return 'illusion';
   }
+  // Shadow Clone ability is strictly reserved for super-fast Pokémon (Base Speed >= 100)!
   const spd = getBaseStats(species.dexNumber).speed;
-  if (spd >= 88 || types.includes('electric') || types.includes('flying') || types.includes('fighting')) {
+  if (spd >= 100) {
     return 'clone';
   }
   return 'trap';
 }
 
+const FLIGHTLESS_FLYING_IDS = new Set(['doduo', 'dodrio']);
+
 function isAirborneCapable(species: PokemonSpecies): boolean {
+  if (FLIGHTLESS_FLYING_IDS.has(species.id)) return false;
   return (
     species.types.includes('flying') ||
     species.types.includes('ghost') ||
@@ -116,7 +122,8 @@ function isAirborneCapable(species: PokemonSpecies): boolean {
     species.id === 'weezing' ||
     species.id === 'beedrill' ||
     species.id === 'butterfree' ||
-    species.id === 'venomoth'
+    species.id === 'venomoth' ||
+    species.id === 'porygon'
   );
 }
 
@@ -142,6 +149,7 @@ export class ArenaEngine {
   private traps: ArenaTrap[] = [];
   private warps: WarpEffect[] = [];
   private decals: GroundDecal[] = [];
+  private vfxBursts: WorldVfxBurst[] = [];
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
   private nextEntityId = 1;
@@ -470,6 +478,7 @@ export class ArenaEngine {
     this.updateTraps(dt);
     this.updateWarps(dt);
     this.updateDecals(dt);
+    this.updateVfxBursts(dt);
     this.updateParticles(dt);
     this.updateFloatingTexts(dt);
     this.updateCamera(dt);
@@ -514,6 +523,35 @@ export class ArenaEngine {
         this.decals.splice(i, 1);
       }
     }
+  }
+
+  private updateVfxBursts(dt: number): void {
+    for (let i = this.vfxBursts.length - 1; i >= 0; i--) {
+      this.vfxBursts[i].elapsed += dt;
+      if (this.vfxBursts[i].elapsed >= this.vfxBursts[i].duration) {
+        this.vfxBursts.splice(i, 1);
+      }
+    }
+  }
+
+  private spawnVfxBurst(
+    fxId: PixelFxId,
+    x: number,
+    y: number,
+    scale = 1,
+    angle = 0,
+    additive = false,
+  ): void {
+    this.vfxBursts.push({
+      fxId,
+      x,
+      y,
+      angle,
+      scale,
+      elapsed: 0,
+      duration: getPixelFxDuration(fxId, 0.8),
+      additive,
+    });
   }
 
   private updateFighterTimers(f: Fighter, dt: number): void {
@@ -603,10 +641,11 @@ export class ArenaEngine {
       }
     }
 
-    // Jump / Fly physics
+    // Jump / Fly physics: only flying/levitating Pokémon stay mid-air; grounded Pokémon drop fast!
     if (f.z > 0 || f.vz !== 0) {
       f.z += f.vz * dt;
-      const grav = isAirborneCapable(member.species) ? 390 : 720;
+      const canFly = isAirborneCapable(member.species);
+      const grav = canFly ? 340 : 1180;
       f.vz -= grav * dt;
       if (f.z <= 0) {
         f.z = 0;
@@ -684,12 +723,12 @@ export class ArenaEngine {
       aimY = wy;
     }
 
-    // Movement
+    // Movement (GBA Dragon Ball Legacy of Goku II / Buu's Fury pacing — weighty & deliberate)
     if (f.dashTimer <= 0) {
-      let speedMult = 1.38;
-      if (f.isChargingEnergy) speedMult = 0.25;
-      else if (f.castTimer > 0) speedMult = 0.45;
-      else if (f.specialChargeTimer > 0) speedMult = 0.72;
+      let speedMult = 0.96;
+      if (f.isChargingEnergy) speedMult = 0.2;
+      else if (f.castTimer > 0) speedMult = 0.36;
+      else if (f.specialChargeTimer > 0) speedMult = 0.56;
       if (f.snaredTimer > 0) speedMult *= 0.45;
       if (f.confusedTimer > 0) speedMult *= 0.78;
 
@@ -703,13 +742,14 @@ export class ArenaEngine {
       }
     }
 
-    // Jump / Fly (JMP [K / Space])
+    // Jump / Fly (JMP [K / Space]) — only flying/levitating Pokémon stay mid-air!
+    const canFly = isAirborneCapable(member.species);
     if (inp.jumpPressed && f.z <= 1) {
-      f.vz = isAirborneCapable(member.species) ? 265 : 290;
+      f.vz = canFly ? 240 : 225;
       arenaSfx.dash();
-    } else if (inp.jumpHeld && f.z > 6 && isAirborneCapable(member.species) && f.vz < 20) {
-      // Gentle hover glide for flying/levitating Pokemon
-      f.vz += 260 * dt;
+    } else if (inp.jumpHeld && f.z > 6 && canFly && f.vz < 28) {
+      // Smooth mid-air hover/glide exclusively for flying/levitating Pokémon
+      f.vz += 320 * dt;
     }
 
     // Decay input buffer
@@ -920,7 +960,7 @@ export class ArenaEngine {
 
       const mlen = Math.hypot(mx, my);
       if (mlen > 0.05) {
-        let speedMult = ai.castTimer > 0 ? 0.42 : 1.24;
+        let speedMult = ai.castTimer > 0 ? 0.34 : 0.86;
         if (ai.snaredTimer > 0) speedMult *= 0.45;
         if (ai.confusedTimer > 0) speedMult *= 0.72;
         const speed = aiMember.stats.moveSpeed * speedMult;
@@ -1341,16 +1381,16 @@ export class ArenaEngine {
       return;
     }
 
-    // Native Beam / Cone / AoE moves (scaled by Pokemon strength!)
+    // Native Beam / Cone / AoE moves (GBA Dragon Ball weighty duration & readability!)
     if (move.archetype === 'beam') {
       pushAtk({
         x: f.x,
         y: f.y,
         radius: Math.round(Math.max(16, (move.radius || 22) * totalScale)),
         length: Math.round(Math.max(220, Math.min(480, (move.range || 340) * (0.8 + pScale * 0.3)))),
-        duration: Math.max(0.32, Math.min(0.52, move.duration || 0.38)),
+        duration: Math.max(0.42, Math.min(0.66, (move.duration || 0.42) * 1.25)),
       });
-      this.spawnBurst(ox, oy, move.color, 10, 120);
+      this.spawnBurst(ox, oy, move.color, 10, 120, 'spark');
       return;
     }
 
@@ -1359,9 +1399,9 @@ export class ArenaEngine {
         x: f.x,
         y: f.y,
         radius: Math.round(Math.max(85, Math.min(220, (move.range || 138) * totalScale))),
-        duration: Math.max(0.3, Math.min(0.46, move.duration || 0.34)),
+        duration: Math.max(0.38, Math.min(0.58, (move.duration || 0.38) * 1.22)),
       });
-      this.spawnBurst(ox, oy, move.color, 10, 120);
+      this.spawnBurst(ox, oy, move.color, 10, 120, 'spark');
       return;
     }
 
@@ -1370,15 +1410,15 @@ export class ArenaEngine {
         x: f.x,
         y: f.y,
         radius: Math.round(Math.max(62, Math.min(180, (move.radius || 90) * totalScale))),
-        duration: Math.max(0.3, Math.min(0.46, move.duration || 0.36)),
+        duration: Math.max(0.38, Math.min(0.58, (move.duration || 0.4) * 1.22)),
       });
-      this.spawnBurst(f.x, f.y, move.color, 14, 150);
+      this.spawnBurst(f.x, f.y, move.color, 14, 150, 'spark');
       return;
     }
 
-    // Special Projectile Multi-Patterns (using vfx_orb_* and vfx_drop_*!)
+    // Special Projectile Multi-Patterns (GBA Dragon Ball readable ki-blast velocity!)
     const pattern: MovePattern = getMoveSpecialPattern(move) ?? 'single_blast';
-    const baseSpeed = Math.max(290, Math.min(470, move.speed || 380));
+    const baseSpeed = Math.max(205, Math.min(335, (move.speed || 340) * 0.72));
     const orbRadius = Math.round(Math.max(10, Math.min(28, (move.radius || 15) * totalScale)));
 
     if (pattern === 'sky_drop') {
@@ -1970,6 +2010,14 @@ export class ArenaEngine {
     );
     if (isHeavy || atk.move.mpCost > 0) {
       this.spawnGroundDecal(target.x, target.y + 8, atk.move.type, atk.move.color, isHeavy ? 34 : 24);
+      this.spawnVfxBurst(
+        isCrit || eff > 1.2 ? 'crit-hit' : 'plasma-explosion',
+        target.x,
+        target.y - 6,
+        isHeavy ? 1.15 : 0.85,
+        Math.atan2(kny, knx),
+        true,
+      );
     }
 
     const dmgColor = eff > 1.2 ? '#fde047' : eff < 0.8 ? '#94a3b8' : isCrit ? '#fb923c' : '#ffffff';
@@ -2147,7 +2195,10 @@ export class ArenaEngine {
     arenaSfx.ko();
     this.shakeIntensity = 12;
     this.hitstopTimer = 0.09;
-    this.spawnBurst(f.x, f.y, TYPE_COLORS[member.species.types[0]] ?? '#f8fafc', 32, 230);
+    this.camZoomKick = Math.min(0.08, this.camZoomKick + 0.06);
+    this.spawnVfxBurst('big-explosion', f.x, f.y - 8, 1.2, 0, false);
+    this.spawnShockRing(f.x, f.y, '#fde047', 12, 84, 0.35);
+    this.spawnBurst(f.x, f.y, TYPE_COLORS[member.species.types[0]] ?? '#f8fafc', 32, 230, 'spark');
     this.spawnFloatingText(f.x, f.y - 45, `${member.species.name.toUpperCase()} KO!`, '#f87171', 1.35);
 
     if (f.side === 'enemy') {
@@ -2411,6 +2462,15 @@ export class ArenaEngine {
     }
     for (const atk of this.attacks) {
       drawAttackEffect(ctx, atk);
+    }
+    for (const vb of this.vfxBursts) {
+      drawPixelFxFrame(ctx, vb.fxId, vb.x, vb.y, vb.elapsed, {
+        angle: vb.angle,
+        scale: vb.scale,
+        loop: false,
+        speedMult: 0.8,
+        additive: vb.additive,
+      });
     }
     this.drawParticles(ctx);
     this.drawFloatingTexts(ctx);

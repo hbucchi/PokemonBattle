@@ -45,3 +45,4 @@ This reads `assets/audio/sfx-manifest.json` and writes MP3 files directly into `
 ## Credits
 
 - Animated 8-directional Pokémon sprite sheets (`Walk`, `Idle`, `Attack`, `Charge`, `Shoot`, `Hurt`, `Hop`, `Faint`) are sourced from [PMDCollab / SpriteCollab](https://sprites.pmdcollab.org/) community artists (CC BY-NC 4.0). Run `node scripts/fetch-pmd-sprites.mjs` to refresh the bundled core sprite packs.
+- Power attack, beam, aura, slash, and explosion pixel-art VFX sprite sheets (`public/vfx/`) are exported from [patch-gg/pixelfx](https://github.com/patch-gg/pixelfx) (MIT License).

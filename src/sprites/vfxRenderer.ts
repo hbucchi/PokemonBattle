@@ -1,5 +1,6 @@
 import { ActiveAttack, GroundDecal } from '../arena/types';
 import { MoveSizeTier } from '../data/moves';
+import { drawPixelFxFrame, PixelFxId, preloadPixelFx } from './pixelfxPlayer';
 
 const VFX_FRAME = 64;
 const vfxCache = new Map<string, HTMLImageElement | 'loading' | 'missing'>();
@@ -48,7 +49,46 @@ function resolveElementVfxKey(moveType: string, vfxStyle: string): ElementVfxKey
   return 'normal';
 }
 
+function resolveOrbPixelFx(elem: ElementVfxKey): PixelFxId {
+  switch (elem) {
+    case 'fire':
+      return 'fireball';
+    case 'water':
+      return 'water-orb';
+    case 'electric':
+      return 'ball-lightning';
+    case 'ice':
+      return 'ice-lance';
+    case 'grass':
+      return 'leaf-storm';
+    case 'rock':
+      return 'boulder';
+    case 'psychic':
+      return 'arcane-orb';
+    case 'poison':
+      return 'void-orb';
+    default:
+      return 'energy-disc';
+  }
+}
+
+function resolveImpactPixelFx(elem: ElementVfxKey): PixelFxId {
+  switch (elem) {
+    case 'fire':
+      return 'flame-pillar';
+    case 'electric':
+      return 'lightning-strike';
+    case 'ice':
+      return 'frost-nova';
+    case 'rock':
+      return 'quake';
+    default:
+      return 'plasma-explosion';
+  }
+}
+
 export function preloadVfxSprites(): void {
+  preloadPixelFx();
   getVfxSheet('vfx_fire');
   getVfxSheet('vfx_water');
   getVfxSheet('vfx_grass');
@@ -282,31 +322,46 @@ function drawElementalOrbEffect(
   _scale: number,
 ): void {
   const elem = resolveElementVfxKey(a.move.type, a.move.vfxStyle);
-  const img = getVfxSheet(`vfx_orb_${elem}`);
   const cMult = a.chargeMult ?? 1.0;
   const pScale = a.powerScale ?? 1.0;
   const chargeVisualScale = cMult > 1.02 ? 1 + (cMult - 1) * 0.72 : cMult < 0.92 ? 0.88 : 1;
   // Scale visibly with Pokémon power tier + charge level!
-  const sz = Math.max(16, Math.min(58, a.radius * 2.4 * chargeVisualScale * (0.85 + pScale * 0.15)));
+  const sz = Math.max(18, Math.min(62, a.radius * 2.45 * chargeVisualScale * (0.85 + pScale * 0.15)));
 
+  // Soft additive elemental bloom behind projectile
   ctx.save();
   ctx.translate(a.x, a.y);
-
-  // Additive elemental bloom behind orb
-  ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   const grad = ctx.createRadialGradient(0, 0, sz * 0.08, 0, 0, sz * 0.78);
   grad.addColorStop(0, '#ffffff');
   grad.addColorStop(0.32, a.move.coreColor);
   grad.addColorStop(0.68, a.move.color);
   grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.globalAlpha = Math.min(0.85, alpha * 0.65);
+  ctx.globalAlpha = Math.min(0.85, alpha * 0.62);
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.arc(0, 0, sz * 0.78, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
+  // Preferred: real multi-frame animated PixelFX power attack sprite sheet!
+  const fxId = resolveOrbPixelFx(elem);
+  const travelAngle =
+    Math.hypot(a.vx, a.vy) > 5 ? Math.atan2(a.vy, a.vx) : Math.atan2(a.dirY, a.dirX);
+  const fxScale = Math.max(0.55, Math.min(1.35, (sz / 44) * 0.82));
+  const drawn = drawPixelFxFrame(ctx, fxId, a.x, a.y, a.elapsed, {
+    angle: fxId === 'fireball' || fxId === 'ice-lance' ? travelAngle : a.elapsed * 3.5,
+    scale: fxScale,
+    alpha: Math.min(1, alpha + 0.22),
+    loop: true,
+    speedMult: 0.78,
+  });
+  if (drawn) return;
+
+  // Fallback: static elemental orb sprite
+  const img = getVfxSheet(`vfx_orb_${elem}`);
+  ctx.save();
+  ctx.translate(a.x, a.y);
   ctx.globalAlpha = Math.min(1, alpha + 0.2);
   ctx.rotate(a.elapsed * (elem === 'fire' ? 5 : 10.5));
   if (img) {
@@ -379,37 +434,48 @@ function drawSkyDropEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void
       }
     }
   } else {
-    // Phase 2: Starburst ground impact crash (no circles!)
-    const postT = Math.min(1, (a.elapsed - delay) / Math.max(0.1, a.duration - delay));
+    // Phase 2: Full animated PixelFX elemental ground eruption / lightning strike!
+    const postElapsed = a.elapsed - delay;
+    const postT = Math.min(1, postElapsed / Math.max(0.1, a.duration - delay));
     const fade = 1 - postT;
-    const spikes = 10;
-    const outerR = r * (0.85 + postT * 0.55);
-    const innerR = outerR * 0.48;
+    const impactFx = resolveImpactPixelFx(elem);
+    const fxDrawn = drawPixelFxFrame(ctx, impactFx, 0, 0, postElapsed, {
+      scale: Math.max(0.9, Math.min(1.85, r / 34)),
+      alpha: Math.min(1, fade * 1.35),
+      loop: false,
+      speedMult: 0.82,
+    });
 
-    ctx.globalAlpha = fade * 0.82;
-    ctx.fillStyle = a.move.coreColor;
-    ctx.strokeStyle = a.move.color;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (let i = 0; i < spikes * 2; i++) {
-      const ang = (Math.PI * i) / spikes + postT * 0.6;
-      const rad = i % 2 === 0 ? outerR : innerR;
-      const px = Math.cos(ang) * rad;
-      const py = Math.sin(ang) * rad * 0.68;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (!fxDrawn) {
+      const spikes = 10;
+      const outerR = r * (0.85 + postT * 0.55);
+      const innerR = outerR * 0.48;
 
-    if (dropImg) {
-      const aspect = dropImg.naturalWidth / Math.max(1, dropImg.naturalHeight);
-      const dh = r * 1.95 * (1 - postT * 0.15);
-      const dw = dh * aspect;
-      ctx.globalAlpha = fade;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(dropImg, -dw / 2, -dh + 14, dw, dh);
+      ctx.globalAlpha = fade * 0.82;
+      ctx.fillStyle = a.move.coreColor;
+      ctx.strokeStyle = a.move.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const ang = (Math.PI * i) / spikes + postT * 0.6;
+        const rad = i % 2 === 0 ? outerR : innerR;
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad * 0.68;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (dropImg) {
+        const aspect = dropImg.naturalWidth / Math.max(1, dropImg.naturalHeight);
+        const dh = r * 1.95 * (1 - postT * 0.15);
+        const dw = dh * aspect;
+        ctx.globalAlpha = fade;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(dropImg, -dw / 2, -dh + 14, dw, dh);
+      }
     }
   }
 
@@ -418,6 +484,19 @@ function drawSkyDropEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack): void
 
 function drawPhysicalEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number, scale: number): void {
   const angle = Math.atan2(a.dirY, a.dirX);
+  // Animated PixelFX claw-swipe for melee claw/slash hits!
+  if (a.move.vfxStyle === 'claw' || a.move.archetype === 'melee') {
+    const drawn = drawPixelFxFrame(ctx, 'claw-swipe', a.x, a.y, a.elapsed, {
+      angle,
+      scale: Math.max(0.75, Math.min(1.4, scale * 0.95)),
+      alpha: Math.min(1, alpha + 0.15),
+      loop: false,
+      speedMult: 0.95,
+      additive: true,
+    });
+    if (drawn && a.move.vfxStyle === 'claw') return;
+  }
+
   ctx.globalAlpha = alpha;
   ctx.translate(a.x, a.y);
   ctx.rotate(angle);
@@ -674,6 +753,24 @@ function drawConeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: n
   ctx.stroke();
   ctx.restore();
 
+  // Animated PixelFX cone stream (GBA Dragon Ball / Pokémon fire/ice/water/leaf breath!)
+  const coneFx: PixelFxId =
+    a.move.type === 'fire'
+      ? 'flamethrower'
+      : a.move.type === 'ice'
+        ? 'frost-breath'
+        : a.move.type === 'water'
+          ? 'water-jet'
+          : 'leaf-storm';
+  drawPixelFxFrame(ctx, coneFx, a.x + a.dirX * 16, a.y + a.dirY * 16, a.elapsed, {
+    angle,
+    scale: Math.max(0.85, Math.min(1.65, (len / 120) * scale)),
+    alpha: Math.min(1, alpha + 0.18),
+    loop: true,
+    speedMult: 0.82,
+    additive: coneFx === 'flamethrower' || coneFx === 'frost-breath',
+  });
+
   const vfxId =
     a.move.type === 'fire'
       ? 'vfx_fire'
@@ -728,10 +825,28 @@ function drawConeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: n
 
 function drawBeamEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number, scale: number): void {
   const angle = Math.atan2(a.dirY, a.dirX);
-  const grow = Math.min(1, a.elapsed / 0.1);
-  const len = a.move.range * grow;
+  const grow = Math.min(1, a.elapsed / 0.14);
+  const len = (a.length || a.move.range) * grow;
   const endX = a.x + a.dirX * len;
   const endY = a.y + a.dirY * len;
+
+  // Animated PixelFX Dragon Ball / Kamehameha-style beam overlay
+  const beamFx: PixelFxId =
+    a.move.type === 'electric'
+      ? 'chain-lightning'
+      : a.move.type === 'water' || a.move.type === 'ice'
+        ? 'water-jet'
+        : a.move.type === 'fire'
+          ? 'flamethrower'
+          : 'arcane-beam';
+  drawPixelFxFrame(ctx, beamFx, a.x + a.dirX * 14, a.y + a.dirY * 14, a.elapsed, {
+    angle,
+    scale: Math.max(1.0, Math.min(2.1, (len / 145) * scale)),
+    alpha: Math.min(1, alpha + 0.15),
+    loop: true,
+    speedMult: 0.78,
+    additive: true,
+  });
 
   // ELECTRIC: Thin jagged crackling yellow thunder bolt
   if (a.move.type === 'electric') {

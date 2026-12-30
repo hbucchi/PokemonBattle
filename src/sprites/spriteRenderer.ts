@@ -1,6 +1,7 @@
 import { POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
 import { computePokemonScale } from '../data/scale';
 import { TYPE_COLORS } from '../data/types';
+import { drawPixelFxFrame } from './pixelfxPlayer';
 import { FighterAnimState, preloadPmdPokemon, resolvePmdFrame } from './pmdSprites';
 
 export type { FighterAnimState };
@@ -80,7 +81,7 @@ export function preloadPokemonSprites(speciesIds: string[]): void {
 
 /**
  * Draws a layered, type-matched elemental power aura when charging energy
- * or charging a special move.
+ * or charging a special move (including animated Dragon Ball style charge-up VFX).
  */
 function drawElementalPowerAura(
   ctx: CanvasRenderingContext2D,
@@ -96,6 +97,15 @@ function drawElementalPowerAura(
   const typeColor = TYPE_COLORS[primaryType as keyof typeof TYPE_COLORS] ?? '#38bdf8';
   const intensity = 0.55 + 0.45 * Math.min(1, chargeRatio);
   const pulse = 0.5 + 0.5 * Math.sin(animTime * 18);
+
+  // Animated PixelFX Dragon Ball style charge-up energy aura behind fighter
+  drawPixelFxFrame(ctx, 'charge-up', x, liftedY + r * 0.15, animTime, {
+    scale: Math.max(0.72, Math.min(1.45, (drawH / 64) * (0.95 + chargeRatio * 0.35))),
+    alpha: 0.72 * intensity,
+    loop: true,
+    speedMult: 0.85,
+    additive: true,
+  });
 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
