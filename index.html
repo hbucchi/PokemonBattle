@@ -2,8 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Pokémon Arena</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pokémon Battle — Choose Your Arena (2D & 3D)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -12,12 +12,338 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Space+Grotesk:wght@700;800&family=Teko:wght@600;700&display=swap"
       rel="stylesheet"
     />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        min-height: 100%;
+        font-family: 'Inter', system-ui, sans-serif;
+        color: #f8fafc;
+        background:
+          radial-gradient(circle at 20% 20%, rgba(239, 68, 68, 0.22), transparent 45%),
+          radial-gradient(circle at 80% 25%, rgba(56, 189, 248, 0.26), transparent 45%),
+          radial-gradient(circle at 50% 90%, rgba(34, 197, 94, 0.16), transparent 50%),
+          linear-gradient(160deg, #070b16 0%, #0f172a 55%, #0a1428 100%);
+      }
+
+      .launcher {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 32px 20px 44px;
+        gap: 30px;
+      }
+
+      .header {
+        text-align: center;
+        max-width: 720px;
+      }
+
+      .kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        padding: 5px 14px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 1.4px;
+        text-transform: uppercase;
+        color: #fde047;
+        margin-bottom: 12px;
+      }
+
+      h1 {
+        font-family: 'Teko', 'Space Grotesk', sans-serif;
+        font-size: clamp(50px, 7vw, 76px);
+        line-height: 0.9;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        text-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+      }
+
+      h1 span { color: #fde047; }
+
+      .subtitle {
+        margin-top: 10px;
+        font-size: 15px;
+        color: #cbd5e1;
+        line-height: 1.5;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 440px));
+        gap: 24px;
+        width: 100%;
+        max-width: 920px;
+      }
+
+      .mode-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 26px;
+        border-radius: 22px;
+        text-decoration: none;
+        color: #f8fafc;
+        background: rgba(15, 23, 42, 0.78);
+        border: 2px solid rgba(255, 255, 255, 0.14);
+        backdrop-filter: blur(12px);
+        overflow: hidden;
+        transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+      }
+
+      .mode-card::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        opacity: 0.22;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+
+      .card-2d::before {
+        background: radial-gradient(circle at top right, #ef4444, transparent 62%),
+                    radial-gradient(circle at bottom left, #f59e0b, transparent 58%);
+      }
+
+      .card-3d::before {
+        background: radial-gradient(circle at top right, #38bdf8, transparent 62%),
+                    radial-gradient(circle at bottom left, #22c55e, transparent 58%);
+      }
+
+      .mode-card:hover {
+        transform: translateY(-6px);
+      }
+
+      .card-2d:hover {
+        border-color: #f97316;
+        box-shadow: 0 24px 54px rgba(249, 115, 22, 0.28);
+      }
+
+      .card-3d:hover {
+        border-color: #fde047;
+        box-shadow: 0 24px 54px rgba(56, 189, 248, 0.3);
+      }
+
+      .mode-card:hover::before { opacity: 0.36; }
+
+      .card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        position: relative;
+        z-index: 1;
+      }
+
+      .pill {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        padding: 4px 10px;
+        border-radius: 6px;
+        text-transform: uppercase;
+      }
+
+      .pill-2d { background: linear-gradient(90deg, #ef4444, #f97316); color: #fff; }
+      .pill-3d { background: linear-gradient(90deg, #38bdf8, #22c55e); color: #052e16; }
+
+      .tag-new {
+        font-size: 11px;
+        font-weight: 800;
+        color: #fde047;
+        letter-spacing: 0.8px;
+      }
+
+      .hero-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        position: relative;
+        z-index: 1;
+      }
+
+      .mode-title {
+        font-family: 'Teko', 'Space Grotesk', sans-serif;
+        font-size: 46px;
+        line-height: 0.9;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+      }
+
+      .mode-desc {
+        margin-top: 8px;
+        font-size: 14px;
+        color: #cbd5e1;
+        line-height: 1.5;
+      }
+
+      .sprites-preview {
+        display: flex;
+        align-items: center;
+        gap: -10px;
+        flex-shrink: 0;
+      }
+
+      .sprites-preview img {
+        width: 74px;
+        height: 74px;
+        object-fit: contain;
+        filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+        transition: transform 0.2s ease;
+      }
+
+      .sprites-preview img:last-child { margin-left: -18px; }
+      .mode-card:hover .sprites-preview img:first-child { transform: translateY(-4px) rotate(-4deg); }
+      .mode-card:hover .sprites-preview img:last-child { transform: translateY(-4px) rotate(4deg); }
+
+      .features {
+        list-style: none;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        position: relative;
+        z-index: 1;
+      }
+
+      .features li {
+        font-size: 12px;
+        font-weight: 600;
+        color: #e2e8f0;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        padding: 5px 10px;
+        border-radius: 8px;
+      }
+
+      .cta-btn {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 13px 20px;
+        border-radius: 12px;
+        font-family: 'Teko', 'Space Grotesk', sans-serif;
+        font-size: 30px;
+        letter-spacing: 1.5px;
+        line-height: 0.95;
+        text-transform: uppercase;
+        transition: filter 0.15s ease;
+      }
+
+      .cta-2d {
+        background: linear-gradient(180deg, #fb923c, #ea580c);
+        color: #ffffff;
+        box-shadow: 0 5px 0 #9a3412;
+      }
+
+      .cta-3d {
+        background: linear-gradient(180deg, #fef08a 0%, #facc15 55%, #eab308 100%);
+        color: #0f172a;
+        box-shadow: 0 5px 0 #a16207;
+      }
+
+      .footer-note {
+        font-size: 12px;
+        color: #94a3b8;
+        text-align: center;
+      }
+
+      @media (max-width: 780px) {
+        .cards { grid-template-columns: 1fr; }
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <main class="launcher">
+      <header class="header">
+        <div class="kicker">⚡ Pokémon Battle Collection</div>
+        <h1>CHOOSE YOUR <span>ARENA</span></h1>
+        <p class="subtitle">
+          Play the classic 2D GBA-inspired Action RPG with all 151 Kanto Pokémon, or drop into the new 3D third-person Fortnite-style anime arena!
+        </p>
+      </header>
+
+      <section class="cards">
+        <!-- 2D Classic Game -->
+        <a class="mode-card card-2d" href="./arena-2d.html" id="launch-2d">
+          <div>
+            <div class="card-top">
+              <span class="pill pill-2d">2D ACTION RPG</span>
+              <span class="tag-new">151 GEN 1 POKÉMON</span>
+            </div>
+            <div class="hero-row" style="margin-top: 14px;">
+              <div>
+                <h2 class="mode-title">2D Classic Arena</h2>
+                <p class="mode-desc">
+                  Fast-paced GBA / DBZ Legacy of Goku inspired battles with 8-directional pixel sprites, power VFX, 1v1 &amp; 3v3 gauntlets, and catching.
+                </p>
+              </div>
+              <div class="sprites-preview">
+                <img src="./sprites3d/charmander.png" alt="Charmander" />
+                <img src="./sprites3d/bulbasaur.png" alt="Bulbasaur" />
+              </div>
+            </div>
+          </div>
+
+          <ul class="features">
+            <li>All 151 Kanto Pokémon</li>
+            <li>PMD Animated Sprites</li>
+            <li>1v1 &amp; 3v3 Arenas</li>
+            <li>Touch &amp; Keyboard</li>
+          </ul>
+
+          <div class="cta-btn cta-2d">PLAY 2D ARENA →</div>
+        </a>
+
+        <!-- 3D Fortnite-Style Game -->
+        <a class="mode-card card-3d" href="./arena-3d.html" id="launch-3d">
+          <div>
+            <div class="card-top">
+              <span class="pill pill-3d">3D THIRD-PERSON</span>
+              <span class="tag-new">★ NEW • ANIME STYLE</span>
+            </div>
+            <div class="hero-row" style="margin-top: 14px;">
+              <div>
+                <h2 class="mode-title">PokéRoyale 3D</h2>
+                <p class="mode-desc">
+                  Over-the-shoulder Fortnite-style 3D arena with anime cel-shaded models, full 360° camera orbit (sides, above &amp; below), and real-time 3D moves!
+                </p>
+              </div>
+              <div class="sprites-preview">
+                <img src="./sprites3d/bulbasaur.png" alt="Bulbasaur" />
+                <img src="./sprites3d/charmander.png" alt="Charmander" />
+              </div>
+            </div>
+          </div>
+
+          <ul class="features">
+            <li>Bulbasaur &amp; Charmander</li>
+            <li>Anime Cel-Shaded 3D</li>
+            <li>360° Free Orbit Camera</li>
+            <li>Fortnite Storm Arena</li>
+          </ul>
+
+          <div class="cta-btn cta-3d">PLAY 3D ARENA →</div>
+        </a>
+      </section>
+
+      <p class="footer-note">
+        You can switch between 2D and 3D anytime using the <b>← Switch Mode</b> button in the top-left corner.
+      </p>
+    </main>
   </body>
 </html>

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>PokéRoyale 3D — Arena Battle</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ef4444'/%3E%3Ccircle cx='32' cy='32' r='14' fill='%23f8fafc'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23070b14'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Teko:wght@600;700&family=Inter:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      .launcher-back-btn {
+        position: fixed;
+        top: 14px;
+        left: 16px;
+        z-index: 9999;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 14px;
+        background: rgba(11, 18, 36, 0.84);
+        border: 2px solid rgba(255, 255, 255, 0.28);
+        color: #f8fafc;
+        font-family: 'Inter', system-ui, sans-serif;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        text-decoration: none;
+        transform: skewX(-8deg);
+        backdrop-filter: blur(8px);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+        transition: transform 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+      }
+      .launcher-back-btn:hover {
+        transform: skewX(-8deg) translateY(-1px);
+        border-color: #fde047;
+        color: #fde047;
+      }
+    </style>
+  </head>
+  <body>
+    <a class="launcher-back-btn" href="./index.html" title="Back to 2D / 3D Mode Select">← Switch Mode</a>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Floating 3D Damage Numbers Layer -->
+      <div id="damage-layer"></div>
+
+      <!-- Fortnite-style Center Crosshair -->
+      <div id="crosshair" class="hidden">
+        <div class="ch-line ch-top"></div>
+        <div class="ch-line ch-bottom"></div>
+        <div class="ch-line ch-left"></div>
+        <div class="ch-line ch-right"></div>
+        <div class="ch-dot"></div>
+        <div id="hit-marker" class="hidden"></div>
+      </div>
+
+      <!-- IN-GAME HUD -->
+      <div id="hud" class="hidden">
+        <!-- Top Compass + Enemy Bar -->
+        <div class="hud-top">
+          <div class="compass-bar">
+            <div class="compass-track" id="compass-track">
+              <span>NW</span><span>N</span><span>NE</span><span>E</span><span>SE</span><span>S</span><span>SW</span><span>W</span><span>NW</span><span>N</span><span>NE</span>
+            </div>
+            <div class="compass-caret">▼</div>
+          </div>
+
+          <div class="enemy-bar-wrap">
+            <div class="enemy-header">
+              <div class="enemy-name-row">
+                <span class="badge-level">LVL 12</span>
+                <span id="enemy-name" class="fighter-name">CHARMANDER</span>
+                <span id="enemy-type-badge" class="type-pill type-fire">FIRE</span>
+              </div>
+              <span id="enemy-hp-text" class="hp-nums">145 / 145</span>
+            </div>
+            <div class="fn-bar enemy-hp-track">
+              <div id="enemy-hp-lag" class="fn-bar-lag"></div>
+              <div id="enemy-hp-fill" class="fn-bar-fill hp-enemy"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top-Right Controls & Camera Status -->
+        <div class="hud-top-right">
+          <div class="cam-pill" id="cam-mode-pill">
+            <span class="dot-live"></span>
+            <span id="cam-mode-text">360° ORBIT (DRAG / DBL-CLICK LOCK)</span>
+          </div>
+          <div class="mini-hints">
+            <span><kbd>WASD</kbd> Move</span>
+            <span><kbd>SPACE</kbd> Jump</span>
+            <span><kbd>SHIFT</kbd> Dash</span>
+            <span><kbd>LMB</kbd>/<kbd>J</kbd> Strike</span>
+            <span><kbd>1-4</kbd> Moves</span>
+            <span><kbd>RMB</kbd>/Drag 360° Cam</span>
+            <span><kbd>TAB</kbd> Lock-On</span>
+            <span><kbd>WHEEL</kbd> Zoom</span>
+          </div>
+        </div>
+
+        <!-- Center Battle Callout (Super Effective, KO, etc.) -->
+        <div id="callout-banner" class="hidden"></div>
+
+        <!-- Bottom-Left Player Vitals -->
+        <div class="hud-bottom-left">
+          <div class="player-card">
+            <div class="player-avatar" id="player-avatar">
+              <img id="player-avatar-img" src="./sprites3d/bulbasaur.png" alt="Player Pokémon" />
+            </div>
+            <div class="player-bars">
+              <div class="player-meta">
+                <span id="player-name" class="fighter-name">BULBASAUR</span>
+                <span id="player-type-badge" class="type-pill type-grass">GRASS</span>
+                <span id="lock-indicator" class="lock-pill hidden">TARGET LOCKED</span>
+              </div>
+              <div class="vital-row">
+                <span class="vital-label mp-label">MP</span>
+                <div class="fn-bar mp-track">
+                  <div id="player-mp-fill" class="fn-bar-fill mp-fill"></div>
+                </div>
+                <span id="player-mp-text" class="vital-nums">105 / 105</span>
+              </div>
+              <div class="vital-row">
+                <span class="vital-label hp-label">HP</span>
+                <div class="fn-bar hp-track">
+                  <div id="player-hp-lag" class="fn-bar-lag"></div>
+                  <div id="player-hp-fill" class="fn-bar-fill hp-player"></div>
+                </div>
+                <span id="player-hp-text" class="vital-nums">155 / 155</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Right Fortnite Loadout Hotbar -->
+        <div class="hud-bottom-right">
+          <div class="utility-pills">
+            <div class="util-pill" id="dash-pill">
+              <kbd>SHIFT</kbd> DASH
+              <div class="util-cd" id="dash-cd"></div>
+            </div>
+            <div class="util-pill" id="melee-pill">
+              <kbd>LMB</kbd> STRIKE <span class="mp-gain">+14 MP</span>
+            </div>
+          </div>
+          <div class="hotbar" id="move-hotbar"></div>
+        </div>
+      </div>
+
+      <!-- LOBBY / CHARACTER SELECT OVERLAY -->
+      <div id="lobby-overlay" style="padding-top: 62px;">
+        <div class="lobby-header">
+          <div class="logo-badge">SEASON 1 • 3D ARENA</div>
+          <h1 class="game-title">POKÉ<span>ROYALE</span> 3D</h1>
+          <p class="game-subtitle">Third-Person Anime Cel-Shaded Battle • Full 360° Free Camera</p>
+        </div>
+
+        <div class="lobby-content">
+          <div class="select-panel">
+            <div class="panel-title">CHOOSE YOUR FIGHTER</div>
+            <div class="fighter-cards" id="fighter-cards">
+              <button class="fighter-card selected" data-species="bulbasaur">
+                <div class="card-glow grass-glow"></div>
+                <div class="card-top">
+                  <span class="dex-num">#001</span>
+                  <span class="type-pill type-grass">GRASS / POISON</span>
+                </div>
+                <div class="card-hero">
+                  <img class="card-sprite" src="./sprites3d/bulbasaur.png" alt="Bulbasaur" />
+                  <div class="card-name">BULBASAUR</div>
+                </div>
+                <div class="card-stats">
+                  <span>HP 155</span>
+                  <span>MP 105</span>
+                  <span>DEF 54</span>
+                </div>
+                <div class="card-moves">Vine Whip • Razor Leaf • Tackle • Solar Beam</div>
+              </button>
+
+              <button class="fighter-card" data-species="charmander">
+                <div class="card-glow fire-glow"></div>
+                <div class="card-top">
+                  <span class="dex-num">#004</span>
+                  <span class="type-pill type-fire">FIRE</span>
+                </div>
+                <div class="card-hero">
+                  <img class="card-sprite" src="./sprites3d/charmander.png" alt="Charmander" />
+                  <div class="card-name">CHARMANDER</div>
+                </div>
+                <div class="card-stats">
+                  <span>HP 145</span>
+                  <span>MP 100</span>
+                  <span>ATK 58</span>
+                </div>
+                <div class="card-moves">Scratch • Ember • Fire Spin • Flamethrower</div>
+              </button>
+            </div>
+
+            <div class="matchup-row">
+              <span class="matchup-label">OPPONENT:</span>
+              <div class="opponent-toggle" id="opponent-toggle">
+                <button class="opp-btn active" data-opp="auto">RIVAL (OTHER)</button>
+                <button class="opp-btn" data-opp="bulbasaur">BULBASAUR</button>
+                <button class="opp-btn" data-opp="charmander">CHARMANDER</button>
+              </div>
+            </div>
+
+            <button id="btn-play" class="fn-play-btn">
+              <span>DROP INTO ARENA!</span>
+            </button>
+
+            <div class="lobby-controls-tip">
+              <span><b>Drag Mouse</b> (or double-click arena for Mouse Look) to orbit 360° — sides, above & below!</span>
+              <span><b>WASD</b> Move • <b>Space</b> Jump • <b>Shift</b> Dash • <b>LMB/J</b> Strike • <b>1-4</b> Moves</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VICTORY / DEFEAT OVERLAY -->
+      <div id="result-overlay" class="hidden">
+        <div class="result-card">
+          <div id="result-kicker" class="result-kicker">#1 VICTORY ROYALE</div>
+          <h2 id="result-title" class="result-title">VICTORY!</h2>
+          <p id="result-subtitle" class="result-subtitle">Bulbasaur defeated Charmander in the Arena!</p>
+          <div class="result-actions">
+            <button id="btn-rematch" class="fn-play-btn">PLAY AGAIN</button>
+            <button id="btn-lobby" class="fn-secondary-btn">SWITCH POKÉMON</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/game3d/main.ts"></script>
+  </body>
+</html>
