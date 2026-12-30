@@ -14,6 +14,7 @@ export type FighterAnimState =
   | 'charge'
   | 'attack'
   | 'cast'
+  | 'super'
   | 'hurt'
   | 'dash'
   | 'faint';
@@ -53,6 +54,7 @@ const STATE_CANDIDATES: Record<FighterAnimState, string[]> = {
   charge: ['Charge', 'DeepBreath', 'Idle', 'Walk'],
   attack: ['Attack', 'QuickStrike', 'Strike', 'Swing', 'LeapForth', 'Hop', 'Walk'],
   cast: ['Shoot', 'Attack', 'Charge', 'SpAttack', 'Hop', 'Walk'],
+  super: ['Special', 'SpAttack', 'Shoot', 'Pose', 'Charge', 'Attack', 'Walk'],
   hurt: ['Hurt', 'Pain', 'Cringe', 'Walk'],
   dash: ['Hop', 'LeapForth', 'Walk'],
   faint: ['Faint', 'Hurt', 'Sleep', 'Idle'],

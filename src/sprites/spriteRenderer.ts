@@ -53,6 +53,10 @@ function getFlashSheet(speciesId: string, sheet: HTMLImageElement): HTMLCanvasEl
   }
 }
 
+export function getPokemonSpriteSheet(speciesId: string): HTMLImageElement | null {
+  return getSpriteSheet(speciesId);
+}
+
 function getSpriteSheet(speciesId: string): HTMLImageElement | null {
   const cached = spriteCache.get(speciesId);
   if (cached instanceof HTMLImageElement) return cached.naturalWidth > 0 ? cached : null;

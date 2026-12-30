@@ -16,6 +16,36 @@ import { ARENA_CENTER, ARENAS, clampToRoundArena, getArenaSprite, preloadArenaSp
 import { ArenaInput, VirtualButtonName } from './input';
 import { arenaSfx } from './sfx';
 import {
+  BeamStruggleState,
+  checkElementalReaction,
+  DanmakuWaveState,
+  DetonationMark,
+  DomainExpansionState,
+  DramaticFinishState,
+  getDesperationLabel,
+  getDomainName,
+  getSignatureSuperForSpecies,
+  GravityWellEntity,
+  JudgementCutState,
+  PinballBlitzState,
+  RagingDemonState,
+  SeismicSlamState,
+  SuperCutInState,
+  TimeStopState,
+  TripleFinishState,
+} from './superMechanics';
+import {
+  drawBeamStruggleWorld,
+  drawDetonationMarks,
+  drawDomainWorldOverlay,
+  drawGravityWells,
+  drawJudgementCuts,
+  drawPinballBlitzTrail,
+  drawSpiritBombChargeOrb,
+  drawSuperScreenOverlays,
+  drawTripleFinishWorld,
+} from './superRenderer';
+import {
   ActiveAttack,
   ArenaDef,
   ArenaObstacle,
@@ -216,6 +246,21 @@ export class ArenaEngine {
   private floatingTexts: FloatingText[] = [];
   private nextEntityId = 1;
 
+  // All 20 Super Attack Mechanics live state
+  private cutIn: SuperCutInState | null = null;
+  private beamStruggle: BeamStruggleState | null = null;
+  private ragingDemon: RagingDemonState | null = null;
+  private dramaticFinish: DramaticFinishState | null = null;
+  private domain: DomainExpansionState | null = null;
+  private timeStop: TimeStopState | null = null;
+  private gravityWells: GravityWellEntity[] = [];
+  private judgementCuts: JudgementCutState[] = [];
+  private seismicSlam: SeismicSlamState | null = null;
+  private pinballBlitz: PinballBlitzState | null = null;
+  private detonationMarks: DetonationMark[] = [];
+  private danmakuWaves: DanmakuWaveState[] = [];
+  private tripleFinish: TripleFinishState | null = null;
+
   private rafId = 0;
   private lastTimestamp = 0;
   private destroyed = false;
@@ -397,6 +442,16 @@ export class ArenaEngine {
       confusedTimer: 0,
       snaredTimer: 0,
       switchCooldown: 0,
+      superGauge: 35,
+      awakenedTimer: 0,
+      fatigueTimer: 0,
+      witchParryTimer: 0,
+      witchSlowTimer: 0,
+      mirrorCoatTimer: 0,
+      primedElement: null,
+      primedTimer: 0,
+      desperationActive: false,
+      superPoseTimer: 0,
       afterimages: [],
     };
   }
@@ -504,6 +559,53 @@ export class ArenaEngine {
   private update(dt: number, inp: ReturnType<ArenaInput['consume']>): void {
     this.arenaAnimTime += dt;
 
+    // #4 Dramatic Finish slow-mo KO spectacle before match result modal!
+    if (this.dramaticFinish) {
+      this.dramaticFinish.elapsed += dt;
+      const slowDt = dt * 0.16;
+      this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 10);
+      this.camX += (this.dramaticFinish.impactX - this.camX) * Math.min(1, dt * 7);
+      this.camY += (this.dramaticFinish.impactY - this.camY) * Math.min(1, dt * 7);
+      this.camZoom += (1.35 - this.camZoom) * Math.min(1, dt * 6);
+      this.updateVfxBursts(dt * 0.55);
+      this.updateParticles(slowDt);
+      this.updateFloatingTexts(slowDt);
+      if (this.dramaticFinish.elapsed >= this.dramaticFinish.duration) {
+        const winner = this.dramaticFinish.winner;
+        this.dramaticFinish = null;
+        this.finishMatch(winner);
+      }
+      return;
+    }
+
+    // #1 Super Flash Freeze + Anime Cut-In pause
+    if (this.cutIn) {
+      this.cutIn.elapsed += dt;
+      this.updateParticles(dt * 0.15);
+      if (this.cutIn.elapsed >= this.cutIn.duration) {
+        this.cutIn = null;
+      }
+      return;
+    }
+
+    // #2 Interactive Beam Struggle Tug-of-War!
+    if (this.beamStruggle) {
+      this.updateBeamStruggle(dt, inp);
+      this.updateParticles(dt);
+      this.updateVfxBursts(dt);
+      this.updateFloatingTexts(dt);
+      this.updateCamera(dt);
+      return;
+    }
+
+    // #3 Raging Demon "Lights Out" blackout hit flurry
+    if (this.ragingDemon && this.ragingDemon.phase === 'blackout') {
+      this.updateRagingDemon(dt);
+      this.updateParticles(dt);
+      this.updateFloatingTexts(dt);
+      return;
+    }
+
     if (this.hitstopTimer > 0) {
       this.hitstopTimer -= dt;
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 24);
@@ -541,19 +643,28 @@ export class ArenaEngine {
     this.camPunchY *= Math.exp(-14 * dt);
     this.camZoomKick *= Math.exp(-9 * dt);
 
-    this.updateFighterTimers(this.player, dt);
-    this.updateFighterTimers(this.enemy, dt);
+    // #6 Time Stop + #13 Witch Time per-fighter time scaling!
+    const playerFrozen = this.timeStop !== null && this.timeStop.owner !== 'player';
+    const enemyFrozen = this.timeStop !== null && this.timeStop.owner !== 'enemy';
+    const playerDt = playerFrozen ? 0 : this.player.witchSlowTimer > 0 ? dt * 0.28 : dt;
+    const enemyDt = enemyFrozen ? 0 : this.enemy.witchSlowTimer > 0 ? dt * 0.28 : dt;
 
-    this.handlePlayerInput(dt, inp);
-    this.updateEnemyAi(dt);
+    if (playerDt > 0) this.updateFighterTimers(this.player, playerDt);
+    else this.player.witchSlowTimer = Math.max(0, this.player.witchSlowTimer - dt);
+    if (enemyDt > 0) this.updateFighterTimers(this.enemy, enemyDt);
+    else this.enemy.witchSlowTimer = Math.max(0, this.enemy.witchSlowTimer - dt);
 
-    this.integrateFighter(this.player, dt);
-    this.integrateFighter(this.enemy, dt);
-    this.resolveFighterSeparation();
+    if (playerDt > 0) this.handlePlayerInput(playerDt, inp);
+    if (enemyDt > 0) this.updateEnemyAi(enemyDt);
 
-    this.updateFighterAnimState(this.player, dt);
-    this.updateFighterAnimState(this.enemy, dt);
+    if (playerDt > 0) this.integrateFighter(this.player, playerDt);
+    if (enemyDt > 0) this.integrateFighter(this.enemy, enemyDt);
+    if (!this.seismicSlam) this.resolveFighterSeparation();
 
+    if (playerDt > 0) this.updateFighterAnimState(this.player, playerDt);
+    if (enemyDt > 0) this.updateFighterAnimState(this.enemy, enemyDt);
+
+    this.updateSuperMechanics(dt);
     this.updateAttacks(dt);
     this.updateClones(dt);
     this.updateTraps(dt);
@@ -578,6 +689,8 @@ export class ArenaEngine {
       nextState = 'faint';
     } else if (f.hurtTimer > 0) {
       nextState = 'hurt';
+    } else if (f.superPoseTimer > 0) {
+      nextState = 'super';
     } else if (f.dashTimer > 0) {
       nextState = 'dash';
     } else if (f.castTimer > 0 && f.castMove) {
@@ -645,13 +758,56 @@ export class ArenaEngine {
     f.ninjaArtCooldown = Math.max(0, f.ninjaArtCooldown - dt);
     f.confusedTimer = Math.max(0, f.confusedTimer - dt);
     f.snaredTimer = Math.max(0, f.snaredTimer - dt);
+    f.witchParryTimer = Math.max(0, f.witchParryTimer - dt);
+    f.witchSlowTimer = Math.max(0, f.witchSlowTimer - dt);
+    f.mirrorCoatTimer = Math.max(0, f.mirrorCoatTimer - dt);
+    f.superPoseTimer = Math.max(0, f.superPoseTimer - dt);
 
-    // Strategic energy regen (slow passive regen so mana drains meaningfully; CHG refills cleanly!)
+    if (f.primedTimer > 0) {
+      f.primedTimer = Math.max(0, f.primedTimer - dt);
+      if (f.primedTimer <= 0) f.primedElement = null;
+    }
+
+    // #17 Synergy Burst Awakening -> 2s fatigue when it ends
+    if (f.awakenedTimer > 0) {
+      f.awakenedTimer = Math.max(0, f.awakenedTimer - dt);
+      if (f.awakenedTimer <= 0) {
+        f.fatigueTimer = 2.0;
+        this.spawnFloatingText(f.x, f.y - 36, 'FATIGUED', '#94a3b8', 0.85);
+      }
+    } else if (f.fatigueTimer > 0) {
+      f.fatigueTimer = Math.max(0, f.fatigueTimer - dt);
+    }
+
+    // #20 Desperation / Comeback Aura (<30% HP -> Blaze / Torrent / Overgrow / Overdrive!)
+    const hpRatio = member.hp / Math.max(1, member.maxHp);
+    const shouldDesp = !member.fainted && hpRatio > 0 && hpRatio <= 0.3;
+    if (shouldDesp && !f.desperationActive) {
+      f.desperationActive = true;
+      const lbl = getDesperationLabel(member.species.types[0]);
+      this.spawnShockRing(f.x, f.y, '#ef4444', 12, 68, 0.34);
+      this.spawnFloatingText(f.x, f.y - 50, lbl, '#f87171', 1.35);
+      this.addSuperGauge(f, 20);
+    } else if (!shouldDesp) {
+      f.desperationActive = false;
+    }
+
+    // Passive + active charging Super Gauge trickle
+    if (f.isChargingEnergy) {
+      this.addSuperGauge(f, 6.5 * dt);
+    } else {
+      this.addSuperGauge(f, 1.4 * dt);
+    }
+
+    // Strategic energy regen (Domain boosts owner's MP regen; fatigue slows it)
+    const inOwnDomain = this.domain?.owner === f.side;
     for (let i = 0; i < f.team.length; i++) {
       const m = f.team[i];
       if (m.fainted) continue;
       const isAct = i === f.activeIndex;
-      const regenRate = isAct ? (f.isChargingEnergy ? 32 : 4.2) : 3.0;
+      let regenRate = isAct ? (f.isChargingEnergy ? 32 : 4.2) : 3.0;
+      if (isAct && inOwnDomain) regenRate *= 1.4;
+      if (isAct && f.fatigueTimer > 0) regenRate *= 0.45;
       m.mp = Math.min(m.maxMp, m.mp + regenRate * dt);
       for (let c = 0; c < 4; c++) {
         m.cooldowns[c] = Math.max(0, m.cooldowns[c] - dt * m.stats.cooldownRecoveryRate);
@@ -810,6 +966,8 @@ export class ArenaEngine {
       if (f.isChargingEnergy) speedMult = 0.2;
       else if (f.castTimer > 0) speedMult = 0.36;
       else if (f.specialChargeTimer > 0) speedMult = 0.56;
+      if (f.awakenedTimer > 0) speedMult *= 1.25;
+      if (this.domain?.owner === f.side) speedMult *= 1.18;
       if (f.snaredTimer > 0) speedMult *= 0.45;
       if (f.confusedTimer > 0) speedMult *= 0.78;
 
@@ -818,6 +976,10 @@ export class ArenaEngine {
       f.vy = inp.moveY * speed;
       f.isMoving = Math.abs(inp.moveX) > 0.05 || Math.abs(inp.moveY) > 0.05;
       if (f.castTimer <= 0) {
+        f.facingX = aimX;
+        f.facingY = aimY;
+      } else {
+        // #9 Steerable Beams: smoothly update facing even while beaming!
         f.facingX = aimX;
         f.facingY = aimY;
       }
@@ -870,6 +1032,16 @@ export class ArenaEngine {
       this.tryUseNinjaArt(f, aimX, aimY);
     }
 
+    // #18 3v3 Combined Team-Up Super (TEAM [T])
+    if (inp.tripleFinishPressed) {
+      if (this.tryTriggerTripleFinish(f, aimX, aimY)) return;
+    }
+
+    // Signature Super Ultimate (ULT [R / V])
+    if (inp.ultimatePressed) {
+      if (this.tryTriggerSignatureSuper(f, aimX, aimY)) return;
+    }
+
     // Direct cast (1 = basic instant, 2/3/4 or clicking a special move chip = start 2-7s channel charge!)
     if (inp.directCastSlot !== null) {
       if (inp.directCastSlot === 0) {
@@ -916,7 +1088,9 @@ export class ArenaEngine {
         this.resetSpecialCharge(f);
       } else if (f.specialAutoChannel || inp.specialHeld) {
         const req = Math.max(2.0, f.specialChargeRequired);
-        f.specialChargeTimer = Math.min(req + SPECIAL_OVERCHARGE_BONUS_SEC, f.specialChargeTimer + dt);
+        // #17 Awakening (2.0x charge speed) & #20 Desperation (1.4x charge speed)
+        const chargeSpeedMult = (f.awakenedTimer > 0 ? 2.0 : 1.0) * (f.desperationActive ? 1.4 : 1.0);
+        f.specialChargeTimer = Math.min(req + SPECIAL_OVERCHARGE_BONUS_SEC, f.specialChargeTimer + dt * chargeSpeedMult);
 
         if (f.specialChargeTimer >= req && !f.specialFullBurstDone) {
           f.specialFullBurstDone = true;
@@ -1141,6 +1315,8 @@ export class ArenaEngine {
       const mlen = Math.hypot(mx, my);
       if (mlen > 0.05) {
         let speedMult = ai.castTimer > 0 ? 0.34 : ai.specialChargeSlot !== null ? 0.44 : 0.86;
+        if (ai.awakenedTimer > 0) speedMult *= 1.25;
+        if (this.domain?.owner === ai.side) speedMult *= 1.18;
         if (ai.snaredTimer > 0) speedMult *= 0.45;
         if (ai.confusedTimer > 0) speedMult *= 0.72;
         const speed = aiMember.stats.moveSpeed * speedMult;
@@ -1163,7 +1339,8 @@ export class ArenaEngine {
         this.resetSpecialCharge(ai);
       } else {
         const req = Math.max(2.0, ai.specialChargeRequired);
-        ai.specialChargeTimer += dt;
+        const chargeSpeedMult = (ai.awakenedTimer > 0 ? 2.0 : 1.0) * (ai.desperationActive ? 1.4 : 1.0);
+        ai.specialChargeTimer += dt * chargeSpeedMult;
         if (ai.specialChargeTimer > 0.12 && Math.random() < 0.5) {
           this.particles.push({
             x: ai.x + (Math.random() - 0.5) * 34,
@@ -1195,6 +1372,14 @@ export class ArenaEngine {
     if (this.aiDecisionTimer <= 0) {
       const span = profile.decisionIntervalMax - profile.decisionIntervalMin;
       this.aiDecisionTimer = profile.decisionIntervalMin + Math.random() * span;
+
+      // Enemy Signature Super / 3v3 Triple Finish when Super Gauge is full!
+      if (ai.superGauge >= 100 && ai.castTimer <= 0 && ai.dashTimer <= 0 && Math.random() < 0.65) {
+        if (ai.team.filter((m) => !m.fainted).length >= 2 && Math.random() < 0.3) {
+          if (this.tryTriggerTripleFinish(ai, dirX, dirY)) return;
+        }
+        if (this.tryTriggerSignatureSuper(ai, dirX, dirY)) return;
+      }
 
       // Tactical 3v3 switch based on personality HP threshold
       if (ai.team.length > 1 && ai.switchCooldown <= 0 && aiMember.hp < aiMember.maxHp * profile.switchHpThreshold) {
@@ -1491,6 +1676,812 @@ export class ArenaEngine {
     return true;
   }
 
+  // ==================== 20 ICONIC SUPER ATTACK MECHANICS ====================
+
+  private addSuperGauge(f: Fighter, amount: number): void {
+    f.superGauge = Math.max(0, Math.min(100, f.superGauge + amount));
+  }
+
+  /** #1 Super Flash Freeze + Anime Cut-In Banner */
+  private triggerSuperCutIn(f: Fighter, moveName: string, color: string): void {
+    const m = this.getActiveMember(f);
+    this.cutIn = {
+      side: f.side,
+      speciesId: m.species.id,
+      speciesName: m.species.name,
+      moveName,
+      color,
+      elapsed: 0,
+      duration: 0.44,
+    };
+    f.superPoseTimer = 0.7;
+    arenaSfx.superFlash();
+    this.spawnVfxBurst('impact-frame', f.x, f.y - 10, 1.4, 0, true);
+  }
+
+  /** #18 3v3 Combined Team-Up Super ("Triple Finish") */
+  private tryTriggerTripleFinish(f: Fighter, dirX: number, dirY: number): boolean {
+    const aliveAllies = f.team.filter((m, idx) => !m.fainted && idx !== f.activeIndex);
+    if (aliveAllies.length === 0) return false;
+    if (f.superGauge < 100) {
+      if (f.side === 'player') {
+        this.spawnFloatingText(f.x, f.y - 38, `SUPER ${Math.floor(f.superGauge)}%`, '#fde047', 0.9);
+      }
+      return false;
+    }
+    f.superGauge = 0;
+    this.resetSpecialCharge(f);
+
+    const len = Math.hypot(dirX, dirY) || 1;
+    const dx = dirX / len;
+    const dy = dirY / len;
+    const perpX = -dy;
+    const perpY = dx;
+
+    const active = this.getActiveMember(f);
+    const allies: TripleFinishState['allies'] = [
+      { speciesId: active.species.id, x: f.x, y: f.y, color: TYPE_COLORS[active.species.types[0]] ?? '#fde047' },
+    ];
+    aliveAllies.slice(0, 2).forEach((ally, idx) => {
+      const sign = idx === 0 ? -1 : 1;
+      const ax = f.x + perpX * sign * 58 - dx * 22;
+      const ay = f.y + perpY * sign * 58 - dy * 22;
+      this.warps.push({ x: ax, y: ay, elapsed: 0, duration: 0.36 });
+      allies.push({
+        speciesId: ally.species.id,
+        x: ax,
+        y: ay,
+        color: TYPE_COLORS[ally.species.types[0]] ?? '#38bdf8',
+      });
+    });
+
+    this.tripleFinish = {
+      owner: f.side,
+      elapsed: 0,
+      duration: 1.65,
+      dirX: dx,
+      dirY: dy,
+      allies,
+      fired: false,
+      hitTickTimer: 0,
+    };
+    this.triggerSuperCutIn(f, 'TRIPLE FINISH', '#fde047');
+    return true;
+  }
+
+  /** Triggers the active Pokémon's curated Signature Super (#3, #5, #6, #7, #8, #11-#17) */
+  private tryTriggerSignatureSuper(f: Fighter, dirX: number, dirY: number): boolean {
+    const member = this.getActiveMember(f);
+    if (member.fainted) return false;
+    if (f.superGauge < 100) {
+      if (f.side === 'player') {
+        this.spawnFloatingText(f.x, f.y - 38, `SUPER ${Math.floor(f.superGauge)}%`, '#fde047', 0.9);
+      }
+      return false;
+    }
+
+    const sig = getSignatureSuperForSpecies(member.species);
+    const opp = f.side === 'player' ? this.enemy : this.player;
+    const len = Math.hypot(dirX, dirY) || 1;
+    const dx = dirX / len;
+    const dy = dirY / len;
+
+    f.superGauge = 0;
+    this.resetSpecialCharge(f);
+    this.triggerSuperCutIn(f, sig.name, sig.color);
+
+    switch (sig.kind) {
+      case 'domain': {
+        // #5 Domain Expansion — if an enemy Domain is active, SHATTER IT in a Domain Clash!
+        if (this.domain && this.domain.owner !== f.side) {
+          arenaSfx.clashExplosion();
+          this.spawnVfxBurst('big-explosion', ARENA_CENTER.x, ARENA_CENTER.y, 1.8, 0, true);
+          this.spawnFloatingText(ARENA_CENTER.x, ARENA_CENTER.y - 36, 'DOMAIN CLASH!!', '#fde047', 1.5);
+          this.shakeIntensity = 14;
+        }
+        const elem = member.species.types[0];
+        this.domain = {
+          owner: f.side,
+          element: elem,
+          name: getDomainName(elem),
+          color: sig.color,
+          accentColor: '#fde047',
+          elapsed: 0,
+          duration: 10.0,
+          hazardTimer: 1.4,
+        };
+        this.spawnVfxBurst('rune-circle', f.x, f.y, 2.2, 0, true);
+        break;
+      }
+
+      case 'timestop': {
+        // #6 Time Stop / Chrono Freeze
+        arenaSfx.timeStop();
+        this.timeStop = {
+          owner: f.side,
+          elapsed: 0,
+          duration: 2.5,
+          queuedHits: [],
+        };
+        this.spawnVfxBurst('time-stop', f.x, f.y, 1.8, 0, true);
+        this.spawnFloatingText(f.x, f.y - 48, 'TIME STOP!!', '#38bdf8', 1.4);
+        break;
+      }
+
+      case 'raging_demon': {
+        // #3 Raging Demon ("Lights Out")
+        this.ragingDemon = {
+          owner: f.side,
+          targetSide: opp.side,
+          elapsed: 0,
+          duration: 0.9,
+          phase: 'dash',
+          hitsRemaining: 10,
+          hitInterval: 0.075,
+          totalDamage: Math.round((member.stats.attack + member.stats.spAttack) * 0.44),
+          dirX: dx,
+          dirY: dy,
+          color: sig.color,
+        };
+        f.invulnTimer = Math.max(f.invulnTimer, 0.55);
+        break;
+      }
+
+      case 'gravity_well': {
+        // #7 Gravity Well / Singularity Vortex
+        const pos = clampToRoundArena(
+          f.x + dx * 165,
+          f.y + dy * 165,
+          ARENA_CENTER.x,
+          ARENA_CENTER.y,
+          this.arena.radius,
+          44,
+        );
+        this.gravityWells.push({
+          id: this.nextEntityId++,
+          owner: f.side,
+          x: pos.x,
+          y: pos.y,
+          radius: 175,
+          color: sig.color,
+          elapsed: 0,
+          duration: 3.6,
+          tickTimer: 0.45,
+        });
+        break;
+      }
+
+      case 'judgement_cut': {
+        // #8 Judgement Cut Spatial Slash Grid
+        const lines: JudgementCutState['lines'] = [];
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI * i) / 6 + (Math.random() - 0.5) * 0.35;
+          const offX = (Math.random() - 0.5) * 58;
+          const offY = (Math.random() - 0.5) * 58;
+          const halfLen = 135;
+          lines.push({
+            x1: opp.x + offX - Math.cos(ang) * halfLen,
+            y1: opp.y + offY - Math.sin(ang) * halfLen,
+            x2: opp.x + offX + Math.cos(ang) * halfLen,
+            y2: opp.y + offY + Math.sin(ang) * halfLen,
+          });
+        }
+        this.judgementCuts.push({
+          id: this.nextEntityId++,
+          owner: f.side,
+          lines,
+          color: '#38bdf8',
+          elapsed: 0,
+          telegraphSec: 0.52,
+          duration: 1.0,
+          detonated: false,
+        });
+        f.invulnTimer = Math.max(f.invulnTimer, 0.45);
+        this.warps.push({ x: f.x, y: f.y, elapsed: 0, duration: 0.35 });
+        break;
+      }
+
+      case 'seismic_slam': {
+        // #11 Command Grab Slam (Seismic Toss / Potemkin Buster)
+        this.seismicSlam = {
+          owner: f.side,
+          targetSide: opp.side,
+          phase: 'rush',
+          elapsed: 0,
+          dirX: dx,
+          dirY: dy,
+          dropX: ARENA_CENTER.x,
+          dropY: ARENA_CENTER.y,
+          color: sig.color,
+        };
+        f.invulnTimer = Math.max(f.invulnTimer, 0.55);
+        break;
+      }
+
+      case 'pinball_blitz': {
+        // #12 Pinball Arena Blitz (Volt Tackle / Extreme Speed)
+        this.pinballBlitz = {
+          owner: f.side,
+          bouncesLeft: 5,
+          vx: dx * 560,
+          vy: dy * 560,
+          color: sig.color,
+          elapsed: 0,
+          hitCooldown: 0,
+          trail: [{ x: f.x, y: f.y }],
+        };
+        f.invulnTimer = Math.max(f.invulnTimer, 1.4);
+        break;
+      }
+
+      case 'witch_time': {
+        // #13 Witch Time Perfect-Parry Stance
+        f.witchParryTimer = 1.15;
+        this.spawnVfxBurst('parry', f.x, f.y - 8, 1.35, 0, true);
+        this.spawnFloatingText(f.x, f.y - 46, 'PARRY STANCE!', '#c084fc', 1.2);
+        break;
+      }
+
+      case 'mirror_coat': {
+        // #14 Mirror Coat / Full Counter Prismatic Barrier
+        f.mirrorCoatTimer = 1.8;
+        this.spawnVfxBurst('divine-shield', f.x, f.y - 8, 1.6, 0, true);
+        this.spawnFloatingText(f.x, f.y - 46, 'MIRROR COAT!', '#67e8f9', 1.2);
+        break;
+      }
+
+      case 'detonation_marks': {
+        // #15 Delayed Detonation Marks ("You Are Already Dead")
+        const baseDmg = Math.round(Math.max(18, (member.stats.attack + member.stats.spAttack) * 0.14));
+        for (let i = 0; i < 4; i++) {
+          this.detonationMarks.push({
+            id: this.nextEntityId++,
+            owner: f.side,
+            targetSide: opp.side,
+            timer: 1.55 + i * 0.28,
+            maxTimer: 1.55 + i * 0.28,
+            damage: baseDmg,
+            color: sig.color,
+            orbitOffset: (Math.PI * 2 * i) / 4,
+          });
+        }
+        this.warps.push({ x: f.x, y: f.y, elapsed: 0, duration: 0.35 });
+        this.spawnVfxBurst('double-slash', opp.x, opp.y - 6, 1.4, 0, true);
+        this.spawnFloatingText(opp.x, opp.y - 48, 'MARKED x4!', sig.color, 1.25);
+        break;
+      }
+
+      case 'danmaku': {
+        // #16 Bullet-Hell Danmaku Spell Card
+        this.danmakuWaves.push({
+          owner: f.side,
+          wavesRemaining: 3,
+          waveTimer: 0.05,
+          waveIndex: 0,
+          color: sig.color,
+          coreColor: '#ffffff',
+          moveType: member.species.types[0],
+        });
+        f.vz = 150;
+        this.spawnFloatingText(f.x, f.y - 48, 'SPELL CARD!', sig.color, 1.3);
+        break;
+      }
+
+      case 'awakening': {
+        // #17 Synergy Burst / Awakening Install
+        f.awakenedTimer = 11.0;
+        f.fatigueTimer = 0;
+        member.mp = member.maxMp;
+        this.spawnVfxBurst('sunburst', f.x, f.y - 8, 1.7, 0, true);
+        this.spawnShockRing(f.x, f.y, '#fde047', 16, 120, 0.42);
+        this.spawnFloatingText(f.x, f.y - 52, 'SYNERGY BURST!!', '#fde047', 1.4);
+        break;
+      }
+    }
+
+    this.emitHud();
+    return true;
+  }
+
+  /** #2 Interactive Beam Struggle Tug-of-War Update */
+  private updateBeamStruggle(dt: number, inp: ReturnType<ArenaInput['consume']>): void {
+    const bs = this.beamStruggle;
+    if (!bs) return;
+    bs.elapsed += dt;
+
+    // Player mashes ATK / SPC / DSH / ULT to push the clash sphere toward the enemy!
+    let playerPush = 0;
+    if (inp.basicPressed) playerPush += 0.14;
+    if (inp.specialReleased) playerPush += 0.16;
+    if (inp.dashPressed) playerPush += 0.11;
+    if (inp.ultimatePressed) playerPush += 0.18;
+    if (playerPush > 0) {
+      bs.balance = Math.min(1, bs.balance + playerPush);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 6);
+    }
+
+    // Enemy pushes back periodically
+    bs.aiPushTimer -= dt;
+    if (bs.aiPushTimer <= 0) {
+      bs.aiPushTimer = 0.16 + Math.random() * 0.12;
+      bs.balance = Math.max(-1, bs.balance - (0.095 + Math.random() * 0.05));
+    }
+
+    // Slide clash sphere between player and enemy
+    const t = 0.5 + bs.balance * 0.42;
+    bs.clashX = this.player.x + (this.enemy.x - this.player.x) * t;
+    bs.clashY = this.player.y + (this.enemy.y - this.player.y) * t;
+
+    if (Math.random() < 0.7) {
+      this.spawnBurst(bs.clashX, bs.clashY, '#fde047', 3, 190, 'spark');
+    }
+
+    if (Math.abs(bs.balance) >= 0.98 || bs.elapsed >= bs.maxDuration) {
+      const winnerSide = Math.abs(bs.balance) < 0.14 ? null : bs.balance > 0 ? 'player' : 'enemy';
+      // Remove both clashing attacks
+      for (let i = this.attacks.length - 1; i >= 0; i--) {
+        if (this.attacks[i].id === bs.playerAttackId || this.attacks[i].id === bs.enemyAttackId) {
+          this.attacks.splice(i, 1);
+        }
+      }
+      arenaSfx.clashExplosion();
+      this.spawnVfxBurst('nuke', bs.clashX, bs.clashY, 1.55, 0, true);
+      this.shakeIntensity = 16;
+      this.hitstopTimer = 0.08;
+
+      if (winnerSide) {
+        const winner = winnerSide === 'player' ? this.player : this.enemy;
+        const loser = winnerSide === 'player' ? this.enemy : this.player;
+        const dmg = Math.round(this.getActiveMember(loser).maxHp * 0.28);
+        this.spawnFloatingText(bs.clashX, bs.clashY - 34, 'OVERWHELMED!!', '#fde047', 1.5);
+        this.applyDirectSuperDamage(winner, loser, dmg, 'BEAM STRUGGLE', '#fde047', true);
+      } else {
+        this.spawnFloatingText(bs.clashX, bs.clashY - 34, 'DRAW EXPLOSION!!', '#fde047', 1.45);
+      }
+      this.beamStruggle = null;
+    }
+  }
+
+  /** #3 Raging Demon Update */
+  private updateRagingDemon(dt: number): void {
+    const rd = this.ragingDemon;
+    if (!rd) return;
+    const owner = rd.owner === 'player' ? this.player : this.enemy;
+    const target = rd.targetSide === 'player' ? this.player : this.enemy;
+
+    if (rd.phase === 'dash') {
+      rd.elapsed += dt;
+      owner.x += rd.dirX * 520 * dt;
+      owner.y += rd.dirY * 520 * dt;
+      const dist = Math.hypot(target.x - owner.x, target.y - owner.y);
+      if (dist < 62) {
+        rd.phase = 'blackout';
+        rd.elapsed = 0;
+        arenaSfx.superFlash();
+        return;
+      }
+      if (rd.elapsed > 0.55) {
+        this.ragingDemon = null;
+      }
+      return;
+    }
+
+    // Blackout 10-hit flurry!
+    rd.elapsed += dt;
+    rd.hitInterval -= dt;
+    if (rd.hitInterval <= 0 && rd.hitsRemaining > 0) {
+      rd.hitInterval = 0.072;
+      rd.hitsRemaining--;
+      arenaSfx.hit(1.5, rd.hitsRemaining === 0);
+      this.shakeIntensity = 9;
+    }
+    if (rd.elapsed >= rd.duration) {
+      const dmg = rd.totalDamage;
+      const color = rd.color;
+      this.ragingDemon = null;
+      this.spawnVfxBurst('dark-explosion', target.x, target.y - 6, 1.55, 0, true);
+      this.applyDirectSuperDamage(owner, target, dmg, 'SHADOW DEMON', color, true);
+    }
+  }
+
+  /** Updates all active Super Mechanics (#3 dash, #5-#8, #11-#12, #15-#16, #18) */
+  private updateSuperMechanics(dt: number): void {
+    // #3 Raging Demon dash phase
+    if (this.ragingDemon && this.ragingDemon.phase === 'dash') {
+      this.updateRagingDemon(dt);
+    }
+
+    // #5 Domain Expansion hazards & timer
+    if (this.domain) {
+      this.domain.elapsed += dt;
+      this.domain.hazardTimer -= dt;
+      if (this.domain.hazardTimer <= 0) {
+        this.domain.hazardTimer = 1.85;
+        const owner = this.domain.owner === 'player' ? this.player : this.enemy;
+        const opp = this.domain.owner === 'player' ? this.enemy : this.player;
+        const baseMove = this.getMoveDef(this.getActiveMember(owner).species, 1);
+        this.attacks.push({
+          id: this.nextEntityId++,
+          owner: owner.side,
+          move: { ...baseMove, type: this.domain.element, power: 58, color: this.domain.color },
+          tier: 2,
+          pattern: 'sky_drop',
+          x: opp.x + (Math.random() - 0.5) * 32,
+          y: opp.y + (Math.random() - 0.5) * 32,
+          originX: opp.x,
+          originY: opp.y,
+          vx: 0,
+          vy: 0,
+          dirX: 1,
+          dirY: 0,
+          radius: 42,
+          length: 0,
+          elapsed: 0,
+          skyFallDelay: 0.95,
+          duration: 1.4,
+          hasHit: false,
+          hitTickTimer: 0,
+          attackerAttack: this.getActiveMember(owner).stats.attack,
+          attackerSpAttack: this.getActiveMember(owner).stats.spAttack,
+          attackerTypes: [this.domain.element],
+          critChance: 0.1,
+        });
+      }
+      if (this.domain.elapsed >= this.domain.duration) {
+        this.domain = null;
+      }
+    }
+
+    // #6 Time Stop release -> detonate all queued hits simultaneously!
+    if (this.timeStop) {
+      this.timeStop.elapsed += dt;
+      if (this.timeStop.elapsed >= this.timeStop.duration) {
+        const ts = this.timeStop;
+        this.timeStop = null;
+        if (ts.queuedHits.length > 0) {
+          arenaSfx.clashExplosion();
+          const owner = ts.owner === 'player' ? this.player : this.enemy;
+          const target = ts.owner === 'player' ? this.enemy : this.player;
+          let totalDmg = 0;
+          for (const q of ts.queuedHits) {
+            totalDmg += q.damage;
+            target.kbVx += q.kbX * 0.6;
+            target.kbVy += q.kbY * 0.6;
+            this.spawnBurst(q.x, q.y, q.color, 8, 180, 'spark');
+          }
+          this.spawnVfxBurst('nuke', target.x, target.y - 6, 1.4, 0, true);
+          this.applyDirectSuperDamage(owner, target, totalDmg, 'TIME RESUME', '#38bdf8', true);
+        }
+      }
+    }
+
+    // #7 Gravity Wells pulling opponent & loose enemy projectiles inward!
+    for (let i = this.gravityWells.length - 1; i >= 0; i--) {
+      const w = this.gravityWells[i];
+      w.elapsed += dt;
+      w.tickTimer -= dt;
+      const owner = w.owner === 'player' ? this.player : this.enemy;
+      const opp = w.owner === 'player' ? this.enemy : this.player;
+      const dx = w.x - opp.x;
+      const dy = w.y - opp.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < w.radius && dist > 8) {
+        const pull = (1 - dist / w.radius) * 260;
+        opp.x += (dx / dist) * pull * dt;
+        opp.y += (dy / dist) * pull * dt;
+      }
+      // Pull opposing projectiles into the singularity!
+      for (const atk of this.attacks) {
+        if (atk.owner === w.owner || (atk.vx === 0 && atk.vy === 0)) continue;
+        const adx = w.x - atk.x;
+        const ady = w.y - atk.y;
+        const ad = Math.hypot(adx, ady);
+        if (ad < w.radius && ad > 4) {
+          atk.vx += (adx / ad) * 420 * dt;
+          atk.vy += (ady / ad) * 420 * dt;
+        }
+      }
+      if (w.tickTimer <= 0) {
+        w.tickTimer = 0.55;
+        if (dist < w.radius * 0.72) {
+          this.applyDirectSuperDamage(owner, opp, 16, 'GRAVITY', w.color, false);
+        }
+      }
+      if (w.elapsed >= w.duration) {
+        this.spawnVfxBurst('dark-explosion', w.x, w.y, 1.35, 0, true);
+        this.gravityWells.splice(i, 1);
+      }
+    }
+
+    // #8 Judgement Cut Spatial Slash Grid telegraph -> shatter!
+    for (let i = this.judgementCuts.length - 1; i >= 0; i--) {
+      const cut = this.judgementCuts[i];
+      cut.elapsed += dt;
+      if (!cut.detonated && cut.elapsed >= cut.telegraphSec) {
+        cut.detonated = true;
+        arenaSfx.judgementShatter();
+        const owner = cut.owner === 'player' ? this.player : this.enemy;
+        const opp = cut.owner === 'player' ? this.enemy : this.player;
+        let hits = 0;
+        for (const l of cut.lines) {
+          const lx = l.x2 - l.x1;
+          const ly = l.y2 - l.y1;
+          const l2 = lx * lx + ly * ly || 1;
+          const t = Math.max(0, Math.min(1, ((opp.x - l.x1) * lx + (opp.y - l.y1) * ly) / l2));
+          const px = l.x1 + lx * t;
+          const py = l.y1 + ly * t;
+          if (Math.hypot(opp.x - px, opp.y - py) < 34) hits++;
+          this.spawnVfxBurst('sword-slash', (l.x1 + l.x2) * 0.5, (l.y1 + l.y2) * 0.5, 1.1, Math.atan2(ly, lx), true);
+        }
+        if (hits > 0) {
+          const dmg = Math.round(32 + hits * 18);
+          this.applyDirectSuperDamage(owner, opp, dmg, 'JUDGEMENT CUT', '#38bdf8', true);
+        }
+        this.shakeIntensity = Math.max(this.shakeIntensity, 11);
+      }
+      if (cut.elapsed >= cut.duration) {
+        this.judgementCuts.splice(i, 1);
+      }
+    }
+
+    // #11 Seismic Slam (rush -> ascend off-screen -> comet plummet!)
+    if (this.seismicSlam) {
+      const ss = this.seismicSlam;
+      const owner = ss.owner === 'player' ? this.player : this.enemy;
+      const target = ss.targetSide === 'player' ? this.player : this.enemy;
+      ss.elapsed += dt;
+
+      if (ss.phase === 'rush') {
+        owner.x += ss.dirX * 520 * dt;
+        owner.y += ss.dirY * 520 * dt;
+        if (Math.hypot(target.x - owner.x, target.y - owner.y) < 58) {
+          ss.phase = 'ascend';
+          ss.elapsed = 0;
+          arenaSfx.dash();
+          this.spawnFloatingText(owner.x, owner.y - 44, 'SEISMIC GRAB!!', '#facc15', 1.3);
+        } else if (ss.elapsed > 0.5) {
+          this.seismicSlam = null;
+        }
+      } else if (ss.phase === 'ascend') {
+        owner.z = Math.min(340, owner.z + 640 * dt);
+        target.x = owner.x;
+        target.y = owner.y;
+        target.z = owner.z + 12;
+        target.invulnTimer = 0.2;
+        if (ss.elapsed >= 0.55) {
+          ss.phase = 'plummet';
+          ss.elapsed = 0;
+          owner.x = ss.dropX;
+          owner.y = ss.dropY;
+          target.x = ss.dropX;
+          target.y = ss.dropY;
+        }
+      } else {
+        owner.z = Math.max(0, owner.z - 980 * dt);
+        target.z = owner.z;
+        if (owner.z <= 1) {
+          owner.z = 0;
+          target.z = 0;
+          arenaSfx.clashExplosion();
+          this.spawnVfxBurst('ground-slam', ss.dropX, ss.dropY, 1.85, 0, true);
+          this.decals.push({
+            x: ss.dropX,
+            y: ss.dropY,
+            radius: 72,
+            kind: 'crater',
+            color: '#f97316',
+            life: 8.0,
+            maxLife: 8.0,
+            seed: Math.random() * 100,
+          });
+          const m = this.getActiveMember(owner);
+          const dmg = Math.round(Math.max(65, m.stats.attack * 0.88));
+          this.seismicSlam = null;
+          this.applyDirectSuperDamage(owner, target, dmg, 'SEISMIC SLAM', ss.color, true);
+        }
+      }
+    }
+
+    // #12 Pinball Blitz wall-ricochet comet!
+    if (this.pinballBlitz) {
+      const pb = this.pinballBlitz;
+      const owner = pb.owner === 'player' ? this.player : this.enemy;
+      const opp = pb.owner === 'player' ? this.enemy : this.player;
+      pb.elapsed += dt;
+      pb.hitCooldown = Math.max(0, pb.hitCooldown - dt);
+
+      owner.x += pb.vx * dt;
+      owner.y += pb.vy * dt;
+      pb.trail.push({ x: owner.x, y: owner.y });
+      if (pb.trail.length > 24) pb.trail.shift();
+
+      const fromC = Math.hypot(owner.x - ARENA_CENTER.x, owner.y - ARENA_CENTER.y);
+      if (fromC >= this.arena.radius - 26) {
+        pb.bouncesLeft--;
+        arenaSfx.dash();
+        this.spawnBurst(owner.x, owner.y, pb.color, 12, 190, 'spark');
+        // Snap bounce toward opponent!
+        const tdx = opp.x - owner.x;
+        const tdy = opp.y - owner.y;
+        const td = Math.hypot(tdx, tdy) || 1;
+        pb.vx = (tdx / td) * 580;
+        pb.vy = (tdy / td) * 580;
+        owner.facingX = tdx / td;
+        owner.facingY = tdy / td;
+      }
+
+      if (pb.hitCooldown <= 0 && Math.hypot(opp.x - owner.x, opp.y - owner.y) < 48) {
+        pb.hitCooldown = 0.28;
+        this.spawnVfxBurst('crit-hit', opp.x, opp.y - 6, 1.1, 0, true);
+        this.applyDirectSuperDamage(owner, opp, 28, 'PINBALL BLITZ', pb.color, false);
+      }
+
+      if (pb.bouncesLeft <= 0 || pb.elapsed > 2.4) {
+        this.pinballBlitz = null;
+      }
+    }
+
+    // #15 Delayed Detonation Marks countdown -> chained explosions!
+    for (let i = this.detonationMarks.length - 1; i >= 0; i--) {
+      const m = this.detonationMarks[i];
+      m.timer -= dt;
+      if (m.timer <= 0) {
+        const owner = m.owner === 'player' ? this.player : this.enemy;
+        const target = m.targetSide === 'player' ? this.player : this.enemy;
+        this.spawnVfxBurst('plasma-explosion', target.x, target.y - 8, 1.25, 0, true);
+        this.applyDirectSuperDamage(owner, target, m.damage, 'HEX DETONATE', m.color, false);
+        this.detonationMarks.splice(i, 1);
+      }
+    }
+
+    // #16 Bullet-Hell Danmaku Spell Card rhythmic rotating rings!
+    for (let i = this.danmakuWaves.length - 1; i >= 0; i--) {
+      const dw = this.danmakuWaves[i];
+      dw.waveTimer -= dt;
+      if (dw.waveTimer <= 0 && dw.wavesRemaining > 0) {
+        dw.wavesRemaining--;
+        dw.waveIndex++;
+        dw.waveTimer = 0.65;
+        const owner = dw.owner === 'player' ? this.player : this.enemy;
+        const member = this.getActiveMember(owner);
+        const mv = this.getMoveDef(member.species, 1);
+        const count = 12;
+        const spinOffset = dw.waveIndex * 0.26 * (dw.waveIndex % 2 === 0 ? 1 : -1);
+        for (let k = 0; k < count; k++) {
+          const ang = (Math.PI * 2 * k) / count + spinOffset;
+          const dx = Math.cos(ang);
+          const dy = Math.sin(ang);
+          this.attacks.push({
+            id: this.nextEntityId++,
+            owner: owner.side,
+            move: { ...mv, type: dw.moveType, power: 54, color: dw.color, coreColor: dw.coreColor },
+            tier: 2,
+            pattern: 'nova_ring',
+            x: owner.x + dx * 24,
+            y: owner.y + dy * 24,
+            originX: owner.x,
+            originY: owner.y,
+            vx: dx * 155,
+            vy: dy * 155,
+            dirX: dx,
+            dirY: dy,
+            radius: 12,
+            length: 0,
+            elapsed: 0,
+            duration: 2.3,
+            hasHit: false,
+            hitTickTimer: 0,
+            attackerAttack: member.stats.attack,
+            attackerSpAttack: member.stats.spAttack,
+            attackerTypes: member.species.types,
+            critChance: member.stats.critChance,
+          });
+        }
+        arenaSfx.cast('projectile');
+      }
+      if (dw.wavesRemaining <= 0) {
+        this.danmakuWaves.splice(i, 1);
+      }
+    }
+
+    // #18 3v3 Triple Finish synchronized braided mega-beam!
+    if (this.tripleFinish) {
+      const tf = this.tripleFinish;
+      tf.elapsed += dt;
+      tf.hitTickTimer = Math.max(0, tf.hitTickTimer - dt);
+      const owner = tf.owner === 'player' ? this.player : this.enemy;
+      const opp = tf.owner === 'player' ? this.enemy : this.player;
+
+      if (!tf.fired && tf.elapsed >= 0.55) {
+        tf.fired = true;
+        arenaSfx.cast('beam');
+        this.shakeIntensity = 12;
+      }
+      if (tf.fired && tf.hitTickTimer <= 0 && tf.allies.length > 0) {
+        const cx = tf.allies[0].x;
+        const cy = tf.allies[0].y;
+        const dx = opp.x - cx;
+        const dy = opp.y - cy;
+        const proj = dx * tf.dirX + dy * tf.dirY;
+        const perp = Math.abs(dx * -tf.dirY + dy * tf.dirX);
+        if (proj >= 0 && proj <= 540 && perp <= 46) {
+          tf.hitTickTimer = 0.22;
+          this.applyDirectSuperDamage(owner, opp, 30, 'TRIPLE FINISH', '#fde047', true);
+        }
+      }
+      if (tf.elapsed >= tf.duration) {
+        this.tripleFinish = null;
+      }
+    }
+  }
+
+  /** Unified super damage helper supporting #4 Dramatic Finish KO! */
+  private applyDirectSuperDamage(
+    attacker: Fighter,
+    target: Fighter,
+    rawDmg: number,
+    moveName: string,
+    color: string,
+    canDramaticFinish: boolean,
+  ): void {
+    const targetMember = this.getActiveMember(target);
+    if (targetMember.fainted) return;
+
+    const despMult = attacker.desperationActive ? 1.3 : 1.0;
+    const domMult = this.domain?.owner === attacker.side ? 1.22 : 1.0;
+    const dmg = Math.max(8, Math.round(rawDmg * despMult * domMult));
+
+    // If opponent is frozen in Time Stop, queue this damage for simultaneous detonation!
+    if (this.timeStop && this.timeStop.owner === attacker.side && moveName !== 'TIME RESUME') {
+      this.timeStop.queuedHits.push({
+        targetSide: target.side,
+        damage: dmg,
+        kbX: (target.x - attacker.x) * 1.4,
+        kbY: (target.y - attacker.y) * 1.4,
+        color,
+        x: target.x,
+        y: target.y,
+      });
+      this.spawnFloatingText(target.x, target.y - 34, `STORED ${dmg}`, '#38bdf8', 0.95);
+      return;
+    }
+
+    targetMember.hp = Math.max(0, targetMember.hp - dmg);
+    target.hitFlashTimer = 0.16;
+    target.hurtTimer = 0.22;
+
+    if (attacker.side === 'player') this.damageDealt += dmg;
+    else this.damageTaken += dmg;
+
+    this.addSuperGauge(target, 10);
+    arenaSfx.hit(1.5, true);
+    this.spawnFloatingText(target.x, target.y - 34, `${dmg}! ${moveName}`, color, 1.2);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 9);
+
+    if (targetMember.hp <= 0) {
+      const aliveLeft = target.team.filter((m) => !m.fainted && m !== targetMember).length;
+      if (canDramaticFinish && aliveLeft === 0 && !this.dramaticFinish) {
+        targetMember.fainted = true;
+        if (target.side === 'enemy') this.kosScored++;
+        arenaSfx.dramaticFinish();
+        this.spawnVfxBurst('nuke', target.x, target.y - 10, 2.0, 0, true);
+        this.dramaticFinish = {
+          winner: attacker.side,
+          moveName,
+          color,
+          impactX: target.x,
+          impactY: target.y,
+          elapsed: 0,
+          duration: 1.5,
+        };
+        this.emitHud();
+        return;
+      }
+      this.handleKnockout(target);
+    }
+    this.emitHud();
+  }
+
   private tryCastMove(f: Fighter, slot: number, dirX: number, dirY: number, chargeMult = 1.0): boolean {
     const member = this.getActiveMember(f);
     if (member.fainted) return false;
@@ -1515,6 +2506,12 @@ export class ArenaEngine {
           member.cooldowns[s] = 1.0;
         }
       }
+    }
+
+    // #1 Super Flash Freeze + Anime Cut-In whenever ANY Tier 4 Ultimate activates!
+    const tier = getAttackTier(move, chargeMult);
+    if (slot > 0 && tier >= 4) {
+      this.triggerSuperCutIn(f, move.name, move.color);
     }
 
     const len = Math.hypot(dirX, dirY) || 1;
@@ -1561,7 +2558,8 @@ export class ArenaEngine {
       this.spawnBurst(ox, oy, move.color, 6, 145, 'spark');
     }
 
-    const attackTier = getAttackTier(move, chargeMult);
+    const baseTier = getAttackTier(move, chargeMult);
+    const attackTier = (f.awakenedTimer > 0 ? Math.min(4, baseTier + 1) : baseTier) as AttackTier;
     const pushAtk = (partial: Partial<ActiveAttack> & { x: number; y: number; duration: number; radius: number }) => {
       const isMovingBlast = Boolean(partial.vx || partial.vy);
       const scaledDuration = isMovingBlast ? partial.duration * 1.45 : partial.duration;
@@ -1973,6 +2971,8 @@ export class ArenaEngine {
   private updateAttacks(dt: number): void {
     for (let i = this.attacks.length - 1; i >= 0; i--) {
       const atk = this.attacks[i];
+      // #6 Time Stop freezes opposing projectiles & beams in mid-air!
+      if (this.timeStop && atk.owner !== this.timeStop.owner) continue;
       atk.elapsed += dt;
       atk.hitTickTimer = Math.max(0, atk.hitTickTimer - dt);
 
@@ -2112,6 +3112,28 @@ export class ArenaEngine {
         atk.originY = ownerFighter.y;
         atk.x = ownerFighter.x;
         atk.y = ownerFighter.y;
+        // #9 Steerable Sweeping Beam: smoothly pivot beam toward caster's aim & carve ground decals!
+        if (atk.move.archetype === 'beam') {
+          const curAng = Math.atan2(atk.dirY, atk.dirX);
+          const wantAng = Math.atan2(ownerFighter.facingY, ownerFighter.facingX);
+          let diff = wantAng - curAng;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const maxTurn = 0.92 * dt;
+          const nextAng = curAng + Math.max(-maxTurn, Math.min(maxTurn, diff));
+          atk.dirX = Math.cos(nextAng);
+          atk.dirY = Math.sin(nextAng);
+          if (Math.random() < 0.22) {
+            const curLen = atk.length * Math.min(1, atk.elapsed / BEAM_EXTEND_SEC);
+            this.spawnGroundDecal(
+              atk.originX + atk.dirX * curLen,
+              atk.originY + atk.dirY * curLen,
+              atk.move.type,
+              atk.move.color,
+              16,
+            );
+          }
+        }
       }
 
       if (atk.elapsed >= atk.duration) {
@@ -2125,6 +3147,7 @@ export class ArenaEngine {
     // Hit checks against fighters for all surviving attacks
     for (let i = this.attacks.length - 1; i >= 0; i--) {
       const atk = this.attacks[i];
+      if (this.timeStop && atk.owner !== this.timeStop.owner) continue;
       const ownerFighter = atk.owner === 'player' ? this.player : this.enemy;
       const targetFighter = atk.owner === 'player' ? this.enemy : this.player;
       const isOrbPattern =
@@ -2138,8 +3161,8 @@ export class ArenaEngine {
         atk.pattern === 'spiral_vortex';
 
       if (this.checkAttackHit(atk, targetFighter)) {
-        this.applyAttackHit(atk, ownerFighter, targetFighter);
-        if (isOrbPattern || atk.move.archetype === 'projectile') {
+        const reflected = this.applyAttackHit(atk, ownerFighter, targetFighter);
+        if (!reflected && (isOrbPattern || atk.move.archetype === 'projectile')) {
           this.attacks.splice(i, 1);
         }
       }
@@ -2166,17 +3189,46 @@ export class ArenaEngine {
           // Stronger attack nullifies/trumps the weaker attack!
           destroyed.add(b.id);
           arenaSfx.attackTrumped();
+          this.addSuperGauge(a.owner === 'player' ? this.player : this.enemy, 12);
           this.spawnShockRing(hitPt.x, hitPt.y, a.move.coreColor, 8, Math.max(30, b.radius * 1.8), 0.24);
           this.spawnBurst(hitPt.x, hitPt.y, b.move.color, 12, 165, 'spark');
           this.spawnFloatingText(hitPt.x, hitPt.y - 24, 'TRUMPED!', a.move.coreColor, 1.05);
         } else if (b.tier > a.tier) {
           destroyed.add(a.id);
           arenaSfx.attackTrumped();
+          this.addSuperGauge(b.owner === 'player' ? this.player : this.enemy, 12);
           this.spawnShockRing(hitPt.x, hitPt.y, b.move.coreColor, 8, Math.max(30, a.radius * 1.8), 0.24);
           this.spawnBurst(hitPt.x, hitPt.y, a.move.color, 12, 165, 'spark');
           this.spawnFloatingText(hitPt.x, hitPt.y - 24, 'TRUMPED!', b.move.coreColor, 1.05);
           break;
         } else {
+          this.addSuperGauge(this.player, 16);
+          this.addSuperGauge(this.enemy, 16);
+
+          // #2 Interactive Beam Struggle Tug-of-War when two Beams or two Tier-4 Ultimates clash!
+          const isEpicStruggle =
+            !this.beamStruggle &&
+            ((a.move.archetype === 'beam' && b.move.archetype === 'beam') ||
+              (a.tier >= 4 && b.tier >= 4));
+          if (isEpicStruggle) {
+            const pAtk = a.owner === 'player' ? a : b;
+            const eAtk = a.owner === 'enemy' ? a : b;
+            arenaSfx.superFlash();
+            this.beamStruggle = {
+              playerAttackId: pAtk.id,
+              enemyAttackId: eAtk.id,
+              balance: 0,
+              elapsed: 0,
+              maxDuration: 2.5,
+              clashX: hitPt.x,
+              clashY: hitPt.y,
+              playerColor: pAtk.move.color,
+              enemyColor: eAtk.move.color,
+              aiPushTimer: 0.22,
+            };
+            return;
+          }
+
           // Same power tier -> MASSIVE CLASH EXPLOSION (ElevenLabs SFX + Big Explosion VFX!)
           destroyed.add(a.id);
           destroyed.add(b.id);
@@ -2361,9 +3413,45 @@ export class ArenaEngine {
     return Math.hypot(target.x - atk.x, target.y - atk.y) <= atk.radius + tr;
   }
 
-  private applyAttackHit(atk: ActiveAttack, attacker: Fighter, target: Fighter): void {
+  private applyAttackHit(atk: ActiveAttack, attacker: Fighter, target: Fighter): boolean {
     const targetMember = this.getActiveMember(target);
     const attackerMember = this.getActiveMember(attacker);
+
+    // #13 Witch Time Perfect-Parry Counter!
+    if (target.witchParryTimer > 0) {
+      target.witchParryTimer = 0;
+      target.invulnTimer = Math.max(target.invulnTimer, 0.45);
+      attacker.witchSlowTimer = 2.4;
+      atk.hasHit = true;
+      arenaSfx.witchParry();
+      this.addSuperGauge(target, 22);
+      this.spawnVfxBurst('parry', target.x, target.y - 6, 1.5, 0, true);
+      this.spawnShockRing(target.x, target.y, '#c084fc', 12, 95, 0.36);
+      this.spawnFloatingText(target.x, target.y - 46, 'WITCH TIME!!', '#c084fc', 1.45);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.08);
+      return false;
+    }
+
+    // #14 Mirror Coat / Full Counter Reflection!
+    if (target.mirrorCoatTimer > 0 && (atk.vx !== 0 || atk.vy !== 0)) {
+      atk.owner = target.side;
+      atk.vx = -atk.vx * 1.5;
+      atk.vy = -atk.vy * 1.5;
+      atk.dirX = -atk.dirX;
+      atk.dirY = -atk.dirY;
+      atk.originX = target.x;
+      atk.originY = target.y;
+      atk.elapsed = 0;
+      atk.hasHit = false;
+      atk.tier = Math.min(4, atk.tier + 1) as AttackTier;
+      atk.chargeMult = (atk.chargeMult ?? 1.0) * 1.35;
+      arenaSfx.mirrorReflect();
+      this.addSuperGauge(target, 18);
+      this.spawnVfxBurst('force-field', target.x, target.y - 6, 1.45, 0, true);
+      this.spawnFloatingText(target.x, target.y - 46, 'REFLECTED!!', '#67e8f9', 1.4);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
+      return true;
+    }
 
     const eff = getTypeMultiplier(atk.move.type, targetMember.species.types);
     const isStab = atk.attackerTypes.includes(atk.move.type);
@@ -2383,6 +3471,16 @@ export class ArenaEngine {
                 ? 0.72
                 : 1.0;
 
+    // #19 Elemental Combo / Spell Fusion Reactions!
+    const reaction = checkElementalReaction(
+      target.primedElement,
+      atk.move.type,
+      atk.move.category === 'physical',
+    );
+    const reactionMult = reaction ? reaction.bonusMult : 1.0;
+    const despMult = attacker.desperationActive ? 1.3 : 1.0;
+    const domainMult = this.domain?.owner === attacker.side ? 1.22 : 1.0;
+
     const rawDamage = calculateDamage({
       level: BATTLE_LEVEL,
       defenderLevel: BATTLE_LEVEL,
@@ -2393,24 +3491,14 @@ export class ArenaEngine {
       stab: isStab ? 1.5 : 1.0,
       typeMultiplier: eff,
       isCrit,
-      extraMultiplier: patternScale * (atk.chargeMult ?? 1.0),
+      extraMultiplier: patternScale * (atk.chargeMult ?? 1.0) * reactionMult * despMult * domainMult,
     });
     const dmg = eff === 0 ? 0 : Math.max(1, rawDamage);
-
-    targetMember.hp = Math.max(0, targetMember.hp - dmg);
-    target.hitFlashTimer = 0.14;
-    if (dmg > 0) {
-      target.hurtTimer = Math.max(target.hurtTimer, atk.move.archetype === 'beam' ? 0.14 : 0.24);
-    }
 
     if (atk.move.archetype === 'beam') {
       atk.hitTickTimer = 0.13;
     } else {
       atk.hasHit = true;
-    }
-
-    if (atk.move.mpCost === 0 && !atk.isDecoy) {
-      attackerMember.mp = Math.min(attackerMember.maxMp, attackerMember.mp + 12);
     }
 
     // Smooth velocity-based knockback (never instant teleport!)
@@ -2421,6 +3509,53 @@ export class ArenaEngine {
     const klen = Math.hypot(kdx, kdy) || 1;
     const knx = kdx / klen;
     const kny = kdy / klen;
+
+    // #6 Time Stop: hits against frozen enemy queue up & explode all at once when time resumes!
+    if (this.timeStop && this.timeStop.owner === attacker.side) {
+      this.timeStop.queuedHits.push({
+        targetSide: target.side,
+        damage: dmg,
+        kbX: knx * kb,
+        kbY: kny * kb,
+        color: atk.move.color,
+        x: target.x,
+        y: target.y,
+      });
+      arenaSfx.hit(eff, isCrit);
+      this.spawnBurst(target.x, target.y, '#38bdf8', 8, 130, 'spark');
+      this.spawnFloatingText(target.x, target.y - 34, `STORED ${dmg}`, '#38bdf8', 1.0);
+      return false;
+    }
+
+    // Trigger #19 Elemental Reaction visuals or prime element for next hit
+    if (reaction) {
+      target.primedElement = null;
+      target.primedTimer = 0;
+      if (reaction.stunSec > 0) target.snaredTimer = Math.max(target.snaredTimer, reaction.stunSec);
+      this.spawnShockRing(target.x, target.y, reaction.color, 14, reaction.aoeRadius, 0.34);
+      this.spawnVfxBurst('plasma-explosion', target.x, target.y - 8, 1.35, 0, true);
+      this.spawnFloatingText(target.x, target.y - 54, reaction.name, reaction.color, 1.38);
+    } else if (atk.move.type !== 'normal') {
+      target.primedElement = atk.move.type;
+      target.primedTimer = 4.5;
+    }
+
+    targetMember.hp = Math.max(0, targetMember.hp - dmg);
+    target.hitFlashTimer = 0.14;
+    if (dmg > 0) {
+      target.hurtTimer = Math.max(target.hurtTimer, atk.move.archetype === 'beam' ? 0.14 : 0.24);
+    }
+
+    if (atk.move.mpCost === 0 && !atk.isDecoy) {
+      attackerMember.mp = Math.min(attackerMember.maxMp, attackerMember.mp + 12);
+    }
+
+    // Fill Super Gauge on combat exchange
+    if (!atk.isDecoy) {
+      this.addSuperGauge(attacker, atk.move.archetype === 'beam' ? 4 : 11);
+      this.addSuperGauge(target, atk.move.archetype === 'beam' ? 3 : 9);
+    }
+
     target.kbVx += knx * kb;
     target.kbVy += kny * kb;
 
@@ -2491,9 +3626,29 @@ export class ArenaEngine {
     }
 
     if (targetMember.hp <= 0) {
+      const aliveLeft = target.team.filter((m) => !m.fainted && m !== targetMember).length;
+      // #4 Dramatic Finish when a Tier 4 Ultimate lands the final KO blow!
+      if (atk.tier >= 4 && aliveLeft === 0 && !this.dramaticFinish) {
+        targetMember.fainted = true;
+        if (target.side === 'enemy') this.kosScored++;
+        arenaSfx.dramaticFinish();
+        this.spawnVfxBurst('nuke', target.x, target.y - 10, 2.0, 0, true);
+        this.dramaticFinish = {
+          winner: attacker.side,
+          moveName: atk.move.name,
+          color: atk.move.color,
+          impactX: target.x,
+          impactY: target.y,
+          elapsed: 0,
+          duration: 1.5,
+        };
+        this.emitHud();
+        return false;
+      }
       this.handleKnockout(target);
     }
     this.emitHud();
+    return false;
   }
 
   private updateClones(dt: number): void {
@@ -2658,8 +3813,12 @@ export class ArenaEngine {
       return;
     }
 
+    this.finishMatch(f.side === 'enemy' ? 'player' : 'enemy');
+  }
+
+  private finishMatch(winner: 'player' | 'enemy'): void {
+    if (this.ended) return;
     this.ended = true;
-    const winner: 'player' | 'enemy' = f.side === 'enemy' ? 'player' : 'enemy';
     if (winner === 'player') arenaSfx.victory();
     else arenaSfx.defeat();
 
@@ -2863,13 +4022,24 @@ export class ArenaEngine {
     // 1. Round Stadium Arena + ground lakes
     this.drawArena(ctx);
 
+    // 1.2. #5 Domain Expansion arena overwrite!
+    if (this.domain) {
+      drawDomainWorldOverlay(ctx, this.domain, ARENA_CENTER.x, ARENA_CENTER.y, this.arena.radius, this.arenaAnimTime);
+    }
+
     // 1.5. Elemental Ground Impact Decals (scorch, frost, craters, electric burns)
     for (const decal of this.decals) {
       drawGroundDecal(ctx, decal);
     }
 
-    // 2. Ground Elemental Traps
+    // 2. Ground Elemental Traps & #7 Gravity Wells
     this.drawTraps(ctx);
+    if (this.gravityWells.length > 0) {
+      drawGravityWells(ctx, this.gravityWells, this.arenaAnimTime);
+    }
+    if (this.pinballBlitz) {
+      drawPinballBlitzTrail(ctx, this.pinballBlitz);
+    }
 
     // 3. Depth-sorted upright obstacles, shadow clones & Pokemon fighters
     type DrawItem = { sortY: number; draw: () => void };
@@ -2902,12 +4072,24 @@ export class ArenaEngine {
     drawList.sort((a, b) => a.sortY - b.sortY);
     for (const item of drawList) item.draw();
 
-    // 4. Teleport Warp Stars, Animated VFX Attacks, Particles, Floating Text
+    // 4. Teleport Warp Stars, Animated VFX Attacks, Super World Effects, Particles, Floating Text
     for (const w of this.warps) {
       drawTeleportWarpEffect(ctx, w.x, w.y, Math.min(1, w.elapsed / w.duration));
     }
     for (const atk of this.attacks) {
       drawAttackEffect(ctx, atk);
+    }
+    if (this.judgementCuts.length > 0) {
+      drawJudgementCuts(ctx, this.judgementCuts);
+    }
+    if (this.detonationMarks.length > 0) {
+      drawDetonationMarks(ctx, this.detonationMarks, this.player, this.enemy, this.arenaAnimTime);
+    }
+    if (this.tripleFinish) {
+      drawTripleFinishWorld(ctx, this.tripleFinish, this.arenaAnimTime);
+    }
+    if (this.beamStruggle) {
+      drawBeamStruggleWorld(ctx, this.beamStruggle, this.arenaAnimTime);
     }
     for (const vb of this.vfxBursts) {
       drawPixelFxFrame(ctx, vb.fxId, vb.x, vb.y, vb.elapsed, {
@@ -2922,6 +4104,17 @@ export class ArenaEngine {
     this.drawFloatingTexts(ctx);
 
     ctx.restore();
+
+    // 5. Screen-space Anime Cut-In, Beam Struggle HUD, Time Stop, Raging Demon, Dramatic Finish & Domain Pill
+    drawSuperScreenOverlays(ctx, viewW, viewH, {
+      cutIn: this.cutIn,
+      beamStruggle: this.beamStruggle,
+      ragingDemon: this.ragingDemon,
+      timeStop: this.timeStop,
+      dramaticFinish: this.dramaticFinish,
+      domain: this.domain,
+      animTime: this.arenaAnimTime,
+    });
   }
 
   private ensureArenaCache(floorImg: HTMLImageElement | null): HTMLCanvasElement {
@@ -3218,6 +4411,23 @@ export class ArenaEngine {
       ctx.restore();
     }
 
+    // #17 Synergy Burst Awakening / #20 Desperation / #14 Mirror Coat / #13 Witch Parry auras!
+    if (f.awakenedTimer > 0) {
+      drawPixelFxFrame(ctx, 'sunburst', f.x, f.y - 10 - f.z, this.arenaAnimTime, {
+        scale: 1.15,
+        loop: true,
+        alpha: 0.72,
+        additive: true,
+      });
+    } else if (f.desperationActive) {
+      drawPixelFxFrame(ctx, 'rage', f.x, f.y - 8 - f.z, this.arenaAnimTime, {
+        scale: 1.15,
+        loop: true,
+        alpha: 0.8,
+        additive: true,
+      });
+    }
+
     // Actual Pokémon animated sprite at exact Pokédex scale!
     const chargeReq = Math.max(0.1, f.specialChargeRequired || 2.0);
     const chargeRatio = f.specialChargeSlot !== null ? Math.min(1, f.specialChargeTimer / chargeReq) : 0;
@@ -3240,6 +4450,33 @@ export class ArenaEngine {
       invulnTimer: f.invulnTimer,
       isEnemy: f.side === 'enemy',
     });
+
+    // #10 Growing Spirit Bomb Sky-Orb overhead when charging Tier 4 Ultimate specials!
+    if (f.specialChargeSlot !== null && chargeRatio > 0.08) {
+      const chgMv = this.getMoveDef(species, f.specialChargeSlot);
+      if (getAttackTier(chgMv, 1.0) >= 4) {
+        drawSpiritBombChargeOrb(ctx, f.x, f.y - f.z, chargeRatio, chgMv.color, chgMv.coreColor, this.arenaAnimTime);
+      }
+    }
+
+    // #14 Mirror Coat / #13 Witch Parry active barrier visuals
+    if (f.mirrorCoatTimer > 0) {
+      drawPixelFxFrame(ctx, 'divine-shield', f.x, f.y - 12 - f.z, this.arenaAnimTime, {
+        scale: 1.35,
+        loop: true,
+        alpha: 0.85,
+        additive: true,
+      });
+    } else if (f.witchParryTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y - 12 - f.z, metrics.hitboxRadius + 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Status visual: Confused (purple Genjutsu stars) or Snared (amber bind lines)
     if (f.confusedTimer > 0) {
@@ -3395,6 +4632,9 @@ export class ArenaEngine {
     const eActive = this.getActiveMember(this.enemy);
     const pPower = computePowerScale(pActive.species.dexNumber);
     const ePersonality = AI_PERSONALITIES[eActive.aiPersonality] ?? AI_PERSONALITIES.tactician;
+    const pSig = getSignatureSuperForSpecies(pActive.species);
+    const canTripleFinish =
+      this.player.team.filter((m, idx) => !m.fainted && idx !== this.player.activeIndex).length > 0;
 
     this.callbacks.onHudUpdate({
       player: {
@@ -3433,6 +4673,13 @@ export class ArenaEngine {
         confused: this.player.confusedTimer > 0,
         snared: this.player.snaredTimer > 0,
         switchCooldown: this.player.switchCooldown,
+        superGauge: Math.round(this.player.superGauge),
+        signatureSuperName: pSig.name,
+        signatureSuperShort: pSig.shortLabel,
+        signatureSuperColor: pSig.color,
+        awakened: this.player.awakenedTimer > 0,
+        desperation: this.player.desperationActive,
+        canTripleFinish,
         activeIndex: this.player.activeIndex,
         team: this.player.team.map((m) => ({
           speciesId: m.species.id,

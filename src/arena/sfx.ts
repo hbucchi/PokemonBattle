@@ -378,6 +378,37 @@ class ArenaSfx {
     this.playNoise(0.38, 0.2, 850);
     this.playTone(520, 180, 0.22, 'square', 0.1, 0.03);
   }
+
+  public superFlash(): void {
+    this.playTone(140, 42, 0.34, 'sawtooth', 0.18);
+    this.playTone(880, 1760, 0.16, 'triangle', 0.13, 0.02);
+    this.playNoise(0.18, 0.14, 2400);
+  }
+
+  public timeStop(): void {
+    this.playTone(640, 62, 0.48, 'sawtooth', 0.18);
+    this.playTone(320, 45, 0.52, 'sine', 0.16, 0.05);
+  }
+
+  public witchParry(): void {
+    this.playTone(1046.5, 2093, 0.22, 'sine', 0.15);
+    this.playTone(1318.5, 2637, 0.25, 'triangle', 0.11, 0.04);
+  }
+
+  public mirrorReflect(): void {
+    this.playTone(740, 1480, 0.18, 'triangle', 0.14);
+    this.playTone(1110, 1960, 0.16, 'sine', 0.1, 0.05);
+  }
+
+  public judgementShatter(): void {
+    this.playNoise(0.24, 0.18, 3200);
+    this.playTone(1500, 260, 0.2, 'sawtooth', 0.14);
+  }
+
+  public dramaticFinish(): void {
+    this.clashExplosion();
+    this.playTone(220, 55, 0.65, 'sawtooth', 0.2);
+  }
 }
 
 export const arenaSfx = new ArenaSfx();

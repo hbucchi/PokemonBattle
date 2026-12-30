@@ -4,7 +4,9 @@ export type VirtualButtonName =
   | 'specialAttack'
   | 'jump'
   | 'dash'
-  | 'ninjaArt';
+  | 'ninjaArt'
+  | 'ultimate'
+  | 'tripleFinish';
 
 export interface ArenaInputState {
   moveX: number;
@@ -20,6 +22,8 @@ export interface ArenaInputState {
   jumpHeld: boolean;
   dashPressed: boolean;
   ninjaArtPressed: boolean;
+  ultimatePressed: boolean;
+  tripleFinishPressed: boolean;
   selectSpecialSlot: number | null; // 1..3
   directCastSlot: number | null; // 0..3
   switchNext: boolean;
@@ -29,7 +33,7 @@ export interface ArenaInputState {
 }
 
 /**
- * Supports the earlier Game Boy action diamond (CHG [U], ATK [H], SPC [J], JMP [K], DSH [I], ART [O])
+ * Supports the earlier Game Boy action diamond (CHG [U], ATK [H], SPC [J], JMP [K], DSH [I], ART [O], ULT [R])
  * + Left Finger-Sensor Analog Thumbstick + WASD/Arrows + Mouse Aim!
  */
 export class ArenaInput {
@@ -41,6 +45,8 @@ export class ArenaInput {
   private queuedJump = false;
   private queuedDash = false;
   private queuedNinjaArt = false;
+  private queuedUltimate = false;
+  private queuedTripleFinish = false;
   private queuedSelectSpecial: number | null = null;
   private queuedDirectCast: number | null = null;
   private queuedSwitchNext = false;
@@ -96,6 +102,10 @@ export class ArenaInput {
         if (!e.repeat) this.queuedDash = true;
       } else if (code === 'KeyO' || code === 'KeyC') {
         if (!e.repeat) this.queuedNinjaArt = true;
+      } else if (code === 'KeyR' || code === 'KeyV') {
+        if (!e.repeat) this.queuedUltimate = true;
+      } else if (code === 'KeyT') {
+        if (!e.repeat) this.queuedTripleFinish = true;
       } else if (code === 'Digit1' || code === 'Numpad1') {
         if (!e.repeat) this.queuedDirectCast = 0;
       } else if (code === 'Digit2' || code === 'Numpad2') {
@@ -242,6 +252,8 @@ export class ArenaInput {
       if (btn === 'jump') this.queuedJump = true;
       if (btn === 'dash') this.queuedDash = true;
       if (btn === 'ninjaArt') this.queuedNinjaArt = true;
+      if (btn === 'ultimate') this.queuedUltimate = true;
+      if (btn === 'tripleFinish') this.queuedTripleFinish = true;
     } else {
       this.virtualHeld.delete(btn);
     }
@@ -315,6 +327,8 @@ export class ArenaInput {
       jumpHeld,
       dashPressed: this.queuedDash,
       ninjaArtPressed: this.queuedNinjaArt,
+      ultimatePressed: this.queuedUltimate,
+      tripleFinishPressed: this.queuedTripleFinish,
       selectSpecialSlot: this.queuedSelectSpecial,
       directCastSlot: this.queuedDirectCast,
       switchNext: this.queuedSwitchNext,
@@ -327,6 +341,8 @@ export class ArenaInput {
     this.queuedJump = false;
     this.queuedDash = false;
     this.queuedNinjaArt = false;
+    this.queuedUltimate = false;
+    this.queuedTripleFinish = false;
     this.queuedSelectSpecial = null;
     this.queuedDirectCast = null;
     this.queuedSwitchNext = false;

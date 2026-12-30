@@ -26,7 +26,21 @@ export type PixelFxId =
   | 'quake'
   | 'crit-hit'
   | 'claw-swipe'
-  | 'charge-up';
+  | 'charge-up'
+  | 'time-stop'
+  | 'black-hole'
+  | 'rune-circle'
+  | 'divine-shield'
+  | 'force-field'
+  | 'parry'
+  | 'double-slash'
+  | 'sword-slash'
+  | 'ground-slam'
+  | 'nuke'
+  | 'dark-explosion'
+  | 'sunburst'
+  | 'impact-frame'
+  | 'rage';
 
 export interface PixelFxMeta {
   fps: number;

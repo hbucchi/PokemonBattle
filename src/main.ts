@@ -481,8 +481,22 @@ function startNewMatch(
       <!-- Bottom-Center: Special Move Selector & 3v3 Bench -->
       <div class="hud-center-bottom" id="hud-center-bottom"></div>
 
-      <!-- Bottom-Right: Earlier Game Boy Action Diamond + Dash/Warp + Ninja Art -->
+      <!-- Bottom-Right: Earlier Game Boy Action Diamond + Dash/Warp + Ninja Art + Signature Super -->
       <div class="gb-actions" id="gb-actions" aria-label="Action Buttons">
+        <div class="gb-super-row">
+          <button type="button" id="btn-ult" class="gb-super-btn on-cd" data-vbtn="ultimate" title="Signature Super Ultimate (R / V)">
+            <span class="gb-label" id="ult-label">ULT [R]</span>
+            <span class="gb-sub" id="ult-sub">35%</span>
+          </button>
+          ${
+            currentConfig.format === '3v3'
+              ? `<button type="button" id="btn-team" class="gb-super-btn gb-team-btn on-cd" data-vbtn="tripleFinish" title="3v3 Triple Finish Team-Up (T)">
+                  <span class="gb-label">TEAM [T]</span>
+                  <span class="gb-sub" id="team-sub">3v3</span>
+                </button>`
+              : ''
+          }
+        </div>
         <div class="gb-diamond">
           <button type="button" id="btn-art" class="gb-btn gb-art" data-vbtn="ninjaArt" title="Ninja Art (O / C)">
             <span class="gb-label" id="art-label">ART [O]</span>
@@ -500,7 +514,7 @@ function startNewMatch(
             <span class="gb-label">ATK [H]</span>
             <span class="gb-sub" id="basic-sub">Tackle</span>
           </button>
-          <button type="button" id="btn-special" class="gb-btn gb-right" data-vbtn="specialAttack" title="Special Attack — Hold to Overcharge (J / X / RMB)">
+          <button type="button" id="btn-special" class="gb-btn gb-right" data-vbtn="specialAttack" title="Special Attack — Hold to Charge 2-7s (J / X / RMB)">
             <span class="gb-label">SPC [J]</span>
             <span class="gb-sub" id="spc-sub">Ember</span>
           </button>
@@ -559,7 +573,9 @@ function startNewMatch(
       | 'specialAttack'
       | 'jump'
       | 'dash'
-      | 'ninjaArt';
+      | 'ninjaArt'
+      | 'ultimate'
+      | 'tripleFinish';
     const release = () => {
       btn.classList.remove('pressed');
       engine?.setVirtualButton(vbtn, false);
@@ -670,6 +686,7 @@ function updateBattleHud(hud: HudSnapshot): void {
           </div>
           <div class="bar-track"><div class="bar-fill hp-player" id="hud-p-hp-fill" style="width:${pHpPct}%"></div></div>
           <div class="bar-track mp-track"><div class="bar-fill mp-fill" id="hud-p-mp-fill" style="width:${pMpPct}%"></div></div>
+          <div class="bar-track super-track"><div class="bar-fill super-fill" id="hud-p-super-fill" style="width:${hud.player.superGauge}%"></div></div>
           ${
             hud.player.team.length > 1
               ? `<div class="team-pips">${hud.player.team
@@ -727,12 +744,14 @@ function updateBattleHud(hud: HudSnapshot): void {
     const pHpText = document.getElementById('hud-p-hp-text');
     const pHpFill = document.getElementById('hud-p-hp-fill');
     const pMpFill = document.getElementById('hud-p-mp-fill');
+    const pSuperFill = document.getElementById('hud-p-super-fill');
     const eHpText = document.getElementById('hud-e-hp-text');
     const eHpFill = document.getElementById('hud-e-hp-fill');
     const timerEl = document.getElementById('hud-timer');
     if (pHpText) pHpText.textContent = `${hud.player.hp} / ${hud.player.maxHp}`;
     if (pHpFill) pHpFill.style.width = `${pHpPct}%`;
     if (pMpFill) pMpFill.style.width = `${pMpPct}%`;
+    if (pSuperFill) pSuperFill.style.width = `${hud.player.superGauge}%`;
     if (eHpText) eHpText.textContent = `${hud.enemy.hp} / ${hud.enemy.maxHp}`;
     if (eHpFill) eHpFill.style.width = `${eHpPct}%`;
     if (timerEl) timerEl.textContent = formatTime(hud.elapsedSec);
@@ -741,7 +760,25 @@ function updateBattleHud(hud: HudSnapshot): void {
   const cdStr = hud.countdown > 0 ? String(Math.ceil(hud.countdown)) : '';
   if (cdEl.textContent !== cdStr) cdEl.textContent = cdStr;
 
-  // Update persistent Game Boy Action Diamond labels (zero DOM destruction!)
+  // Update persistent Game Boy Action Diamond + Signature Super buttons (zero DOM destruction!)
+  const btnUlt = document.getElementById('btn-ult');
+  const ultLabel = document.getElementById('ult-label');
+  const ultSub = document.getElementById('ult-sub');
+  const btnTeam = document.getElementById('btn-team');
+  const teamSub = document.getElementById('team-sub');
+  const ultReady = hud.player.superGauge >= 100;
+  if (ultLabel) ultLabel.textContent = `${hud.player.signatureSuperShort} [R]`;
+  if (ultSub) ultSub.textContent = ultReady ? 'READY!!' : `${hud.player.superGauge}%`;
+  if (btnUlt) {
+    btnUlt.classList.toggle('on-cd', !ultReady);
+    btnUlt.title = `${hud.player.signatureSuperName} (R / V)`;
+  }
+  if (btnTeam) {
+    btnTeam.classList.toggle('on-cd', !(ultReady && hud.player.canTripleFinish));
+  }
+  if (teamSub) {
+    teamSub.textContent = ultReady && hud.player.canTripleFinish ? 'TRIPLE!!' : `${hud.player.superGauge}%`;
+  }
   const basicMove = hud.player.moves[0];
   const spcMove = hud.player.moves[hud.player.selectedSpecialSlot] ?? hud.player.moves[1];
   const basicSub = document.getElementById('basic-sub');

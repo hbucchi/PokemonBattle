@@ -100,6 +100,16 @@ export interface Fighter {
   confusedTimer: number;
   snaredTimer: number;
   switchCooldown: number;
+  superGauge: number; // 0..100
+  awakenedTimer: number; // #17 Synergy Burst
+  fatigueTimer: number;
+  witchParryTimer: number; // #13 Witch Time stance
+  witchSlowTimer: number; // #13 Victim slow-mo
+  mirrorCoatTimer: number; // #14 Full Counter barrier
+  primedElement: PokemonSpecies['types'][number] | null; // #19 Elemental Reaction
+  primedTimer: number;
+  desperationActive: boolean; // #20 <30% HP Blaze/Torrent/Overgrow
+  superPoseTimer: number;
   afterimages: Array<{
     x: number;
     y: number;
@@ -280,6 +290,13 @@ export interface HudSnapshot {
     confused: boolean;
     snared: boolean;
     switchCooldown: number;
+    superGauge: number;
+    signatureSuperName: string;
+    signatureSuperShort: string;
+    signatureSuperColor: string;
+    awakened: boolean;
+    desperation: boolean;
+    canTripleFinish: boolean;
     activeIndex: number;
     team: Array<{
       speciesId: string;
