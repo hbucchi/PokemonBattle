@@ -434,6 +434,7 @@ function startNewMatch(
   gauntletStreak: number,
   carryOverTeam: TeamMemberState[] | null,
 ): void {
+  arenaSfx.startBgm();
   const size = teamSize();
   const arenaId: ArenaId =
     state.arenaChoice === 'random' ? pickRandomArenaId() : state.arenaChoice;
@@ -754,15 +755,25 @@ function updateBattleHud(hud: HudSnapshot): void {
   const btnArt = document.getElementById('btn-art');
   const btnSpc = document.getElementById('btn-special');
 
-  if (basicSub && basicMove) basicSub.textContent = basicMove.name;
+  const btnBasic = document.getElementById('btn-basic');
+  if (basicSub && basicMove) {
+    basicSub.textContent =
+      basicMove.cooldown > 0.05 ? `${basicMove.cooldown.toFixed(1)}s` : `${basicMove.name}`;
+  }
+  if (btnBasic && basicMove) {
+    btnBasic.classList.toggle('on-cd', basicMove.cooldown > 0.05 || !basicMove.canAfford);
+  }
   if (spcSub && spcMove) {
     spcSub.textContent =
       hud.player.specialChargeRatio > 0.18
         ? `CHG ${Math.round(hud.player.specialChargeRatio * 100)}%`
-        : spcMove.name;
+        : spcMove.cooldown > 0.05
+          ? `${spcMove.cooldown.toFixed(1)}s`
+          : spcMove.name;
   }
   if (btnSpc) {
     btnSpc.classList.toggle('charging', hud.player.specialChargeRatio > 0.18);
+    if (spcMove) btnSpc.classList.toggle('on-cd', spcMove.cooldown > 0.05 || !spcMove.canAfford);
   }
   if (chgSub) {
     chgSub.textContent = hud.player.isChargingEnergy ? '+EN!' : `${hud.player.mp} EN`;
@@ -790,7 +801,7 @@ function updateBattleHud(hud: HudSnapshot): void {
         : artNames[hud.player.ninjaArt] ?? 'Jutsu';
   }
   if (btnArt) {
-    btnArt.classList.toggle('on-cd', hud.player.ninjaArtCooldown > 0.05 || hud.player.mp < 36);
+    btnArt.classList.toggle('on-cd', hud.player.ninjaArtCooldown > 0.05 || hud.player.mp < 48);
   }
 
   // Bottom-center: Special Move selector chips ([2], [3], [4]) + 3v3 Bench — rebuild ONLY on team/species change!

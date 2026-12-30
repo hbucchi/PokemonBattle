@@ -1,10 +1,16 @@
 /**
- * Lightweight procedural Web Audio SFX engine for the Pokémon Arena.
- * Zero external audio files required; unlocks cleanly on first user gesture.
+ * Lightweight procedural Web Audio SFX + seamless looping BGM engine for Pokémon Arena.
+ * Unlocks cleanly on first user gesture and plays `public/audio/bgm-cyberpunk.mp3`
+ * on a sample-accurate zero-gap Web Audio loop with subtle crossfade at the seam.
  */
 class ArenaSfx {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private bgmBuffer: AudioBuffer | null = null;
+  private bgmLoading = false;
+  private bgmSource: AudioBufferSourceNode | null = null;
+  private bgmGain: GainNode | null = null;
+  private bgmWanted = false;
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -20,8 +26,110 @@ class ArenaSfx {
     return this.ctx;
   }
 
+  /**
+   * Starts the looping Stranger Things / cyberpunk synthwave background track.
+   * Safe to call on any user interaction; uses Web Audio PCM loop for a zero-gap seam.
+   */
+  public startBgm(): void {
+    this.bgmWanted = true;
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    if (this.bgmSource) {
+      if (this.bgmGain) this.bgmGain.gain.setTargetAtTime(0.28, ctx.currentTime, 0.15);
+      return;
+    }
+
+    if (this.bgmBuffer) {
+      this.playBgmBuffer(ctx, this.bgmBuffer);
+      return;
+    }
+
+    if (this.bgmLoading) return;
+    this.bgmLoading = true;
+    void (async () => {
+      try {
+        const res = await fetch('./audio/bgm-cyberpunk.mp3');
+        if (!res.ok) {
+          this.bgmLoading = false;
+          return;
+        }
+        const arr = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arr);
+        // Bake a subtle 0.6s crossfade at the tail->head seam for an imperceptible loop!
+        this.bgmBuffer = this.makeSeamlessLoopBuffer(ctx, decoded, 0.6);
+        this.bgmLoading = false;
+        if (this.bgmWanted && !this.muted && !this.bgmSource) {
+          this.playBgmBuffer(ctx, this.bgmBuffer);
+        }
+      } catch {
+        this.bgmLoading = false;
+      }
+    })();
+  }
+
+  private makeSeamlessLoopBuffer(ctx: AudioContext, src: AudioBuffer, fadeSec: number): AudioBuffer {
+    const fadeSamples = Math.min(Math.floor(src.sampleRate * fadeSec), Math.floor(src.length / 4));
+    const outLen = src.length - fadeSamples;
+    if (outLen <= fadeSamples) return src;
+    const out = ctx.createBuffer(src.numberOfChannels, outLen, src.sampleRate);
+    for (let ch = 0; ch < src.numberOfChannels; ch++) {
+      const inp = src.getChannelData(ch);
+      const dst = out.getChannelData(ch);
+      dst.set(inp.subarray(0, outLen));
+      for (let i = 0; i < fadeSamples; i++) {
+        const t = i / fadeSamples;
+        // Equal-power crossfade tail into start
+        const head = inp[i] * Math.sin(t * Math.PI * 0.5);
+        const tail = inp[outLen + i] * Math.cos(t * Math.PI * 0.5);
+        dst[i] = head + tail;
+      }
+    }
+    return out;
+  }
+
+  private playBgmBuffer(ctx: AudioContext, buffer: AudioBuffer): void {
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.28, ctx.currentTime + 0.8);
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(0);
+    this.bgmSource = src;
+    this.bgmGain = gain;
+  }
+
+  private stopBgmNode(): void {
+    if (this.bgmSource) {
+      try {
+        this.bgmSource.stop();
+        this.bgmSource.disconnect();
+      } catch {
+        // already stopped
+      }
+      this.bgmSource = null;
+    }
+    if (this.bgmGain) {
+      try {
+        this.bgmGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.bgmGain = null;
+    }
+  }
+
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted) {
+      this.stopBgmNode();
+    } else if (this.bgmWanted) {
+      this.startBgm();
+    }
   }
 
   public isMuted(): boolean {
@@ -29,7 +137,7 @@ class ArenaSfx {
   }
 
   public toggleMute(): boolean {
-    this.muted = !this.muted;
+    this.setMuted(!this.muted);
     return this.muted;
   }
 

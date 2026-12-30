@@ -745,10 +745,10 @@ function drawBlastEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: 
 function drawConeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number, scale: number): void {
   const angle = Math.atan2(a.dirY, a.dirX);
   const halfAngle = a.move.coneAngle ?? 0.45;
-  const grow = Math.min(1, a.elapsed / 0.12);
-  const len = a.move.range * grow;
+  const grow = Math.min(1, a.elapsed / 0.36);
+  const len = (a.radius || a.move.range) * grow;
 
-  // Translucent elemental cone wedge
+  // Translucent elemental cone wedge growing outward from Pokémon
   ctx.save();
   ctx.globalAlpha = alpha * 0.28;
   ctx.fillStyle = a.move.color;
@@ -766,7 +766,7 @@ function drawConeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: n
   ctx.stroke();
   ctx.restore();
 
-  // Animated PixelFX cone stream (GBA Dragon Ball / Pokémon fire/ice/water/leaf breath!)
+  // Animated PixelFX cone stream clipped strictly to current outward extension (never pops in!)
   const coneFx: PixelFxId =
     a.move.type === 'fire'
       ? 'flamethrower'
@@ -775,14 +775,23 @@ function drawConeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: n
         : a.move.type === 'water'
           ? 'water-jet'
           : 'leaf-storm';
-  drawPixelFxFrame(ctx, coneFx, a.x + a.dirX * 16, a.y + a.dirY * 16, a.elapsed, {
-    angle,
-    scale: Math.max(0.85, Math.min(1.65, (len / 120) * scale)),
+  ctx.save();
+  ctx.translate(a.x, a.y);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, len + 8, -halfAngle - 0.12, halfAngle + 0.12);
+  ctx.closePath();
+  ctx.clip();
+  drawPixelFxFrame(ctx, coneFx, 14, 0, a.elapsed, {
+    angle: 0,
+    scale: Math.max(0.85, Math.min(1.65, ((a.radius || a.move.range) / 120) * scale)),
     alpha: Math.min(1, alpha + 0.18),
     loop: true,
-    speedMult: 0.82,
+    speedMult: 0.78,
     additive: coneFx === 'flamethrower' || coneFx === 'frost-breath',
   });
+  ctx.restore();
 
   const vfxId =
     a.move.type === 'fire'
@@ -838,12 +847,24 @@ function drawConeEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: n
 
 function drawBeamEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number, scale: number): void {
   const angle = Math.atan2(a.dirY, a.dirX);
-  const grow = Math.min(1, a.elapsed / 0.14);
-  const len = (a.length || a.move.range) * grow;
+  // Kamehameha-style progressive travel from caster toward opponent over 0.48s (never pops in!)
+  const grow = Math.min(1, a.elapsed / 0.48);
+  const fullLen = a.length || a.move.range;
+  const len = fullLen * grow;
   const endX = a.x + a.dirX * len;
   const endY = a.y + a.dirY * len;
+  const pulse = 0.88 + 0.18 * Math.sin(a.elapsed * 28);
+  const originR = (16 + 7 * pulse) * scale;
+  const tipR = (14 + 6 * pulse) * scale;
 
-  // Animated PixelFX Dragon Ball / Kamehameha-style beam overlay
+  // 1. Origin Kamehameha charge sphere right at the casting Pokémon
+  const originGlow = getCachedGlowSprite('#ffffff', a.move.color);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = Math.min(1, alpha * 0.9);
+  ctx.drawImage(originGlow, a.x - originR * 1.4, a.y - originR * 1.4, originR * 2.8, originR * 2.8);
+
+  // 2. Clipped animated PixelFX beam overlay — strictly clipped to current travelling length `len`!
   const beamFx: PixelFxId =
     a.move.type === 'electric'
       ? 'chain-lightning'
@@ -852,14 +873,33 @@ function drawBeamEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: n
         : a.move.type === 'fire'
           ? 'flamethrower'
           : 'arcane-beam';
-  drawPixelFxFrame(ctx, beamFx, a.x + a.dirX * 14, a.y + a.dirY * 14, a.elapsed, {
-    angle,
-    scale: Math.max(1.0, Math.min(2.1, (len / 145) * scale)),
+  ctx.save();
+  ctx.translate(a.x, a.y);
+  ctx.rotate(angle);
+  const clipH = Math.max(44, (a.radius || 22) * 2.4 * scale);
+  ctx.beginPath();
+  ctx.rect(0, -clipH, Math.max(8, len + 10), clipH * 2);
+  ctx.clip();
+  drawPixelFxFrame(ctx, beamFx, 10, 0, a.elapsed, {
+    angle: 0,
+    scale: Math.max(1.0, Math.min(2.1, (fullLen / 145) * scale)),
     alpha: Math.min(1, alpha + 0.15),
     loop: true,
     speedMult: 0.78,
     additive: true,
   });
+  ctx.restore();
+
+  // 3. Travelling Kamehameha wavefront head at (endX, endY) so the leading edge is unmistakably clear!
+  if (len > 12) {
+    ctx.drawImage(originGlow, endX - tipR * 1.5, endY - tipR * 1.5, tipR * 3, tipR * 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = Math.min(1, alpha * 0.92);
+    ctx.beginPath();
+    ctx.arc(endX, endY, tipR * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 
   // ELECTRIC: Thin jagged crackling yellow thunder bolt
   if (a.move.type === 'electric') {

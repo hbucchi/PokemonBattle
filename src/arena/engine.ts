@@ -35,28 +35,40 @@ import {
 } from './types';
 
 const BATTLE_LEVEL = 50;
-// GBA Dragon Ball (Legacy of Goku II / Buu's Fury) pacing: slightly slower, weightier & more readable
-const DASH_DURATION = 0.19;
-const DASH_SPEED_MULT = 2.42;
+// GBA Dragon Ball (Legacy of Goku II / Buu's Fury) pacing: deliberate, dodgeable & strategic
+const DASH_DURATION = 0.2;
+const DASH_SPEED_MULT = 2.45;
 const SWITCH_COOLDOWN_SEC = 2.0;
-const NINJA_ART_COOLDOWN_SEC = 8.5;
-const NINJA_ART_MP_COST = 36;
+const NINJA_ART_COOLDOWN_SEC = 10.0;
+const NINJA_ART_MP_COST = 48;
 const MAX_SPECIAL_CHARGE_SEC = 1.05;
+const BEAM_EXTEND_SEC = 0.48;
+const CONE_EXTEND_SEC = 0.36;
 
-/** Strategic mana cost scaling: all attacks cost mana, power moves cost substantial EN. */
+/** Mana spends noticeably on every attack so players & AI must manage energy strategically. */
 function getEffectiveMoveMpCost(move: MoveDef, slot: number): number {
   if (slot === 0) {
-    return move.mpCost > 0 ? Math.max(8, Math.round(move.mpCost * 1.15)) : 8;
+    return move.mpCost > 0 ? Math.max(14, Math.round(move.mpCost * 1.4)) : 14;
   }
-  return Math.round(Math.max(28, (move.mpCost || 18) * 1.85));
+  return Math.round(Math.max(46, (move.mpCost || 22) * 2.45));
 }
 
-/** Strategic cooldown scaling: prevents power spam and makes every cast deliberate. */
-function getEffectiveMoveCooldown(move: MoveDef, slot: number): number {
-  if (slot === 0) {
-    return Number(Math.max(0.85, (move.cooldown || 0.5) * 1.6).toFixed(2));
+/**
+ * Speed-scaled cooldowns:
+ * - Physical attacks: 2s (ultra-fast speedsters) to 12s (slow heavyweights) based on Base Speed.
+ * - Special / Power moves: 3.4s to 10.5s based on move cooldown & speed.
+ */
+function getEffectiveMoveCooldown(move: MoveDef, slot: number, species: PokemonSpecies): number {
+  const spd = getBaseStats(species.dexNumber).speed;
+  const speedT = Math.max(0, Math.min(1, (spd - 20) / 110)); // 0 = slow (<=20), 1 = ultra-fast (>=130)
+
+  if (move.category === 'physical' || slot === 0) {
+    const basePhys = 11.6 - speedT * 9.6; // 11.6s (slow) -> 2.0s (fast)
+    const powerAdd = slot > 0 ? Math.min(1.4, (move.power / 100) * 1.2) : 0;
+    return Number(Math.max(2.0, Math.min(12.0, basePhys + powerAdd)).toFixed(1));
   }
-  return Number(Math.max(2.6, Math.min(7.5, (move.cooldown || 1.4) * 2.25)).toFixed(2));
+  const rawSpecial = (move.cooldown || 1.6) * 2.6 * (1.24 - speedT * 0.44);
+  return Number(Math.max(3.4, Math.min(10.5, rawSpecial)).toFixed(1));
 }
 
 const TELEPORT_DASH_IDS = new Set([
@@ -598,12 +610,12 @@ export class ArenaEngine {
     f.confusedTimer = Math.max(0, f.confusedTimer - dt);
     f.snaredTimer = Math.max(0, f.snaredTimer - dt);
 
-    // Strategic energy regen (modest passive regen, strong reward for holding CHG!)
+    // Strategic energy regen (slow passive regen so mana drains meaningfully; CHG refills cleanly!)
     for (let i = 0; i < f.team.length; i++) {
       const m = f.team[i];
       if (m.fainted) continue;
       const isAct = i === f.activeIndex;
-      const regenRate = isAct ? (f.isChargingEnergy ? 38 : 6.5) : 4.5;
+      const regenRate = isAct ? (f.isChargingEnergy ? 32 : 4.2) : 3.0;
       m.mp = Math.min(m.maxMp, m.mp + regenRate * dt);
       for (let c = 0; c < 4; c++) {
         m.cooldowns[c] = Math.max(0, m.cooldowns[c] - dt * m.stats.cooldownRecoveryRate);
@@ -1350,13 +1362,13 @@ export class ArenaEngine {
     }
 
     member.mp -= mpCost;
-    member.cooldowns[slot] = getEffectiveMoveCooldown(move, slot);
+    member.cooldowns[slot] = getEffectiveMoveCooldown(move, slot, member.species);
 
-    // Prevent power-spam bursts: casting any special puts other specials on a short 0.65s global pacing delay
+    // Prevent power-spam bursts: casting any special puts other specials on a 1.0s global pacing delay
     if (slot > 0) {
       for (let s = 1; s < 4; s++) {
-        if (s !== slot && member.cooldowns[s] < 0.65) {
-          member.cooldowns[s] = 0.65;
+        if (s !== slot && member.cooldowns[s] < 1.0) {
+          member.cooldowns[s] = 1.0;
         }
       }
     }
@@ -1406,6 +1418,8 @@ export class ArenaEngine {
     }
 
     const pushAtk = (partial: Partial<ActiveAttack> & { x: number; y: number; duration: number; radius: number }) => {
+      const isMovingBlast = Boolean(partial.vx || partial.vy);
+      const scaledDuration = isMovingBlast ? partial.duration * 1.45 : partial.duration;
       this.attacks.push({
         id: this.nextEntityId++,
         owner: f.side,
@@ -1430,6 +1444,7 @@ export class ArenaEngine {
         attackerTypes: member.species.types,
         critChance: member.stats.critChance,
         ...partial,
+        duration: scaledDuration,
       });
     };
 
@@ -1480,14 +1495,14 @@ export class ArenaEngine {
       return;
     }
 
-    // Native Beam / Cone / AoE moves (GBA Dragon Ball weighty duration & readability!)
+    // Native Beam / Cone / AoE moves (Kamehameha progressive travel & dramatic hold!)
     if (move.archetype === 'beam') {
       pushAtk({
         x: f.x,
         y: f.y,
         radius: Math.round(Math.max(16, (move.radius || 22) * totalScale)),
-        length: Math.round(Math.max(220, Math.min(480, (move.range || 340) * (0.8 + pScale * 0.3)))),
-        duration: Math.max(0.42, Math.min(0.66, (move.duration || 0.42) * 1.25)),
+        length: Math.round(Math.max(240, Math.min(480, (move.range || 340) * (0.8 + pScale * 0.3)))),
+        duration: Math.max(0.88, Math.min(1.18, (move.duration || 0.45) * 2.1)),
       });
       this.spawnBurst(ox, oy, move.color, 10, 120, 'spark');
       return;
@@ -1498,7 +1513,7 @@ export class ArenaEngine {
         x: f.x,
         y: f.y,
         radius: Math.round(Math.max(85, Math.min(220, (move.range || 138) * totalScale))),
-        duration: Math.max(0.38, Math.min(0.58, (move.duration || 0.38) * 1.22)),
+        duration: Math.max(0.68, Math.min(0.92, (move.duration || 0.4) * 1.75)),
       });
       this.spawnBurst(ox, oy, move.color, 10, 120, 'spark');
       return;
@@ -1509,15 +1524,15 @@ export class ArenaEngine {
         x: f.x,
         y: f.y,
         radius: Math.round(Math.max(62, Math.min(180, (move.radius || 90) * totalScale))),
-        duration: Math.max(0.38, Math.min(0.58, (move.duration || 0.4) * 1.22)),
+        duration: Math.max(0.46, Math.min(0.68, (move.duration || 0.42) * 1.35)),
       });
       this.spawnBurst(f.x, f.y, move.color, 14, 150, 'spark');
       return;
     }
 
-    // Special Projectile Multi-Patterns (GBA Dragon Ball readable ki-blast velocity!)
+    // Special Projectile Multi-Patterns (slower, clearly dodgeable energy blasts!)
     const pattern: MovePattern = getMoveSpecialPattern(move) ?? 'single_blast';
-    const baseSpeed = Math.max(205, Math.min(335, (move.speed || 340) * 0.72));
+    const baseSpeed = Math.max(125, Math.min(205, (move.speed || 320) * 0.48));
     const orbRadius = Math.round(Math.max(10, Math.min(28, (move.radius || 15) * totalScale)));
 
     if (pattern === 'sky_drop') {
@@ -1534,7 +1549,7 @@ export class ArenaEngine {
           this.arena.radius,
           28,
         );
-        const delay = 1.05 + i * 0.22;
+        const delay = 1.35 + i * 0.28;
         pushAtk({
           pattern: 'sky_drop',
           x: pos.x,
@@ -1998,19 +2013,23 @@ export class ArenaEngine {
     const tr = tMetrics.hitboxRadius;
 
     if (atk.move.archetype === 'beam') {
+      const grow = Math.min(1, atk.elapsed / BEAM_EXTEND_SEC);
+      const curLen = atk.length * grow;
       const dx = target.x - atk.originX;
       const dy = target.y - atk.originY;
       const proj = dx * atk.dirX + dy * atk.dirY;
-      if (proj < 0 || proj > atk.length) return false;
+      if (proj < 0 || proj > curLen) return false;
       const perp = Math.abs(dx * -atk.dirY + dy * atk.dirX);
       return perp <= atk.radius + tr;
     }
 
     if (atk.move.archetype === 'cone') {
+      const grow = Math.min(1, atk.elapsed / CONE_EXTEND_SEC);
+      const curRadius = atk.radius * grow;
       const dx = target.x - atk.originX;
       const dy = target.y - atk.originY;
       const dist = Math.hypot(dx, dy);
-      if (dist > atk.radius + tr) return false;
+      if (dist > curRadius + tr) return false;
       const dot = (dx / Math.max(1, dist)) * atk.dirX + (dy / Math.max(1, dist)) * atk.dirY;
       const halfAngle = atk.move.coneAngle ?? 0.52;
       return dot >= Math.cos(halfAngle);
@@ -3066,7 +3085,7 @@ export class ArenaEngine {
         moves: [0, 1, 2, 3].map((slot) => {
           const mv = this.getMoveDef(pActive.species, slot);
           const mpCost = getEffectiveMoveMpCost(mv, slot);
-          const maxCooldown = getEffectiveMoveCooldown(mv, slot);
+          const maxCooldown = getEffectiveMoveCooldown(mv, slot, pActive.species);
           return {
             id: mv.id,
             name: mv.name,
