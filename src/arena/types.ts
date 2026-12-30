@@ -46,6 +46,8 @@ export interface TeamMemberState {
   fainted: boolean;
 }
 
+import { FighterAnimState } from '../sprites/pmdSprites';
+
 export interface Fighter {
   side: 'player' | 'enemy';
   team: TeamMemberState[];
@@ -57,12 +59,18 @@ export interface Fighter {
   vz: number;
   vx: number;
   vy: number;
+  kbVx: number;
+  kbVy: number;
   facingX: number;
   facingY: number;
   animTime: number;
+  animState: FighterAnimState;
+  animStateTime: number;
+  hurtTimer: number;
   isMoving: boolean;
   isChargingEnergy: boolean;
   specialChargeTimer: number;
+  specialFullBurstDone: boolean;
   hitFlashTimer: number;
   invulnTimer: number;
   castTimer: number;
@@ -86,7 +94,15 @@ export interface Fighter {
   confusedTimer: number;
   snaredTimer: number;
   switchCooldown: number;
-  afterimages: Array<{ x: number; y: number; alpha: number; facingX: number; facingY: number }>;
+  afterimages: Array<{
+    x: number;
+    y: number;
+    alpha: number;
+    facingX: number;
+    facingY: number;
+    animState?: FighterAnimState;
+    animStateTime?: number;
+  }>;
 }
 
 export interface ActiveAttack {
@@ -118,6 +134,7 @@ export interface ActiveAttack {
   isDecoy?: boolean;
   hasHit: boolean;
   hitTickTimer: number;
+  trail?: Array<{ x: number; y: number }>;
   attackerAttack: number;
   attackerSpAttack: number;
   attackerTypes: PokemonSpecies['types'];
@@ -164,6 +181,8 @@ export interface WarpEffect {
   duration: number;
 }
 
+export type ParticleKind = 'orb' | 'spark' | 'ring' | 'smoke' | 'shard';
+
 export interface Particle {
   x: number;
   y: number;
@@ -175,6 +194,24 @@ export interface Particle {
   life: number;
   maxLife: number;
   gravity?: number;
+  kind?: ParticleKind;
+  additive?: boolean;
+  rotation?: number;
+  vRot?: number;
+  endSize?: number;
+}
+
+export type GroundDecalKind = 'scorch' | 'frost' | 'crater' | 'electric' | 'water' | 'spore';
+
+export interface GroundDecal {
+  x: number;
+  y: number;
+  radius: number;
+  kind: GroundDecalKind;
+  color: string;
+  life: number;
+  maxLife: number;
+  seed: number;
 }
 
 export interface FloatingText {

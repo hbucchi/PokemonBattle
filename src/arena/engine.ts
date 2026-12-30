@@ -3,8 +3,13 @@ import { POKEMON_SPECIES, PokemonSpecies } from '../data/pokemon';
 import { computePokemonScale } from '../data/scale';
 import { calculateDamage, computeBattleStats, getBaseStats } from '../data/stats';
 import { getTypeMultiplier, TYPE_COLORS } from '../data/types';
-import { drawPokemonSprite, preloadPokemonSprites } from '../sprites/spriteRenderer';
-import { drawAttackEffect, drawTeleportWarpEffect, preloadVfxSprites } from '../sprites/vfxRenderer';
+import { drawPokemonSprite, FighterAnimState, preloadPokemonSprites } from '../sprites/spriteRenderer';
+import {
+  drawAttackEffect,
+  drawGroundDecal,
+  drawTeleportWarpEffect,
+  preloadVfxSprites,
+} from '../sprites/vfxRenderer';
 import { ARENA_CENTER, ARENAS, clampToRoundArena, getArenaSprite, preloadArenaSprites } from './arenas';
 import { ArenaInput, VirtualButtonName } from './input';
 import { arenaSfx } from './sfx';
@@ -15,6 +20,8 @@ import {
   ArenaTrap,
   Fighter,
   FloatingText,
+  GroundDecal,
+  GroundDecalKind,
   HudSnapshot,
   MatchConfig,
   MatchResult,
@@ -134,6 +141,7 @@ export class ArenaEngine {
   private clones: ShadowClone[] = [];
   private traps: ArenaTrap[] = [];
   private warps: WarpEffect[] = [];
+  private decals: GroundDecal[] = [];
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
   private nextEntityId = 1;
@@ -154,6 +162,17 @@ export class ArenaEngine {
   private camX = ARENA_CENTER.x;
   private camY = ARENA_CENTER.y;
   private camZoom = 1;
+  private camPunchX = 0;
+  private camPunchY = 0;
+  private camZoomKick = 0;
+
+  // Input buffer for responsive combat feel (150ms window)
+  private inputBuffer: {
+    kind: 'basic' | 'special' | 'direct' | 'dash';
+    slot?: number;
+    chargeMult?: number;
+    timer: number;
+  } | null = null;
 
   // Match stats
   private damageDealt = 0;
@@ -257,12 +276,18 @@ export class ArenaEngine {
       vz: 0,
       vx: 0,
       vy: 0,
+      kbVx: 0,
+      kbVy: 0,
       facingX,
       facingY,
       animTime: 0,
+      animState: 'idle',
+      animStateTime: 0,
+      hurtTimer: 0,
       isMoving: false,
       isChargingEnergy: false,
       specialChargeTimer: 0,
+      specialFullBurstDone: false,
       hitFlashTimer: 0,
       invulnTimer: 0.4,
       castTimer: 0,
@@ -423,6 +448,9 @@ export class ArenaEngine {
 
     this.elapsedSec += dt;
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 28);
+    this.camPunchX *= Math.exp(-14 * dt);
+    this.camPunchY *= Math.exp(-14 * dt);
+    this.camZoomKick *= Math.exp(-9 * dt);
 
     this.updateFighterTimers(this.player, dt);
     this.updateFighterTimers(this.enemy, dt);
@@ -434,10 +462,14 @@ export class ArenaEngine {
     this.integrateFighter(this.enemy, dt);
     this.resolveFighterSeparation();
 
+    this.updateFighterAnimState(this.player, dt);
+    this.updateFighterAnimState(this.enemy, dt);
+
     this.updateAttacks(dt);
     this.updateClones(dt);
     this.updateTraps(dt);
     this.updateWarps(dt);
+    this.updateDecals(dt);
     this.updateParticles(dt);
     this.updateFloatingTexts(dt);
     this.updateCamera(dt);
@@ -449,10 +481,46 @@ export class ArenaEngine {
     }
   }
 
+  private updateFighterAnimState(f: Fighter, dt: number): void {
+    const member = this.getActiveMember(f);
+    let nextState: FighterAnimState = 'idle';
+    if (member.fainted || member.hp <= 0) {
+      nextState = 'faint';
+    } else if (f.hurtTimer > 0) {
+      nextState = 'hurt';
+    } else if (f.dashTimer > 0) {
+      nextState = 'dash';
+    } else if (f.castTimer > 0 && f.castMove) {
+      nextState =
+        f.castMove.archetype === 'melee' || f.castMove.archetype === 'dash' ? 'attack' : 'cast';
+    } else if (f.isChargingEnergy || f.specialChargeTimer > 0.14) {
+      nextState = 'charge';
+    } else if (f.isMoving) {
+      nextState = 'walk';
+    }
+
+    if (nextState !== f.animState) {
+      f.animState = nextState;
+      f.animStateTime = 0;
+    } else {
+      f.animStateTime += dt;
+    }
+  }
+
+  private updateDecals(dt: number): void {
+    for (let i = this.decals.length - 1; i >= 0; i--) {
+      this.decals[i].life -= dt;
+      if (this.decals[i].life <= 0) {
+        this.decals.splice(i, 1);
+      }
+    }
+  }
+
   private updateFighterTimers(f: Fighter, dt: number): void {
     const member = this.getActiveMember(f);
     f.animTime += dt;
     f.hitFlashTimer = Math.max(0, f.hitFlashTimer - dt);
+    f.hurtTimer = Math.max(0, f.hurtTimer - dt);
     f.invulnTimer = Math.max(0, f.invulnTimer - dt);
     f.switchCooldown = Math.max(0, f.switchCooldown - dt);
     f.ninjaArtCooldown = Math.max(0, f.ninjaArtCooldown - dt);
@@ -471,20 +539,22 @@ export class ArenaEngine {
       }
     }
 
-    // Energy charge aura particles
-    if (f.isChargingEnergy && Math.random() < 0.55) {
+    // Energy charge aura particles (additive sparks & wisps)
+    if (f.isChargingEnergy && Math.random() < 0.65) {
       const a = Math.random() * Math.PI * 2;
-      const r = 24 + Math.random() * 14;
+      const r = 24 + Math.random() * 18;
       this.particles.push({
         x: f.x + Math.cos(a) * r,
         y: f.y + Math.sin(a) * r * 0.6,
-        vx: -Math.cos(a) * 42,
-        vy: -45 - Math.random() * 35,
-        size: 2.5 + Math.random() * 2.5,
+        vx: -Math.cos(a) * 52,
+        vy: -55 - Math.random() * 45,
+        size: 2.5 + Math.random() * 3,
         color: TYPE_COLORS[member.species.types[0]] ?? '#38bdf8',
-        alpha: 0.9,
+        alpha: 0.95,
         life: 0.28,
         maxLife: 0.28,
+        kind: Math.random() < 0.55 ? 'spark' : 'orb',
+        additive: true,
       });
     }
 
@@ -502,25 +572,27 @@ export class ArenaEngine {
     // Dash timer & afterimages
     if (f.dashTimer > 0) {
       f.dashTimer = Math.max(0, f.dashTimer - dt);
-      if (Math.random() < 0.72) {
+      if (Math.random() < 0.78) {
         f.afterimages.push({
           x: f.x,
           y: f.y,
-          alpha: 0.48,
+          alpha: 0.5,
           facingX: f.facingX,
           facingY: f.facingY,
+          animState: f.animState,
+          animStateTime: f.animStateTime,
         });
       }
     }
     for (let i = f.afterimages.length - 1; i >= 0; i--) {
-      f.afterimages[i].alpha -= dt * 2.5;
+      f.afterimages[i].alpha -= dt * 2.7;
       if (f.afterimages[i].alpha <= 0) f.afterimages.splice(i, 1);
     }
 
-    // Cast timer
+    // Cast timer (windup -> active -> recovery)
     if (f.castTimer > 0 && f.castMove) {
       f.castTimer -= dt;
-      const windup = Math.min(0.13, f.castMove.castTime * 0.5);
+      const windup = Math.min(0.14, f.castMove.castTime * 0.48);
       if (!f.castFired && f.castDuration - f.castTimer >= windup) {
         f.castFired = true;
         this.spawnMoveAttack(f, f.castMove, f.castDirX, f.castDirY, f.castChargeMult);
@@ -640,11 +712,36 @@ export class ArenaEngine {
       f.vz += 260 * dt;
     }
 
-    // Dash / Teleport-Dash (DSH [I / F])
-    if (inp.dashPressed && f.dashTimer <= 0 && f.dashCharges > 0) {
+    // Decay input buffer
+    if (this.inputBuffer) {
+      this.inputBuffer.timer -= dt;
+      if (this.inputBuffer.timer <= 0) this.inputBuffer = null;
+    }
+
+    // Dash / Teleport-Dash (DSH [I / F]) — supports Dash-Cancel out of cast recovery!
+    const canDashNow = f.dashTimer <= 0 && f.dashCharges > 0 && (f.castTimer <= 0 || f.castFired);
+    if (inp.dashPressed) {
+      if (canDashNow) {
+        if (f.castTimer > 0 && f.castFired) {
+          f.castTimer = 0;
+          f.castMove = null;
+        }
+        const dx = inp.moveX !== 0 || inp.moveY !== 0 ? inp.moveX : aimX;
+        const dy = inp.moveX !== 0 || inp.moveY !== 0 ? inp.moveY : aimY;
+        this.performDash(f, dx, dy);
+        this.inputBuffer = null;
+      } else {
+        this.inputBuffer = { kind: 'dash', timer: 0.15 };
+      }
+    } else if (this.inputBuffer?.kind === 'dash' && canDashNow) {
+      if (f.castTimer > 0 && f.castFired) {
+        f.castTimer = 0;
+        f.castMove = null;
+      }
       const dx = inp.moveX !== 0 || inp.moveY !== 0 ? inp.moveX : aimX;
       const dy = inp.moveX !== 0 || inp.moveY !== 0 ? inp.moveY : aimY;
       this.performDash(f, dx, dy);
+      this.inputBuffer = null;
     }
 
     // Naruto Ninja Art (ART [O])
@@ -653,41 +750,81 @@ export class ArenaEngine {
     }
 
     // Direct cast (1/2/3/4 or clicking a move chip)
-    if (inp.directCastSlot !== null && f.castTimer <= 0) {
-      this.tryCastMove(f, inp.directCastSlot, aimX, aimY, 1.0);
-      f.specialChargeTimer = 0;
-      return;
+    if (inp.directCastSlot !== null) {
+      if (f.castTimer <= 0) {
+        this.tryCastMove(f, inp.directCastSlot, aimX, aimY, 1.0);
+        f.specialChargeTimer = 0;
+        f.specialFullBurstDone = false;
+        this.inputBuffer = null;
+        return;
+      }
+      this.inputBuffer = { kind: 'direct', slot: inp.directCastSlot, timer: 0.15 };
     }
 
     // Basic Attack (ATK [H / Z / LMB])
-    if (inp.basicPressed && f.castTimer <= 0) {
-      this.tryCastMove(f, 0, aimX, aimY, 1.0);
+    if (inp.basicPressed) {
+      if (f.castTimer <= 0) {
+        this.tryCastMove(f, 0, aimX, aimY, 1.0);
+        this.inputBuffer = null;
+      } else {
+        this.inputBuffer = { kind: 'basic', timer: 0.15 };
+      }
     }
 
     // Hold-to-Overcharge Special Attack (SPC [J / L / X / RMB])
     if (inp.specialHeld && f.castTimer <= 0) {
       f.specialChargeTimer = Math.min(MAX_SPECIAL_CHARGE_SEC, f.specialChargeTimer + dt);
-      if (f.specialChargeTimer > 0.25 && Math.random() < 0.45) {
-        const mv = this.getMoveDef(member.species, f.selectedSpecialSlot);
+      const mv = this.getMoveDef(member.species, f.selectedSpecialSlot);
+      if (f.specialChargeTimer >= MAX_SPECIAL_CHARGE_SEC && !f.specialFullBurstDone) {
+        f.specialFullBurstDone = true;
+        this.spawnShockRing(f.x, f.y, mv.coreColor, 14, 62, 0.28);
+        this.spawnBurst(f.x, f.y, '#fef08a', 12, 185, 'spark');
+        this.spawnFloatingText(f.x, f.y - 42, 'MAX POWER!', '#fde047', 1.05);
+      }
+      if (f.specialChargeTimer > 0.2 && Math.random() < 0.55) {
         this.particles.push({
-          x: f.x + (Math.random() - 0.5) * 30,
-          y: f.y + (Math.random() - 0.5) * 24,
-          vx: (Math.random() - 0.5) * 40,
-          vy: -35 - Math.random() * 25,
+          x: f.x + (Math.random() - 0.5) * 34,
+          y: f.y + (Math.random() - 0.5) * 26,
+          vx: (Math.random() - 0.5) * 45,
+          vy: -42 - Math.random() * 32,
           size: 3 + Math.random() * 2.5,
           color: mv.color,
-          alpha: 0.9,
-          life: 0.22,
-          maxLife: 0.22,
+          alpha: 0.95,
+          life: 0.24,
+          maxLife: 0.24,
+          kind: Math.random() < 0.5 ? 'spark' : 'orb',
+          additive: true,
         });
       }
-    } else if (inp.specialReleased && f.castTimer <= 0) {
+    } else if (inp.specialReleased) {
       const ratio = Math.min(1, f.specialChargeTimer / MAX_SPECIAL_CHARGE_SEC);
       const chargeMult = ratio > 0.2 ? 1 + ratio * 0.58 : 1.0;
       f.specialChargeTimer = 0;
-      this.tryCastMove(f, f.selectedSpecialSlot, aimX, aimY, chargeMult);
+      f.specialFullBurstDone = false;
+      if (f.castTimer <= 0) {
+        this.tryCastMove(f, f.selectedSpecialSlot, aimX, aimY, chargeMult);
+        this.inputBuffer = null;
+      } else {
+        this.inputBuffer = { kind: 'special', chargeMult, timer: 0.15 };
+      }
     } else if (!inp.specialHeld) {
       f.specialChargeTimer = 0;
+      f.specialFullBurstDone = false;
+    }
+
+    // Flush buffered attack/special as soon as recovery ends
+    if (f.castTimer <= 0 && this.inputBuffer) {
+      const buf = this.inputBuffer;
+      if (buf.kind === 'basic') {
+        this.tryCastMove(f, 0, aimX, aimY, 1.0);
+        this.inputBuffer = null;
+      } else if (buf.kind === 'direct' && buf.slot !== undefined) {
+        this.tryCastMove(f, buf.slot, aimX, aimY, 1.0);
+        this.inputBuffer = null;
+      } else if (buf.kind === 'special') {
+        this.tryCastMove(f, f.selectedSpecialSlot, aimX, aimY, buf.chargeMult ?? 1.0);
+        this.inputBuffer = null;
+      }
     }
   }
 
@@ -1119,6 +1256,16 @@ export class ArenaEngine {
     const ox = f.x + dirX * spawnDist;
     const oy = f.y + dirY * spawnDist;
 
+    // Kinetic combat juice: forward lunge on melee strikes, bright muzzle flash on ranged/beam/cone
+    if (move.archetype === 'melee') {
+      f.kbVx += dirX * 195;
+      f.kbVy += dirY * 195;
+      this.spawnBurst(f.x - dirX * 8, f.y + 8, '#e2e8f0', 4, 85, 'smoke');
+    } else if (move.archetype !== 'teleport') {
+      this.spawnShockRing(ox, oy, move.coreColor, 6, 26 * totalScale, 0.16);
+      this.spawnBurst(ox, oy, move.color, 6, 145, 'spark');
+    }
+
     const pushAtk = (partial: Partial<ActiveAttack> & { x: number; y: number; duration: number; radius: number }) => {
       this.attacks.push({
         id: this.nextEntityId++,
@@ -1138,6 +1285,7 @@ export class ArenaEngine {
         powerScale: pScale,
         hasHit: false,
         hitTickTimer: 0,
+        trail: [{ x: partial.x, y: partial.y }],
         attackerAttack: member.stats.attack,
         attackerSpAttack: member.stats.spAttack,
         attackerTypes: member.species.types,
@@ -1439,8 +1587,34 @@ export class ArenaEngine {
     const member = this.getActiveMember(f);
     const metrics = computePokemonScale(member.species.heightM, member.species.widthRatio);
 
-    f.x += f.vx * dt;
-    f.y += f.vy * dt;
+    // Apply movement + smooth physical knockback velocity with exponential ground friction
+    f.x += (f.vx + f.kbVx) * dt;
+    f.y += (f.vy + f.kbVy) * dt;
+
+    const kbSpeed = Math.hypot(f.kbVx, f.kbVy);
+    if (kbSpeed > 18) {
+      const decay = Math.exp(-8.5 * dt);
+      f.kbVx *= decay;
+      f.kbVy *= decay;
+      if (kbSpeed > 95 && f.z <= 2 && Math.random() < 0.45) {
+        this.particles.push({
+          x: f.x + (Math.random() - 0.5) * 14,
+          y: f.y + 8 + (Math.random() - 0.5) * 6,
+          vx: -f.kbVx * 0.15 + (Math.random() - 0.5) * 24,
+          vy: -12 - Math.random() * 18,
+          size: 4 + Math.random() * 4,
+          endSize: 10 + Math.random() * 5,
+          color: '#cbd5e1',
+          alpha: 0.55,
+          life: 0.28,
+          maxLife: 0.28,
+          kind: 'smoke',
+        });
+      }
+    } else {
+      f.kbVx = 0;
+      f.kbVy = 0;
+    }
 
     // Obstacle push-out (flying/jumping high skips low lakes & fences!)
     for (const obs of this.obstacles) {
@@ -1565,18 +1739,28 @@ export class ArenaEngine {
           atk.y += atk.vy * dt;
         }
 
-        // Elemental trail particles
-        if (Math.random() < 0.65) {
+        // Record tapered ribbon trail positions
+        if (!atk.trail) atk.trail = [];
+        const lastPt = atk.trail[atk.trail.length - 1];
+        if (!lastPt || Math.hypot(atk.x - lastPt.x, atk.y - lastPt.y) > 4) {
+          atk.trail.push({ x: atk.x, y: atk.y });
+          if (atk.trail.length > 10) atk.trail.shift();
+        }
+
+        // Elemental trail particles (additive sparks & wisps)
+        if (Math.random() < 0.72) {
           this.particles.push({
-            x: atk.x + (Math.random() - 0.5) * 6,
-            y: atk.y + (Math.random() - 0.5) * 6,
-            vx: -atk.vx * 0.1 + (Math.random() - 0.5) * 28,
-            vy: -atk.vy * 0.1 + (Math.random() - 0.5) * 28,
-            size: 2.5 + Math.random() * 3,
-            color: Math.random() < 0.35 ? atk.move.coreColor : atk.move.color,
-            alpha: 0.85,
-            life: 0.2,
-            maxLife: 0.2,
+            x: atk.x + (Math.random() - 0.5) * 8,
+            y: atk.y + (Math.random() - 0.5) * 8,
+            vx: -atk.vx * 0.14 + (Math.random() - 0.5) * 34,
+            vy: -atk.vy * 0.14 + (Math.random() - 0.5) * 34,
+            size: 2.5 + Math.random() * 3.2,
+            color: Math.random() < 0.4 ? atk.move.coreColor : atk.move.color,
+            alpha: 0.9,
+            life: 0.22,
+            maxLife: 0.22,
+            kind: Math.random() < 0.55 ? 'spark' : 'orb',
+            additive: true,
           });
         }
 
@@ -1594,7 +1778,8 @@ export class ArenaEngine {
         const outOfArena =
           Math.hypot(atk.x - ARENA_CENTER.x, atk.y - ARENA_CENTER.y) > this.arena.radius + 14;
         if (blocked || outOfArena) {
-          this.spawnBurst(atk.x, atk.y, atk.move.color, 9, 115);
+          this.spawnShockRing(atk.x, atk.y, atk.move.color, 6, Math.max(22, atk.radius * 1.4), 0.22);
+          this.spawnBurst(atk.x, atk.y, atk.move.color, 10, 145, 'spark');
           this.attacks.splice(i, 1);
           continue;
         }
@@ -1739,6 +1924,9 @@ export class ArenaEngine {
 
     targetMember.hp = Math.max(0, targetMember.hp - dmg);
     target.hitFlashTimer = 0.14;
+    if (dmg > 0) {
+      target.hurtTimer = Math.max(target.hurtTimer, atk.move.archetype === 'beam' ? 0.14 : 0.24);
+    }
 
     if (atk.move.archetype === 'beam') {
       atk.hitTickTimer = 0.13;
@@ -1750,12 +1938,16 @@ export class ArenaEngine {
       attackerMember.mp = Math.min(attackerMember.maxMp, attackerMember.mp + 12);
     }
 
-    const kb = Math.min(260, atk.move.knockback || 130) * (atk.move.archetype === 'beam' ? 0.25 : 0.45);
+    // Smooth velocity-based knockback (never instant teleport!)
+    const kb = Math.min(340, (atk.move.knockback || 145) * (atk.chargeMult ?? 1.0)) *
+      (atk.move.archetype === 'beam' ? 0.45 : 1.05);
     const kdx = target.x - atk.originX;
     const kdy = target.y - atk.originY;
     const klen = Math.hypot(kdx, kdy) || 1;
-    target.x += (kdx / klen) * (kb * 0.08);
-    target.y += (kdy / klen) * (kb * 0.08);
+    const knx = kdx / klen;
+    const kny = kdy / klen;
+    target.kbVx += knx * kb;
+    target.kbVy += kny * kb;
 
     if (attacker.side === 'player') {
       this.damageDealt += dmg;
@@ -1763,8 +1955,22 @@ export class ArenaEngine {
       this.damageTaken += dmg;
     }
 
+    const isHeavy = eff > 1.2 || isCrit || dmg >= targetMember.maxHp * 0.22 || (atk.chargeMult ?? 1) > 1.2;
+
     arenaSfx.hit(eff, isCrit);
-    this.spawnBurst(target.x, target.y, atk.move.color, isCrit || eff > 1.2 ? 16 : 10, 165);
+    this.spawnBurst(target.x, target.y, atk.move.color, isHeavy ? 18 : 11, isHeavy ? 230 : 175, 'spark');
+    this.spawnBurst(target.x, target.y, atk.move.coreColor, isHeavy ? 8 : 5, isHeavy ? 160 : 115, 'shard');
+    this.spawnShockRing(
+      target.x,
+      target.y,
+      isCrit ? '#fde047' : atk.move.coreColor,
+      8,
+      isHeavy ? 56 : 36,
+      isHeavy ? 0.28 : 0.2,
+    );
+    if (isHeavy || atk.move.mpCost > 0) {
+      this.spawnGroundDecal(target.x, target.y + 8, atk.move.type, atk.move.color, isHeavy ? 34 : 24);
+    }
 
     const dmgColor = eff > 1.2 ? '#fde047' : eff < 0.8 ? '#94a3b8' : isCrit ? '#fb923c' : '#ffffff';
     const label =
@@ -1782,14 +1988,23 @@ export class ArenaEngine {
       target.y - 32,
       label,
       dmgColor,
-      eff > 1.2 || isCrit ? 1.2 : 0.98,
+      eff > 1.2 || isCrit ? 1.25 : 1.0,
     );
 
-    if (eff > 1.2 || isCrit || dmg >= targetMember.maxHp * 0.25) {
-      this.shakeIntensity = Math.min(11, this.shakeIntensity + 6.5);
-      this.hitstopTimer = 0.045;
+    // Directional camera punch + micro-hitstop + dynamic zoom kick
+    const punch = isHeavy ? 10 : 4.5;
+    this.camPunchX += knx * punch;
+    this.camPunchY += kny * punch;
+
+    if (isHeavy) {
+      this.shakeIntensity = Math.min(12, this.shakeIntensity + 7.2);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.052);
+      this.camZoomKick = Math.min(0.065, this.camZoomKick + 0.042);
     } else {
-      this.shakeIntensity = Math.min(7, this.shakeIntensity + 3);
+      this.shakeIntensity = Math.min(7, this.shakeIntensity + 3.2);
+      if (atk.move.archetype !== 'beam') {
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.022);
+      }
     }
 
     if (targetMember.hp <= 0) {
@@ -1981,29 +2196,94 @@ export class ArenaEngine {
     }, 650);
   }
 
-  private spawnBurst(x: number, y: number, color: string, count: number, speed: number): void {
+  private spawnBurst(
+    x: number,
+    y: number,
+    color: string,
+    count: number,
+    speed: number,
+    kind: 'orb' | 'spark' | 'smoke' | 'shard' = 'orb',
+  ): void {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const sp = speed * (0.35 + Math.random() * 0.75);
-      const life = 0.24 + Math.random() * 0.28;
+      const sp = speed * (0.35 + Math.random() * 0.78);
+      const life = kind === 'smoke' ? 0.34 + Math.random() * 0.25 : 0.22 + Math.random() * 0.26;
       this.particles.push({
         x,
         y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp,
-        size: 2.5 + Math.random() * 4.5,
+        size: kind === 'smoke' ? 5 + Math.random() * 5 : 2.5 + Math.random() * 4,
+        endSize: kind === 'smoke' ? 14 + Math.random() * 6 : undefined,
         color,
-        alpha: 1,
+        alpha: kind === 'smoke' ? 0.55 : 1,
         life,
         maxLife: life,
+        kind,
+        additive: kind === 'spark' || kind === 'orb',
+        rotation: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 14,
       });
     }
   }
 
-  private spawnFloatingText(x: number, y: number, text: string, color: string, scale = 1): void {
-    this.floatingTexts.push({
+  private spawnShockRing(
+    x: number,
+    y: number,
+    color: string,
+    startRadius: number,
+    endRadius: number,
+    duration = 0.24,
+  ): void {
+    this.particles.push({
       x,
       y,
+      vx: 0,
+      vy: 0,
+      size: startRadius,
+      endSize: endRadius,
+      color,
+      alpha: 0.95,
+      life: duration,
+      maxLife: duration,
+      kind: 'ring',
+      additive: true,
+    });
+  }
+
+  private spawnGroundDecal(x: number, y: number, moveType: string, color: string, radius: number): void {
+    let kind: GroundDecalKind = 'crater';
+    if (moveType === 'fire') kind = 'scorch';
+    else if (moveType === 'ice') kind = 'frost';
+    else if (moveType === 'electric') kind = 'electric';
+    else if (moveType === 'water') kind = 'water';
+    else if (moveType === 'grass' || moveType === 'poison' || moveType === 'bug') kind = 'spore';
+
+    this.decals.push({
+      x,
+      y,
+      radius,
+      kind,
+      color,
+      life: 3.2,
+      maxLife: 3.2,
+      seed: Math.random() * 100,
+    });
+    if (this.decals.length > 26) {
+      this.decals.shift();
+    }
+  }
+
+  private spawnFloatingText(x: number, y: number, text: string, color: string, scale = 1): void {
+    let sy = y;
+    for (const ft of this.floatingTexts) {
+      if (Math.abs(ft.x - x) < 52 && Math.abs(ft.y - sy) < 18) {
+        sy -= 18;
+      }
+    }
+    this.floatingTexts.push({
+      x,
+      y: sy,
       vy: -48,
       text,
       color,
@@ -2023,8 +2303,12 @@ export class ArenaEngine {
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vx *= 0.94;
-      p.vy *= 0.94;
+      const drag = p.kind === 'spark' ? 0.9 : 0.94;
+      p.vx *= drag;
+      p.vy *= drag;
+      if (p.rotation !== undefined && p.vRot !== undefined) {
+        p.rotation += p.vRot * dt;
+      }
       p.alpha = p.life / p.maxLife;
     }
   }
@@ -2070,15 +2354,22 @@ export class ArenaEngine {
     ctx.save();
     ctx.clearRect(0, 0, viewW, viewH);
 
-    const sx = this.shakeIntensity > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
-    const sy = this.shakeIntensity > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
+    const sx =
+      (this.shakeIntensity > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0) + this.camPunchX;
+    const sy =
+      (this.shakeIntensity > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0) + this.camPunchY;
 
     ctx.translate(viewW / 2 + sx, viewH / 2 + sy);
-    ctx.scale(this.camZoom, this.camZoom);
+    ctx.scale(this.camZoom + this.camZoomKick, this.camZoom + this.camZoomKick);
     ctx.translate(-this.camX, -this.camY);
 
     // 1. Round Stadium Arena + ground lakes
     this.drawArena(ctx);
+
+    // 1.5. Elemental Ground Impact Decals (scorch, frost, craters, electric burns)
+    for (const decal of this.decals) {
+      drawGroundDecal(ctx, decal);
+    }
 
     // 2. Ground Elemental Traps
     this.drawTraps(ctx);
@@ -2317,10 +2608,10 @@ export class ArenaEngine {
     const species = member.species;
     const metrics = computePokemonScale(species.heightM, species.widthRatio);
 
-    // Dash afterimages
+    // Dash afterimages (preserving the exact animated frame!)
     for (const img of f.afterimages) {
       ctx.save();
-      ctx.globalAlpha = img.alpha * 0.55;
+      ctx.globalAlpha = img.alpha * 0.52;
       drawPokemonSprite(ctx, {
         species,
         x: img.x,
@@ -2329,6 +2620,8 @@ export class ArenaEngine {
         facingX: img.facingX,
         facingY: img.facingY,
         animTime: f.animTime,
+        animState: img.animState ?? 'dash',
+        animStateTime: img.animStateTime ?? f.animStateTime,
         isMoving: true,
         isCharging: false,
         isCasting: false,
@@ -2336,6 +2629,29 @@ export class ArenaEngine {
         invulnTimer: 0,
         isEnemy: f.side === 'enemy',
       });
+      ctx.restore();
+    }
+
+    // Enemy heavy-attack windup telegraph (so players can read & dash-dodge!)
+    if (f.side === 'enemy' && f.castTimer > 0 && !f.castFired && f.castMove && f.castMove.mpCost > 0) {
+      const windup = Math.min(0.14, f.castMove.castTime * 0.48);
+      const progress = Math.min(1, (f.castDuration - f.castTimer) / Math.max(0.05, windup));
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = f.castMove.color;
+      ctx.lineWidth = 2.4 + progress * 2;
+      ctx.globalAlpha = 0.32 + progress * 0.55;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(f.x, f.y);
+      ctx.lineTo(f.x + f.castDirX * 210, f.y + f.castDirY * 210);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y - 6, metrics.hitboxRadius * (1.5 - progress * 0.55), 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -2370,7 +2686,8 @@ export class ArenaEngine {
       ctx.restore();
     }
 
-    // Actual Pokémon sprite at exact Pokédex scale!
+    // Actual Pokémon animated sprite at exact Pokédex scale!
+    const chargeRatio = Math.min(1, f.specialChargeTimer / MAX_SPECIAL_CHARGE_SEC);
     drawPokemonSprite(ctx, {
       species,
       x: f.x,
@@ -2379,8 +2696,11 @@ export class ArenaEngine {
       facingX: f.facingX,
       facingY: f.facingY,
       animTime: f.animTime,
+      animState: f.animState,
+      animStateTime: f.animStateTime,
       isMoving: f.isMoving,
       isCharging: f.isChargingEnergy || f.specialChargeTimer > 0.15,
+      chargeRatio: f.isChargingEnergy ? Math.max(0.6, chargeRatio) : chargeRatio,
       isCasting: f.castTimer > 0,
       castColor: f.castMove?.color,
       hitFlashTimer: f.hitFlashTimer,
@@ -2427,12 +2747,66 @@ export class ArenaEngine {
 
   private drawParticles(ctx: CanvasRenderingContext2D): void {
     for (const p of this.particles) {
+      const progress = 1 - p.life / Math.max(0.001, p.maxLife);
       ctx.save();
-      ctx.globalAlpha = p.alpha;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
+      if (p.additive) {
+        ctx.globalCompositeOperation = 'lighter';
+      }
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
+
+      if (p.kind === 'ring') {
+        const endR = p.endSize ?? p.size * 3.5;
+        const rad = p.size + (endR - p.size) * (1 - Math.pow(1 - progress, 2));
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1.2, 4.5 * (1 - progress));
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (p.kind === 'spark') {
+        const speed = Math.hypot(p.vx, p.vy);
+        const len = Math.max(p.size * 1.8, Math.min(26, speed * 0.085));
+        const ang = Math.atan2(p.vy, p.vx);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1.4, p.size * 0.65);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.65, 0);
+        ctx.lineTo(len * 0.35, 0);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(0.8, p.size * 0.28);
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.2, 0);
+        ctx.lineTo(len * 0.35, 0);
+        ctx.stroke();
+      } else if (p.kind === 'shard') {
+        const s = p.size * (1 - progress * 0.45);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation ?? 0);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 1.4);
+        ctx.lineTo(s * 0.85, 0);
+        ctx.lineTo(0, s * 1.4);
+        ctx.lineTo(-s * 0.85, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else if (p.kind === 'smoke') {
+        const endR = p.endSize ?? p.size * 2.2;
+        const rad = p.size + (endR - p.size) * progress;
+        ctx.globalAlpha = p.alpha * 0.48;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }

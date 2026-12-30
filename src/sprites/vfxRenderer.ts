@@ -1,4 +1,4 @@
-import { ActiveAttack } from '../arena/types';
+import { ActiveAttack, GroundDecal } from '../arena/types';
 import { MoveSizeTier } from '../data/moves';
 
 const VFX_FRAME = 64;
@@ -62,6 +62,118 @@ export function preloadVfxSprites(): void {
 }
 
 /**
+ * Draws persistent, fading elemental ground decals (scorch marks, frost crystals,
+ * cracked craters, electric burns, water ripples, spore rings) beneath fighters.
+ */
+export function drawGroundDecal(ctx: CanvasRenderingContext2D, d: GroundDecal): void {
+  const alpha = Math.min(1, d.life / Math.max(0.4, d.maxLife * 0.45));
+  ctx.save();
+  ctx.translate(d.x, d.y);
+  ctx.scale(1, 0.62); // Isometric arena floor perspective
+
+  if (d.kind === 'scorch') {
+    const grad = ctx.createRadialGradient(0, 0, d.radius * 0.1, 0, 0, d.radius);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.62)');
+    grad.addColorStop(0.55, 'rgba(124, 45, 18, 0.42)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, d.radius, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (d.kind === 'frost') {
+    ctx.globalAlpha = alpha * 0.68;
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * 2 * i) / 6 + (d.seed % 1);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * d.radius, Math.sin(a) * d.radius);
+      ctx.stroke();
+    }
+  } else if (d.kind === 'electric') {
+    ctx.globalAlpha = alpha * 0.62;
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 5; i++) {
+      const a = (Math.PI * 2 * i) / 5 + (d.seed % 1.5);
+      const midR = d.radius * 0.52;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a + 0.25) * midR, Math.sin(a + 0.25) * midR);
+      ctx.lineTo(Math.cos(a) * d.radius, Math.sin(a) * d.radius);
+      ctx.stroke();
+    }
+  } else if (d.kind === 'water') {
+    const progress = 1 - d.life / Math.max(0.01, d.maxLife);
+    ctx.globalAlpha = alpha * 0.52;
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, d.radius * (0.5 + progress * 0.65), 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (d.kind === 'spore') {
+    ctx.globalAlpha = alpha * 0.42;
+    ctx.fillStyle = d.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, d.radius * 0.78, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Crater impact cracks
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, d.radius * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 5; i++) {
+      const a = (Math.PI * 2 * i) / 5 + d.seed;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * d.radius * 0.35, Math.sin(a) * d.radius * 0.35);
+      ctx.lineTo(Math.cos(a) * d.radius, Math.sin(a) * d.radius);
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws a tapered additive glowing motion ribbon along a projectile's trail.
+ */
+function drawMotionRibbon(ctx: CanvasRenderingContext2D, a: ActiveAttack, alpha: number): void {
+  const trail = a.trail;
+  if (!trail || trail.length < 2) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (let i = 1; i < trail.length; i++) {
+    const t = i / (trail.length - 1);
+    const p0 = trail[i - 1];
+    const p1 = trail[i];
+    ctx.globalAlpha = alpha * t * 0.55;
+    ctx.strokeStyle = a.move.color;
+    ctx.lineWidth = Math.max(2, a.radius * 0.95 * t);
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+
+    ctx.globalAlpha = alpha * t * 0.45;
+    ctx.strokeStyle = a.move.coreColor;
+    ctx.lineWidth = Math.max(1, a.radius * 0.42 * t);
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
  * Renders the neon purple-cyan Psychic Teleport Warp Star (Frame 3 of vfx_psychic.png)
  */
 export function drawTeleportWarpEffect(
@@ -116,7 +228,7 @@ export function drawAttackEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack)
     return;
   }
 
-  // Elemental orb patterns (including guided_barrage & spiral_vortex): type-matched orb sprites!
+  // Elemental orb patterns (including guided_barrage & spiral_vortex): type-matched orb sprites + ribbon!
   if (
     a.pattern === 'single_blast' ||
     a.pattern === 'cross4' ||
@@ -127,6 +239,7 @@ export function drawAttackEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack)
     a.pattern === 'twin_helix' ||
     a.pattern === 'nova_ring'
   ) {
+    drawMotionRibbon(ctx, a, alpha);
     drawElementalOrbEffect(ctx, a, alpha, scale);
     ctx.restore();
     return;
@@ -145,6 +258,7 @@ export function drawAttackEffect(ctx: CanvasRenderingContext2D, a: ActiveAttack)
   }
 
   if (a.move.archetype === 'projectile') {
+    drawMotionRibbon(ctx, a, alpha);
     drawBlastEffect(ctx, a, alpha, scale);
     ctx.restore();
     return;
@@ -173,25 +287,28 @@ function drawElementalOrbEffect(
   const pScale = a.powerScale ?? 1.0;
   const chargeVisualScale = cMult > 1.02 ? 1 + (cMult - 1) * 0.72 : cMult < 0.92 ? 0.88 : 1;
   // Scale visibly with Pokémon power tier + charge level!
-  const sz = Math.max(14, Math.min(54, a.radius * 2.35 * chargeVisualScale * (0.85 + pScale * 0.15)));
+  const sz = Math.max(16, Math.min(58, a.radius * 2.4 * chargeVisualScale * (0.85 + pScale * 0.15)));
 
   ctx.save();
-  ctx.globalAlpha = Math.min(1, alpha + 0.18);
   ctx.translate(a.x, a.y);
 
-  // Soft elemental glow behind orb
-  const grad = ctx.createRadialGradient(0, 0, sz * 0.1, 0, 0, sz * 0.6);
-  grad.addColorStop(0, a.move.coreColor);
-  grad.addColorStop(0.55, a.move.color);
+  // Additive elemental bloom behind orb
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const grad = ctx.createRadialGradient(0, 0, sz * 0.08, 0, 0, sz * 0.78);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.32, a.move.coreColor);
+  grad.addColorStop(0.68, a.move.color);
   grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.globalAlpha = 0.32;
+  ctx.globalAlpha = Math.min(0.85, alpha * 0.65);
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(0, 0, sz * 0.6, 0, Math.PI * 2);
+  ctx.arc(0, 0, sz * 0.78, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
 
-  ctx.globalAlpha = 1;
-  ctx.rotate(a.elapsed * (elem === 'fire' ? 4 : 9.5));
+  ctx.globalAlpha = Math.min(1, alpha + 0.2);
+  ctx.rotate(a.elapsed * (elem === 'fire' ? 5 : 10.5));
   if (img) {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);

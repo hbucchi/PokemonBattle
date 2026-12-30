@@ -119,6 +119,8 @@ function renderLobby(): void {
   const prevWinScrollY = state.screen === 'lobby' ? window.scrollY : 0;
   const prevRosterScrollTop =
     state.screen === 'lobby' ? (document.getElementById('roster-grid')?.scrollTop ?? 0) : 0;
+  const prevTeamsScrollTop =
+    state.screen === 'lobby' ? (document.getElementById('teams-scroll')?.scrollTop ?? 0) : 0;
 
   if (engine) {
     engine.destroy();
@@ -214,7 +216,7 @@ function renderLobby(): void {
 
       <div class="lobby-body">
         <aside class="panel teams-panel">
-          <div class="teams-scroll">
+          <div class="teams-scroll" id="teams-scroll">
             <div class="team-section">
               <div class="team-section-head">
                 <span class="team-section-title player">Your ${size === 3 ? 'Team (3)' : 'Fighter'}</span>
@@ -262,6 +264,16 @@ function renderLobby(): void {
 
         <section class="panel roster-panel">
           <div class="roster-toolbar">
+            ${
+              state.mode === 'quick'
+                ? `
+              <div class="pick-side-toggle" role="group" aria-label="Select team to edit">
+                <button class="pick-side-btn ${state.selectingSide === 'player' ? 'active-player' : ''}" data-pick-side="player">Your ${size === 3 ? 'Team' : 'Fighter'}</button>
+                <button class="pick-side-btn ${state.selectingSide === 'enemy' ? 'active-enemy' : ''}" data-pick-side="enemy">Opponent</button>
+              </div>
+            `
+                : ''
+            }
             <input
               type="text"
               class="search-input"
@@ -341,6 +353,15 @@ function renderLobby(): void {
     });
   });
 
+  appEl.querySelectorAll<HTMLButtonElement>('[data-pick-side]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      arenaSfx.uiClick();
+      state.selectingSide = btn.dataset.pickSide as 'player' | 'enemy';
+      state.selectingSlot = 0;
+      renderLobby();
+    });
+  });
+
   document.getElementById('btn-rand-player')?.addEventListener('click', () => {
     arenaSfx.uiClick();
     state.playerTeam = pickRandomTeam(3);
@@ -393,6 +414,10 @@ function renderLobby(): void {
     startNewMatch(1, 0, null);
   });
 
+  if (prevTeamsScrollTop > 0) {
+    const teamsScroll = document.getElementById('teams-scroll');
+    if (teamsScroll) teamsScroll.scrollTop = prevTeamsScrollTop;
+  }
   if (prevRosterScrollTop > 0) {
     const grid = document.getElementById('roster-grid');
     if (grid) grid.scrollTop = prevRosterScrollTop;

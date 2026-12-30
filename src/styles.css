@@ -242,7 +242,7 @@ input {
   padding: 14px;
   gap: 12px;
   justify-content: flex-start;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .teams-scroll {
@@ -252,7 +252,19 @@ input {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding-right: 2px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  padding-right: 4px;
+}
+
+.teams-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.teams-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.4);
+  border-radius: 999px;
 }
 
 .teams-footer {
@@ -269,6 +281,47 @@ input {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+.pick-side-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.pick-side-btn {
+  border: none;
+  background: transparent;
+  padding: 6px 11px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+
+.pick-side-btn:hover {
+  color: var(--text);
+}
+
+.pick-side-btn.active-player {
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.55);
+}
+
+.pick-side-btn.active-enemy {
+  background: rgba(251, 113, 133, 0.22);
+  color: #ffe4e6;
+  box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.55);
 }
 
 .team-section-head {

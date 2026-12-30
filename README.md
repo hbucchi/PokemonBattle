@@ -41,3 +41,7 @@ This reads `assets/audio/sfx-manifest.json` and writes MP3 files directly into `
 - [ ] **Milestone 2:** FireRed-style Overworld (Pallet Town, Route 1, Viridian City) with tall grass encounters, NPCs, Pokémon Center healing, and arena transitions
 - [ ] **Milestone 3:** External 4-directional pixel-art sprite sheet loader & Tiled map integration
 - [ ] **Milestone 4:** Save/Load system, XP/Leveling/Evolution, and Kanto story progression
+
+## Credits
+
+- Animated 8-directional Pokémon sprite sheets (`Walk`, `Idle`, `Attack`, `Charge`, `Shoot`, `Hurt`, `Hop`, `Faint`) are sourced from [PMDCollab / SpriteCollab](https://sprites.pmdcollab.org/) community artists (CC BY-NC 4.0). Run `node scripts/fetch-pmd-sprites.mjs` to refresh the bundled core sprite packs.
